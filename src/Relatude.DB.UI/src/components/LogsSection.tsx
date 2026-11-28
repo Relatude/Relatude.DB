@@ -559,7 +559,7 @@ function LogTab({ db, log, onChanged }: { db: DatabaseInfo; log: LogInfo; onChan
   // one sample per bucket at the fastest: a graph drawn a second at a time that only moved every
   // five seconds would stand still for five of its points and then jump
   useLive<SeriesData>(
-    "logs-series",
+    "logs.series",
     { storeId: db.id, logKey: log.key, property: selected.property, statistic: selected.statistic, interval: range.interval, lastMs: range.ms },
     applySeries,
     { once: !live, restartOn: tick, minMs: range.interval === "Second" ? 1000 : 5000, onError: failSeries },
@@ -576,7 +576,7 @@ function LogTab({ db, log, onChanged }: { db: DatabaseInfo; log: LogInfo; onChan
     setLoading(false);
   }, []);
   useLive<LogPage>(
-    "logs-extract",
+    "logs.extract",
     {
       storeId: db.id,
       logKey: log.key,
@@ -1258,7 +1258,7 @@ function TraceTab({ db }: { db: DatabaseInfo }) {
   // the trace is what the database is saying right now, so it follows by default: while it does,
   // the server sends every new message rather than being asked for them. With the switch off it is
   // read once, and again whenever the refresh button asks
-  useLive<TraceInfo>("logs-trace", { storeId: db.id }, apply, { once: !live, restartOn: tick, onError: setError });
+  useLive<TraceInfo>("logs.trace", { storeId: db.id }, apply, { once: !live, restartOn: tick, onError: setError });
   // and following means the newest line, at the top, is the one in view
   const term = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1344,7 +1344,7 @@ function ScansTab({ db }: { db: DatabaseInfo }) {
   }, []);
   // while the scans are being recorded they change with every query the database answers, so they
   // are followed; with the recording off they are read once, and again when something switches it
-  useLive<ScanInfo>("logs-scans", { storeId: db.id }, apply, { once: !scans?.recording, restartOn: tick, onError: setError });
+  useLive<ScanInfo>("logs.scans", { storeId: db.id }, apply, { once: !scans?.recording, restartOn: tick, onError: setError });
 
   async function record(enable: boolean) {
     try {

@@ -196,7 +196,7 @@ public sealed class GraphQLFacetSearch : IGraphQLFacetSearch {
         };
     }
 
-    /// <summary>The admin picture's property list (query-pivot-model) for the exposed properties that can group or sort.</summary>
+    /// <summary>The admin picture's property list (query.pivotModel) for the exposed properties that can group or sort.</summary>
     static object pivotModel(NodeStore s, GraphQLFacetScope scope, TypeRequest r) {
         var dm = s.Datastore.Datamodel;
         var type = typeOf(scope, r.TypeId);

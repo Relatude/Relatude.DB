@@ -147,7 +147,7 @@ export interface LicenseStatus {
 }
 
 export function fetchLicenseStatus(): Promise<LicenseStatus> {
-  return send<LicenseStatus>("license-status");
+  return send<LicenseStatus>("license.status");
 }
 
 /**
@@ -177,7 +177,7 @@ export interface ApiKeyLookup {
  * does not take, or a server that cannot be reached, is an error with the reason, and nothing is saved.
  */
 export function lookUpApiKey(apiKey: string): Promise<ApiKeyLookup> {
-  return send<ApiKeyLookup>("license-look-up", { apiKey });
+  return send<ApiKeyLookup>("license.lookUp", { apiKey });
 }
 
 /**
@@ -217,19 +217,19 @@ export interface SignInAddressCheck {
 }
 
 export function checkSignInAddress(): Promise<SignInAddressCheck> {
-  return send<SignInAddressCheck>("license-sign-in-address", { url: window.location.href });
+  return send<SignInAddressCheck>("license.signInAddress", { url: window.location.href });
 }
 
 export function startPairing(): Promise<PairingHandle> {
-  return send<PairingHandle>("license-pair-start");
+  return send<PairingHandle>("license.pairStart");
 }
 
 export function pollPairing(pairingId: string): Promise<PairingAnswer> {
-  return send<PairingAnswer>("license-pair-poll", { pairingId });
+  return send<PairingAnswer>("license.pairPoll", { pairingId });
 }
 
 export function cancelPairing(pairingId: string): Promise<unknown> {
-  return send("license-pair-cancel", { pairingId });
+  return send("license.pairCancel", { pairingId });
 }
 
 /** What the SMS service said about a message it accepted. */
@@ -332,7 +332,7 @@ export function licenseMayUseAnySmsSender(status: LicenseStatus): boolean {
  * not approved for the license.
  */
 export function sendTestSms(values: { from: string; to: string; message: string }): Promise<SmsReceipt> {
-  return send<SmsReceipt>("license-sms-test", values);
+  return send<SmsReceipt>("license.smsTest", values);
 }
 
 /** Whether the license has the "email" credit account, which the Relatude Email service charges every recipient to; no feature is needed. */
@@ -365,7 +365,7 @@ export function licenseMayUseAnyEmailSender(status: LicenseStatus): boolean {
  * neither approved for the license nor at a domain that is.
  */
 export function sendTestEmail(values: { from: string; to: string; subject: string; text: string }): Promise<EmailReceipt> {
-  return send<EmailReceipt>("license-email-test", values);
+  return send<EmailReceipt>("license.emailTest", values);
 }
 
 /**
@@ -400,12 +400,12 @@ export interface AiCompletionResult {
  * license. An empty model is the service's default, an empty url the hosted service.
  */
 export function testAiEmbedding(values: { serviceUrl: string; model: string; text: string }): Promise<AiEmbeddingResult> {
-  return send<AiEmbeddingResult>("license-ai-embed-test", values);
+  return send<AiEmbeddingResult>("license.aiEmbedTest", values);
 }
 
 /** Answers one prompt through the Relatude AI service, charged to the license like the embedding test. */
 export function testAiCompletion(values: { serviceUrl: string; model: string; text: string }): Promise<AiCompletionResult> {
-  return send<AiCompletionResult>("license-ai-complete-test", values);
+  return send<AiCompletionResult>("license.aiCompleteTest", values);
 }
 
 /** Whether the license has the "ai_image" credit account the Relatude Imaging service charges every operation to; no feature is needed. */
@@ -441,7 +441,7 @@ export interface ImagingOperations {
 
 /** The Imaging service's operations, asked of the address given; empty is the hosted service. */
 export function fetchImagingOperations(serviceUrl: string): Promise<ImagingOperations> {
-  return send<ImagingOperations>("license-imaging-operations", { serviceUrl });
+  return send<ImagingOperations>("license.imagingOperations", { serviceUrl });
 }
 
 /** An image an operation made: the PNG, its size, its SHA-256 at the service, and what it cost. For rotate-if-needed, how far it was turned clockwise. */
@@ -587,7 +587,7 @@ export interface FileToTextFormats {
 
 /** The FileToText service's formats, asked of the address given; empty is the hosted service. */
 export function fetchFileToTextFormats(serviceUrl: string): Promise<FileToTextFormats> {
-  return send<FileToTextFormats>("license-filetotext-formats", { serviceUrl });
+  return send<FileToTextFormats>("license.fileToTextFormats", { serviceUrl });
 }
 
 /**
@@ -657,7 +657,7 @@ export interface TranslationLanguages {
 
 /** The Translation service's languages, asked of the address given; empty is the hosted service. */
 export function fetchTranslationLanguages(serviceUrl: string): Promise<TranslationLanguages> {
-  return send<TranslationLanguages>("license-translation-languages", { serviceUrl });
+  return send<TranslationLanguages>("license.translationLanguages", { serviceUrl });
 }
 
 /** One text to translate, with languages of its own where it names them; the call's are for the rest. */
@@ -715,12 +715,12 @@ export function runTranslationTest(values: {
   format: "text" | "html";
   fresh: boolean;
 }): Promise<TranslationTestResult> {
-  return send<TranslationTestResult>("license-translation-test", { ...values, operation: "translate" });
+  return send<TranslationTestResult>("license.translationTest", { ...values, operation: "translate" });
 }
 
 /** Finds the language of each text through the Relatude Translation service, charged to the license like a translation. */
 export function runDetectionTest(values: { serviceUrl: string; texts: string[]; fresh: boolean }): Promise<DetectionTestResult> {
-  return send<DetectionTestResult>("license-translation-test", { serviceUrl: values.serviceUrl, texts: values.texts.map((text) => ({ text })), fresh: values.fresh, operation: "detect" });
+  return send<DetectionTestResult>("license.translationTest", { serviceUrl: values.serviceUrl, texts: values.texts.map((text) => ({ text })), fresh: values.fresh, operation: "detect" });
 }
 
 /** Where an address is, and whether it is a bot's: by a browser's own report from it (confirmedFromScript), or by the networks the bots publish. "-" for what the ranges lack. */
@@ -768,7 +768,7 @@ export interface IPLookupTestResult {
 
 /** Looks the addresses and user agents up through the Relatude IP lookup service with this installation's API key; nothing is charged. */
 export function runIPLookupTest(values: { serviceUrl: string; lookups: IPLookupTestRequest[] }): Promise<IPLookupTestResult> {
-  return send<IPLookupTestResult>("license-iplookup-test", values);
+  return send<IPLookupTestResult>("license.ipLookupTest", values);
 }
 
 /**
@@ -786,7 +786,7 @@ export interface IPLookupBotScript {
 }
 
 export function fetchIPLookupBotScript(serviceUrl: string): Promise<IPLookupBotScript> {
-  return send<IPLookupBotScript>("license-iplookup-bot-script", { serviceUrl });
+  return send<IPLookupBotScript>("license.ipLookupBotScript", { serviceUrl });
 }
 
 /** A site's icon, or none (url null), or why it could not be looked for. */
@@ -798,5 +798,5 @@ export interface FaviconTestIcon {
 
 /** The icon of each site through the Relatude IP lookup service, the one closest to maxSize pixels. */
 export function runFaviconTest(values: { serviceUrl: string; sites: string[]; maxSize: number }): Promise<FaviconTestIcon[]> {
-  return send<FaviconTestIcon[]>("license-iplookup-favicons", values);
+  return send<FaviconTestIcon[]>("license.ipLookupFavicons", values);
 }

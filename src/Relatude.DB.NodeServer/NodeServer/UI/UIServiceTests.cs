@@ -43,31 +43,31 @@ sealed class UIServiceTests(RelatudeDBServer server) {
     const long _maxRequestBytes = 256L * 1024 * 1024;
 
     internal void Register(UICommands commands) {
-        commands.Register("license-imaging-operations", async ctx => {
+        commands.Register("license.imagingOperations", async ctx => {
             using var provider = imagingProvider(ctx.Payload<ServicePayload>().ServiceUrl);
             return await provider.GetOperationsAsync(ctx.Http.RequestAborted);
         });
-        commands.Register("license-filetotext-formats", async ctx => {
+        commands.Register("license.fileToTextFormats", async ctx => {
             using var provider = fileToTextProvider(ctx.Payload<ServicePayload>().ServiceUrl);
             return await provider.GetFormatsAsync(ctx.Http.RequestAborted);
         });
-        commands.Register("license-translation-languages", async ctx => {
+        commands.Register("license.translationLanguages", async ctx => {
             using var provider = translationProvider(ctx.Payload<ServicePayload>().ServiceUrl);
             return await provider.GetLanguagesAsync(ctx.Http.RequestAborted);
         });
-        commands.Register("license-translation-test", async ctx => await translationTestAsync(ctx.Payload<TranslationTestPayload>(), ctx.Http.RequestAborted));
+        commands.Register("license.translationTest", async ctx => await translationTestAsync(ctx.Payload<TranslationTestPayload>(), ctx.Http.RequestAborted));
         // the bot check as a page carries it - the script under this server's info path, or
         // the same written into the page, with the scripts as the service hands them out - and the
         // address and user agent this server sees the browser by, which code logging the request looks up
-        commands.Register("license-iplookup-bot-script", async ctx => {
+        commands.Register("license.ipLookupBotScript", async ctx => {
             using var provider = ipLookupProvider(ctx.Payload<ServicePayload>().ServiceUrl);
             var scripts = await provider.GetBotCheckScriptsAsync(ctx.Http.RequestAborted);
             var path = provider.InfoUrlPath;
             return new IPLookupBotScript(path + BotCheck.LoaderFile, BotCheck.InlineScript(path, scripts), scripts.Version,
                 ctx.Http.Connection.RemoteIpAddress?.ToString(), ctx.Http.Request.Headers.UserAgent.ToString());
         });
-        commands.Register("license-iplookup-test", async ctx => await ipLookupTestAsync(ctx.Payload<IPLookupTestPayload>(), ctx.Http.RequestAborted));
-        commands.Register("license-iplookup-favicons", async ctx => await faviconTestAsync(ctx.Payload<FaviconTestPayload>(), ctx.Http.RequestAborted));
+        commands.Register("license.ipLookupTest", async ctx => await ipLookupTestAsync(ctx.Payload<IPLookupTestPayload>(), ctx.Http.RequestAborted));
+        commands.Register("license.ipLookupFavicons", async ctx => await faviconTestAsync(ctx.Payload<FaviconTestPayload>(), ctx.Http.RequestAborted));
     }
 
     internal void Map(WebApplication app, string path) {

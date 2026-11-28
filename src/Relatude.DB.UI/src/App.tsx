@@ -63,7 +63,7 @@ export function App() {
   const [theme, setTheme] = useState(getInitialTheme);
   const [auth, setAuth] = useState<AuthState>("checking");
   const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
-  // why the first server-info never came, so a database page can say so rather than wait forever
+  // why the first server.info never came, so a database page can say so rather than wait forever
   const [serverInfoError, setServerInfoError] = useState<string | null>(null);
   const [activeDbId, setActiveDbId] = useState<string | null>(null);
   const [activeSectionId, setActiveSectionId] = useState("dashboard");

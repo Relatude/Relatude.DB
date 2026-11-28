@@ -33,7 +33,7 @@ sealed class UISearch {
     const int minTextLength = 2;
 
     internal void Register(UICommands commands) {
-        commands.Register("global-search", ctx => search(ctx.Payload<SearchPayload>()));
+        commands.Register("search.global", ctx => search(ctx.Payload<SearchPayload>()));
     }
 
     object search(SearchPayload p) {

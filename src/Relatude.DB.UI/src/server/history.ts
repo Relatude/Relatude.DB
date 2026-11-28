@@ -146,11 +146,11 @@ export interface HistoryType {
 }
 
 export function fetchHistoryInfo(storeId: string): Promise<HistoryInfo> {
-  return send<HistoryInfo>("history-status", { storeId });
+  return send<HistoryInfo>("history.status", { storeId });
 }
 
 export function fetchHistoryChanges(storeId: string, query: HistoryQuery, signal?: AbortSignal): Promise<HistoryPage> {
-  return send<HistoryPage>("history-changes", { storeId, ...query }, signal);
+  return send<HistoryPage>("history.changes", { storeId, ...query }, signal);
 }
 
 export function fetchHistoryActivity(
@@ -158,13 +158,13 @@ export function fetchHistoryActivity(
   query: { fromUtc: string; toUtc: string; interval: string; by: string; types?: string[] | null; writers?: string[] | null; kinds?: ChangeKind[] | null; includeSystem?: boolean },
   signal?: AbortSignal,
 ): Promise<HistoryActivity> {
-  return send<HistoryActivity>("history-activity", { storeId, ...query }, signal);
+  return send<HistoryActivity>("history.activity", { storeId, ...query }, signal);
 }
 
 export function fetchHistoryTypes(storeId: string): Promise<{ typesByDefault: boolean; types: HistoryType[] }> {
-  return send("history-types", { storeId });
+  return send("history.types", { storeId });
 }
 
 export function rebuildHistory(storeId: string): Promise<{ started: boolean }> {
-  return send("history-rebuild", { storeId });
+  return send("history.rebuild", { storeId });
 }

@@ -18,7 +18,7 @@ public sealed class UICommands {
         _operations = operations;
         // stops a command sent with this run id (see OperationRuns); a command that does not watch its
         // cancellation token simply runs to its end
-        Register("command-cancel", ctx => (object?)_runs.Cancel(runOwner, ctx.Payload<UICommandCancelPayload>().RunId ?? ""));
+        Register("server.cancel", ctx => (object?)_runs.Cancel(runOwner, ctx.Payload<UICommandCancelPayload>().RunId ?? ""));
     }
     /// <param name="compress">A large answer goes compressed when the browser takes it (UICompressibleJson, <see cref="Operation.Compress"/>).</param>
     public void Register(string type, Func<UICommandContext, Task<object?>> handler, bool compress = false) {

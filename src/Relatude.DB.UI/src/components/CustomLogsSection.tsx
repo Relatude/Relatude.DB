@@ -130,7 +130,7 @@ export function CustomLogsSection({ db }: { db: DatabaseInfo }) {
   }, []);
   // what every log holds changes as the application records, so the overview follows it - but no
   // faster than every few seconds: it reads the sizes and the first and last entry of every log
-  useLive<CustomLogsInfo>("custom-logs-info", { storeId: db.id, includeBuiltIn: showBuiltIn }, apply, { minMs: 5000, restartOn: tick, onError: setError });
+  useLive<CustomLogsInfo>("customLogs.info", { storeId: db.id, includeBuiltIn: showBuiltIn }, apply, { minMs: 5000, restartOn: tick, onError: setError });
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   // read again after the changes dialog moved or discarded anything, wherever it was opened from
   useOnChangesMade(refresh);

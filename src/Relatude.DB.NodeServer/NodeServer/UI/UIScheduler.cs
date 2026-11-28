@@ -33,13 +33,13 @@ sealed class UIScheduler {
     }
 
     internal void Register(UICommands commands) {
-        commands.Register("scheduler", ctx => page(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("scheduler-add", ctx => add(ctx.Payload<SchedulePayload>()));
-        commands.Register("scheduler-save", ctx => save(ctx.Payload<SchedulePayload>()));
-        commands.Register("scheduler-remove", ctx => remove(ctx.Payload<ScheduleIdPayload>()));
-        commands.Register("scheduler-run", ctx => run(ctx.Payload<RunPayload>()));
-        commands.Register("scheduler-cancel", ctx => cancel(ctx.Payload<CancelPayload>()));
-        commands.Register("scheduler-preview", ctx => preview(ctx.Payload<SchedulePayload>()));
+        commands.Register("scheduler.read", ctx => page(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("scheduler.add", ctx => add(ctx.Payload<SchedulePayload>()));
+        commands.Register("scheduler.save", ctx => save(ctx.Payload<SchedulePayload>()));
+        commands.Register("scheduler.remove", ctx => remove(ctx.Payload<ScheduleIdPayload>()));
+        commands.Register("scheduler.run", ctx => run(ctx.Payload<RunPayload>()));
+        commands.Register("scheduler.cancel", ctx => cancel(ctx.Payload<CancelPayload>()));
+        commands.Register("scheduler.preview", ctx => preview(ctx.Payload<SchedulePayload>()));
     }
 
     // ---- the page ----

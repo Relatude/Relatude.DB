@@ -312,7 +312,7 @@ function ProgressDialog({ dialog }: { dialog: ProgressState }) {
  * is about the pages, and pausing them must not freeze a chip that is counting.
  */
 export function MinimizedProgress() {
-  useLive<SharedTaskInfo[]>("shared-tasks", null, (list) => applySharedTasks(Array.isArray(list) ? list : []), { fixedMs: 1000 });
+  useLive<SharedTaskInfo[]>("sharedTasks.list", null, (list) => applySharedTasks(Array.isArray(list) ? list : []), { fixedMs: 1000 });
   const tasks = useSyncExternalStore(subscribeDialogs, getMinimizedProgress);
   if (tasks.length === 0) return null;
   return (

@@ -122,30 +122,30 @@ export interface SchedulePreview {
 export type ScheduleValues = Partial<{ [K in keyof ScheduleFields]: ScheduleFields[K] }>;
 
 export function fetchScheduler(storeId: string): Promise<SchedulerInfo> {
-  return send<SchedulerInfo>("scheduler", { storeId });
+  return send<SchedulerInfo>("scheduler.read", { storeId });
 }
 
 export function addSchedule(storeId: string, values: ScheduleValues): Promise<{ id: string; rejected: Rejected[] }> {
-  return send("scheduler-add", { storeId, values });
+  return send("scheduler.add", { storeId, values });
 }
 
 export function saveSchedule(storeId: string, id: string, values: ScheduleValues): Promise<{ id: string; rejected: Rejected[] }> {
-  return send("scheduler-save", { storeId, id, values });
+  return send("scheduler.save", { storeId, id, values });
 }
 
 export function removeSchedule(storeId: string, id: string): Promise<{ removed: string }> {
-  return send("scheduler-remove", { storeId, id });
+  return send("scheduler.remove", { storeId, id });
 }
 
 /** A schedule's job with its argument, now; or a job by name with an argument of its own. */
 export function runJob(storeId: string, what: { scheduleId: string } | { job: string; argument: string | null }): Promise<{ run: JobRun }> {
-  return send("scheduler-run", { storeId, ...what });
+  return send("scheduler.run", { storeId, ...what });
 }
 
 export function cancelRun(storeId: string, runId: string): Promise<{ cancelled: boolean }> {
-  return send("scheduler-cancel", { storeId, runId });
+  return send("scheduler.cancel", { storeId, runId });
 }
 
 export function previewSchedule(storeId: string, values: ScheduleValues): Promise<SchedulePreview> {
-  return send("scheduler-preview", { storeId, values });
+  return send("scheduler.preview", { storeId, values });
 }

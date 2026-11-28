@@ -72,7 +72,7 @@ export function ConversionsSection({ db }: { db: DatabaseInfo }) {
   );
 
   // what the queue is doing, pushed by the server for as long as this page is open
-  useLive<ConversionsInfo>("conversions", { storeId: db.id }, apply, { onError: setError });
+  useLive<ConversionsInfo>("conversions.list", { storeId: db.id }, apply, { onError: setError });
 
   // and the same question asked by hand, for the moment after an action: a cancelled conversion
   // should leave the list at once rather than at the next sample

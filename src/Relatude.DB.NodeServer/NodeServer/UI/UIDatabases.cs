@@ -24,9 +24,9 @@ sealed class UIDatabases {
     internal UIDatabases(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("databases", ctx => list());
-        commands.Register("database-create", ctx => create(ctx.Payload<CreatePayload>()));
-        commands.Register("database-set-default", ctx => setDefault(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("databases.list", ctx => list());
+        commands.Register("databases.create", ctx => create(ctx.Payload<CreatePayload>()));
+        commands.Register("databases.setDefault", ctx => setDefault(ctx.Payload<StorePayload>().StoreId));
     }
 
     // ---- reading ----

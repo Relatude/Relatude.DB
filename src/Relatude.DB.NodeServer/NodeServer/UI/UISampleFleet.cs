@@ -3,7 +3,7 @@ using Relatude.DB.Common;
 namespace Relatude.DB.NodeServer.UI;
 
 /// <summary>
-/// Made-up positions for trying a log out (custom-logs-sample): places drawn round the towns people
+/// Made-up positions for trying a log out (customLogs.sample): places drawn round the towns people
 /// live in, weighted the way a Norwegian log would be, and - for a log that also names what moved - a
 /// fleet driving round its home towns by day, stopping now and then, parked at night, with the odd GPS
 /// fix kilometres off to give the analysis a jump to find.

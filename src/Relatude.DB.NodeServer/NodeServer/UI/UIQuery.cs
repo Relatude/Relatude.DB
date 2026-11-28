@@ -60,39 +60,39 @@ sealed class UIQuery {
     internal UIQuery(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("query-model", ctx => model(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("query-wait", ctx => wait(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("query-search", async ctx => await search(ctx.Payload<SearchPayload>(), ctx.Cancellation));
-        commands.Register("query-node", ctx => node(ctx.Payload<NodePayload>()));
-        commands.Register("query-nodes", ctx => nodes(ctx.Payload<NodesPayload>()));
-        commands.Register("query-save", async ctx => await save(ctx.Payload<SavePayload>()));
-        commands.Register("query-save-many", async ctx => await saveMany(ctx.Payload<SaveManyPayload>()));
-        commands.Register("query-create", async ctx => await create(ctx.Payload<CreatePayload>()));
-        commands.Register("query-delete", async ctx => await delete_(ctx.Payload<NodePayload>()));
-        commands.Register("query-delete-many", async ctx => await deleteMany(ctx.Payload<NodesPayload>()));
-        commands.Register("query-save-embedded", async ctx => await saveEmbedded(ctx.Payload<SaveEmbeddedPayload>()));
-        commands.Register("query-node-meta", ctx => nodeMeta(ctx.Payload<NodePayload>()));
-        commands.Register("query-save-meta", ctx => saveMeta(ctx.Payload<SaveMetaPayload>()));
-        commands.Register("query-node-versions", ctx => nodeVersions(ctx.Payload<VersionsPayload>()));
-        commands.Register("query-lookup", ctx => lookup(ctx.Payload<LookupPayload>()));
-        commands.Register("query-pivot-model", ctx => pivotModel(ctx.Payload<PivotModelPayload>()));
-        commands.Register("query-pivot", async ctx => await pivot(ctx.Payload<PivotPayload>(), ctx.Cancellation));
-        commands.Register("query-groupby", async ctx => await groupBy(ctx.Payload<GroupByPayload>(), ctx.Cancellation));
-        commands.Register("query-visual", async ctx => await visual(ctx.Payload<VisualPayload>(), ctx.Cancellation));
-        commands.Register("query-map", async ctx => await map(ctx.Payload<MapPayload>(), ctx.Cancellation));
-        commands.Register("query-cloud", async ctx => await cloud(ctx.Payload<CloudPayload>(), ctx.Cancellation));
-        commands.Register("query-node-id", ctx => nodeGuid(ctx.Payload<NodeIntPayload>()));
-        commands.Register("query-node-ids", ctx => nodeGuids(ctx.Payload<NodeIntsPayload>()));
-        commands.Register("query-select-all", async ctx => await selectAll(ctx.Payload<SearchPayload>(), ctx.Cancellation));
-        commands.Register("query-common", async ctx => await common(ctx.Payload<CommonPayload>(), ctx.Cancellation));
-        commands.Register("query-save-all", async ctx => await saveAll(ctx.Payload<SaveAllPayload>()));
-        commands.Register("query-delete-all", async ctx => await deleteAll(ctx.Payload<SearchPayload>()));
-        commands.Register("query-cards", ctx => cards(ctx.Payload<CardsPayload>()));
-        commands.Register("query-columns", ctx => columnsOf(ctx.Payload<ColumnsPayload>()));
-        commands.Register("query-file-target", ctx => fileTarget(ctx.Payload<FileTargetPayload>()));
-        commands.Register("query-file-commit", async ctx => await fileCommit(ctx.Payload<FileCommitPayload>()));
-        commands.Register("query-file-clear", async ctx => await fileClear(ctx.Payload<FileClearPayload>()));
-        commands.Register("query-restore-version", async ctx => await restoreVersion(ctx.Payload<RestoreVersionPayload>()));
+        commands.Register("query.model", ctx => model(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("query.wait", ctx => wait(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("query.search", async ctx => await search(ctx.Payload<SearchPayload>(), ctx.Cancellation));
+        commands.Register("query.node", ctx => node(ctx.Payload<NodePayload>()));
+        commands.Register("query.nodes", ctx => nodes(ctx.Payload<NodesPayload>()));
+        commands.Register("query.save", async ctx => await save(ctx.Payload<SavePayload>()));
+        commands.Register("query.saveMany", async ctx => await saveMany(ctx.Payload<SaveManyPayload>()));
+        commands.Register("query.create", async ctx => await create(ctx.Payload<CreatePayload>()));
+        commands.Register("query.delete", async ctx => await delete_(ctx.Payload<NodePayload>()));
+        commands.Register("query.deleteMany", async ctx => await deleteMany(ctx.Payload<NodesPayload>()));
+        commands.Register("query.saveEmbedded", async ctx => await saveEmbedded(ctx.Payload<SaveEmbeddedPayload>()));
+        commands.Register("query.nodeMeta", ctx => nodeMeta(ctx.Payload<NodePayload>()));
+        commands.Register("query.saveMeta", ctx => saveMeta(ctx.Payload<SaveMetaPayload>()));
+        commands.Register("query.nodeVersions", ctx => nodeVersions(ctx.Payload<VersionsPayload>()));
+        commands.Register("query.lookup", ctx => lookup(ctx.Payload<LookupPayload>()));
+        commands.Register("query.pivotModel", ctx => pivotModel(ctx.Payload<PivotModelPayload>()));
+        commands.Register("query.pivot", async ctx => await pivot(ctx.Payload<PivotPayload>(), ctx.Cancellation));
+        commands.Register("query.groupBy", async ctx => await groupBy(ctx.Payload<GroupByPayload>(), ctx.Cancellation));
+        commands.Register("query.visual", async ctx => await visual(ctx.Payload<VisualPayload>(), ctx.Cancellation));
+        commands.Register("query.map", async ctx => await map(ctx.Payload<MapPayload>(), ctx.Cancellation));
+        commands.Register("query.cloud", async ctx => await cloud(ctx.Payload<CloudPayload>(), ctx.Cancellation));
+        commands.Register("query.nodeId", ctx => nodeGuid(ctx.Payload<NodeIntPayload>()));
+        commands.Register("query.nodeIds", ctx => nodeGuids(ctx.Payload<NodeIntsPayload>()));
+        commands.Register("query.selectAll", async ctx => await selectAll(ctx.Payload<SearchPayload>(), ctx.Cancellation));
+        commands.Register("query.common", async ctx => await common(ctx.Payload<CommonPayload>(), ctx.Cancellation));
+        commands.Register("query.saveAll", async ctx => await saveAll(ctx.Payload<SaveAllPayload>()));
+        commands.Register("query.deleteAll", async ctx => await deleteAll(ctx.Payload<SearchPayload>()));
+        commands.Register("query.cards", ctx => cards(ctx.Payload<CardsPayload>()));
+        commands.Register("query.columns", ctx => columnsOf(ctx.Payload<ColumnsPayload>()));
+        commands.Register("query.fileTarget", ctx => fileTarget(ctx.Payload<FileTargetPayload>()));
+        commands.Register("query.fileCommit", async ctx => await fileCommit(ctx.Payload<FileCommitPayload>()));
+        commands.Register("query.fileClear", async ctx => await fileClear(ctx.Payload<FileClearPayload>()));
+        commands.Register("query.restoreVersion", async ctx => await restoreVersion(ctx.Payload<RestoreVersionPayload>()));
     }
 
     // Reading and writing as an administrator: hidden and unpublished nodes are part of what this
@@ -1214,7 +1214,7 @@ sealed class UIQuery {
             case FilePropertyModel: {
                     view.Editor = "file";
                     // the field is editable, but not through the form's Save: uploading is a write of
-                    // its own (query-file-commit), because the bytes have to reach the file store
+                    // its own (query.fileCommit), because the bytes have to reach the file store
                     // before there is a value to put on the node at all
                     view.ReadOnly = false;
                     var file = value as FileValue;
@@ -1511,7 +1511,7 @@ sealed class UIQuery {
     /// The bytes do not go to the file store a slice at a time - a file store takes a whole stream and
     /// hashes it. So an upload is staged the way every other upload in this UI is staged: appended
     /// slice by slice to a temp file through ui/upload-part, and only once all of it is there handed
-    /// to the store as one stream (query-file-commit). That is what makes the progress honest, the
+    /// to the store as one stream (query.fileCommit). That is what makes the progress honest, the
     /// transfer resumable, and a cancelled upload leave nothing behind.
     ///
     /// Staging happens in the database's own storage, which is the one provider a database is certain
@@ -2609,7 +2609,7 @@ sealed class UIQuery {
     /// is missing from one of their types altogether, and a handful of the distinct values found -
     /// in the shape the form's own fields take, so the page formats them with the same code it
     /// formats everything else with. What does NOT come back is the nodes: the browser reads a few
-    /// hundred of them to build the form (see query-nodes), and a hundred thousand node forms is six
+    /// hundred of them to build the form (see query.nodes), and a hundred thousand node forms is six
     /// hundred megabytes of json for a question that fits in a line per property.
     ///
     /// The scan drops a property the moment it is caught disagreeing - there is nothing further to
@@ -2750,7 +2750,7 @@ sealed class UIQuery {
     }
 
     /// <summary>
-    /// The same write as query-save-many, to every node a query matches rather than to a list of ids.
+    /// The same write as query.saveMany, to every node a query matches rather than to a list of ids.
     ///
     /// A property is written to the whole set in ONE action (see Transaction.UpdateIfDifferentProperty
     /// for a set of ids), so a field written across two million nodes is a transaction of one action

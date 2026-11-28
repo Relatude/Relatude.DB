@@ -225,7 +225,7 @@ export interface SelectColumn extends Column {
 }
 
 export function fetchColumns(storeId: string, typeId: string | null): Promise<{ typeId: string; typeName: string; columns: SelectColumn[] }> {
-  return send("query-columns", { storeId, typeId });
+  return send("query.columns", { storeId, typeId });
 }
 
 /** How many rows the csv export covers before it stops; the server's own cap, repeated for the UI. */
@@ -413,12 +413,12 @@ export interface NodeMetaView {
 export type MetaKey = "CollectionId" | "ReadAccess" | "EditAccess" | "EditViewAccess" | "PublishAccess" | "Deleted" | "ReleaseUtc" | "ExpireUtc";
 
 export function fetchNodeMeta(storeId: string, id: string): Promise<NodeMetaView> {
-  return send<NodeMetaView>("query-node-meta", { storeId, id });
+  return send<NodeMetaView>("query.nodeMeta", { storeId, id });
 }
 
 /** Writes the meta values that changed: guids as text (empty or null = unspecified), dates as ISO text in UTC (null = none). */
 export function saveNodeMeta(storeId: string, id: string, values: Partial<Record<MetaKey, string | boolean | null>>): Promise<{ changed: number }> {
-  return send<{ changed: number }>("query-save-meta", { storeId, id, values });
+  return send<{ changed: number }>("query.saveMeta", { storeId, id, values });
 }
 
 export interface VersionValue {
@@ -462,7 +462,7 @@ export interface NodeHistory {
 }
 
 export function fetchNodeVersions(storeId: string, id: string, maxCount = 50): Promise<NodeHistory> {
-  return send<NodeHistory>("query-node-versions", { storeId, id, maxCount });
+  return send<NodeHistory>("query.nodeVersions", { storeId, id, maxCount });
 }
 
 /**
@@ -471,7 +471,7 @@ export function fetchNodeVersions(storeId: string, id: string, maxCount = 50): P
  * `timestamp` is the row's own, as text - it is UTC ticks, past what a javascript number holds.
  */
 export function restoreNodeVersion(storeId: string, id: string, timestamp: string, maxCount = 50): Promise<{ changed: number }> {
-  return send<{ changed: number }>("query-restore-version", { storeId, id, timestamp, maxCount });
+  return send<{ changed: number }>("query.restoreVersion", { storeId, id, timestamp, maxCount });
 }
 
 /**
@@ -499,7 +499,7 @@ export interface FileUploadTarget {
 }
 
 export function fileUploadTarget(storeId: string, propertyId: string): Promise<FileUploadTarget> {
-  return send<FileUploadTarget>("query-file-target", { storeId, propertyId });
+  return send<FileUploadTarget>("query.fileTarget", { storeId, propertyId });
 }
 
 /**
@@ -515,7 +515,7 @@ export function commitNodeFile(
   fileName: string,
   size: number,
 ): Promise<FileValueView> {
-  return send<FileValueView>("query-file-commit", { storeId, id, propertyId, uploadId, fileName, size });
+  return send<FileValueView>("query.fileCommit", { storeId, id, propertyId, uploadId, fileName, size });
 }
 
 /**
@@ -524,7 +524,7 @@ export function commitNodeFile(
  * form asks before calling it.
  */
 export function clearNodeFile(storeId: string, id: string, propertyId: string): Promise<{ cleared: boolean }> {
-  return send<{ cleared: boolean }>("query-file-clear", { storeId, id, propertyId });
+  return send<{ cleared: boolean }>("query.fileClear", { storeId, id, propertyId });
 }
 
 // ---- the pivot view: the same search, summarized as groups x measures ----
@@ -721,7 +721,7 @@ export interface GroupByResult {
 }
 
 export function runGroupBy(request: GroupByRequest, signal?: AbortSignal): Promise<GroupByResult> {
-  return send<GroupByResult>("query-groupby", request, signal);
+  return send<GroupByResult>("query.groupBy", request, signal);
 }
 
 // ---- the visual pivot: every node of the result as a card, grouped by its values ----
@@ -779,7 +779,7 @@ export interface VisualResult {
 }
 
 export function runVisual(request: VisualRequest, signal?: AbortSignal): Promise<VisualResult> {
-  return send<VisualResult>("query-visual", request, signal);
+  return send<VisualResult>("query.visual", request, signal);
 }
 
 // ---- the map view: the nodes of the result as points on the world ----
@@ -817,7 +817,7 @@ export interface MapResult {
 }
 
 export function runMap(request: MapRequest, signal?: AbortSignal): Promise<MapResult> {
-  return send<MapResult>("query-map", request, signal);
+  return send<MapResult>("query.map", request, signal);
 }
 
 // ---- the word cloud: the words the result set is written with ----
@@ -871,7 +871,7 @@ export interface CloudResult {
 }
 
 export function runCloud(request: CloudRequest, signal?: AbortSignal): Promise<CloudResult> {
-  return send<CloudResult>("query-cloud", request, signal);
+  return send<CloudResult>("query.cloud", request, signal);
 }
 
 /* Nothing here turns an id into a guid to make a selection any more: the page selects by the id the
@@ -888,7 +888,7 @@ export function runCloud(request: CloudRequest, signal?: AbortSignal): Promise<C
  * query itself (see saveAll and deleteAll), and this is only for the handful a form has to read.
  */
 export async function fetchAllIds(request: SearchRequest, take = 0): Promise<{ intIds: Int32Array; guids: string[]; total: number }> {
-  const answer = await send<{ count: number; total: number; intIds: string; guids: string }>("query-select-all", { ...request, page: 0, pageSize: take });
+  const answer = await send<{ count: number; total: number; intIds: string; guids: string }>("query.selectAll", { ...request, page: 0, pageSize: take });
   const intBytes = bytesOf(answer.intIds);
   return { intIds: new Int32Array(intBytes.buffer, intBytes.byteOffset, answer.count), guids: guidsOf(bytesOf(answer.guids), answer.count), total: answer.total };
 }
@@ -932,9 +932,9 @@ export function fetchCommon(
   target: { ids: string[] | readonly number[] } | { search: SearchRequest },
   take: number,
 ): Promise<CommonSurvey> {
-  if ("search" in target) return send<CommonSurvey>("query-common", { storeId, search: target.search, take });
+  if ("search" in target) return send<CommonSurvey>("query.common", { storeId, search: target.search, take });
   const ids = target.ids;
-  return send<CommonSurvey>("query-common", isInts(ids) ? { storeId, intIds: base64Of(intBytesOf(ids)), take } : { storeId, ids, take });
+  return send<CommonSurvey>("query.common", isInts(ids) ? { storeId, intIds: base64Of(intBytesOf(ids)), take } : { storeId, ids, take });
 }
 
 /**
@@ -948,12 +948,12 @@ export function saveAll(
   values: Record<string, unknown>,
   relations: Record<string, string[]> = {},
 ): Promise<{ changed: number }> {
-  return send<{ changed: number }>("query-save-all", { storeId, search, values, relations });
+  return send<{ changed: number }>("query.saveAll", { storeId, search, values, relations });
 }
 
 /** And the same delete, to every node a query matches. The search carries the store it belongs to. */
 export function deleteAll(search: SearchRequest): Promise<{ deleted: number }> {
-  return send<{ deleted: number }>("query-delete-all", search);
+  return send<{ deleted: number }>("query.deleteAll", search);
 }
 
 /** Bytes as base64, in chunks: a whole megabyte of arguments at once is more than apply takes. */
@@ -1007,7 +1007,7 @@ export interface CardImageItem {
 
 /** The names and picture properties of the cards on screen, by their int ids (up to a thousand). A node that is gone is left out. */
 export function fetchCards(storeId: string, ids: number[]): Promise<{ cards: CardInfo[] }> {
-  return send<{ cards: CardInfo[] }>("query-cards", { storeId, ids });
+  return send<{ cards: CardInfo[] }>("query.cards", { storeId, ids });
 }
 
 /**
@@ -1120,15 +1120,15 @@ export function bytesOf(base64: string): Uint8Array {
 }
 
 export function fetchPivotModel(storeId: string, typeId: string | null, propertyScope?: PropertyScope): Promise<PivotModel> {
-  return send<PivotModel>("query-pivot-model", { storeId, typeId, propertyScope });
+  return send<PivotModel>("query.pivotModel", { storeId, typeId, propertyScope });
 }
 
 export function runPivot(request: PivotRequest, signal?: AbortSignal): Promise<PivotResult> {
-  return send<PivotResult>("query-pivot", request, signal);
+  return send<PivotResult>("query.pivot", request, signal);
 }
 
 export function fetchQueryModel(storeId: string): Promise<QueryModel> {
-  return send<QueryModel>("query-model", { storeId });
+  return send<QueryModel>("query.model", { storeId });
 }
 
 /** What a slow query may be waiting for: read without the database's lock, so it answers while queries wait. */
@@ -1142,11 +1142,11 @@ export interface QueryWait {
 
 // the signal stops the query on the server too (see send): what the Query page's Stop button uses
 export function runSearch(request: SearchRequest, signal?: AbortSignal): Promise<SearchResult> {
-  return send<SearchResult>("query-search", request, signal);
+  return send<SearchResult>("query.search", request, signal);
 }
 
 export function fetchNode(storeId: string, id: string): Promise<NodeView> {
-  return send<NodeView>("query-node", { storeId, id });
+  return send<NodeView>("query.node", { storeId, id });
 }
 
 /**
@@ -1154,7 +1154,7 @@ export function fetchNode(storeId: string, id: string): Promise<NodeView> {
  * selection made on this page holds. A node that is gone is left out rather than failing the lot.
  */
 export function fetchNodes(storeId: string, ids: string[] | readonly number[]): Promise<NodeView[]> {
-  return send<NodeView[]>("query-nodes", isInts(ids) ? { storeId, intIds: base64Of(intBytesOf(ids)) } : { storeId, ids });
+  return send<NodeView[]>("query.nodes", isInts(ids) ? { storeId, intIds: base64Of(intBytesOf(ids)) } : { storeId, ids });
 }
 
 /** Whether a list of ids is internal ids rather than guids; an empty list is neither and goes as guids. */
@@ -1179,7 +1179,7 @@ export function saveNode(
   values: Record<string, unknown>,
   relations: Record<string, string[]> = {},
 ): Promise<{ changed: number }> {
-  return send<{ changed: number }>("query-save", { storeId, id, values, relations });
+  return send<{ changed: number }>("query.save", { storeId, id, values, relations });
 }
 
 /**
@@ -1187,24 +1187,24 @@ export function saveNode(
  * does. `changed` counts the writes over all of them.
  */
 export function saveNodes(storeId: string, ids: string[] | readonly number[], values: Record<string, unknown>, relations: Record<string, string[]> = {}): Promise<{ changed: number }> {
-  if (isInts(ids)) return send<{ changed: number }>("query-save-many", { storeId, intIds: base64Of(intBytesOf(ids)), values, relations });
-  return send<{ changed: number }>("query-save-many", { storeId, ids, values, relations });
+  if (isInts(ids)) return send<{ changed: number }>("query.saveMany", { storeId, intIds: base64Of(intBytesOf(ids)), values, relations });
+  return send<{ changed: number }>("query.saveMany", { storeId, ids, values, relations });
 }
 
 /** Makes a node of a type, with its defaults, and hands it back as a reference to it. */
 export function createNode(storeId: string, typeId: string): Promise<NodeRef> {
-  return send("query-create", { storeId, typeId });
+  return send("query.create", { storeId, typeId });
 }
 
 /** Deletes a node. What points at it is cleared with it; a revert window is the only way back. */
 export function deleteNode(storeId: string, id: string): Promise<{ deleted: boolean }> {
-  return send("query-delete", { storeId, id });
+  return send("query.delete", { storeId, id });
 }
 
 /** Deletes several nodes in one transaction: all of them, or none if one is already gone. */
 export function deleteNodes(storeId: string, ids: string[] | readonly number[]): Promise<{ deleted: number }> {
-  if (isInts(ids)) return send<{ deleted: number }>("query-delete-many", { storeId, intIds: base64Of(intBytesOf(ids)) });
-  return send("query-delete-many", { storeId, ids });
+  if (isInts(ids)) return send<{ deleted: number }>("query.deleteMany", { storeId, intIds: base64Of(intBytesOf(ids)) });
+  return send("query.deleteMany", { storeId, ids });
 }
 
 /**
@@ -1217,11 +1217,11 @@ export function saveEmbedded(
   propertyId: string,
   nodes: { id: string | null; typeId: string; values: Record<string, unknown> }[],
 ): Promise<{ count: number }> {
-  return send("query-save-embedded", { storeId, id, propertyId, nodes });
+  return send("query.saveEmbedded", { storeId, id, propertyId, nodes });
 }
 
 export function lookupNodes(storeId: string, typeIds: string[], text: string, take = 20): Promise<NodeRef[]> {
-  return send<NodeRef[]>("query-lookup", { storeId, typeIds, text, take });
+  return send<NodeRef[]>("query.lookup", { storeId, typeIds, text, take });
 }
 
 /**

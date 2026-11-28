@@ -17,9 +17,9 @@ namespace Relatude.DB.NodeServer.UI;
 sealed partial class UISettings {
 
     void registerOverrides(UICommands commands) {
-        commands.Register("settings-overrides-get", ctx => buildOverrides());
-        commands.Register("settings-overrides-move", ctx => moveOverrides(ctx.Payload<OverridesPathsPayload>()));
-        commands.Register("settings-overrides-discard", ctx => discardOverrides(ctx.Payload<OverridesPathsPayload>()));
+        commands.Register("settings.overrides", ctx => buildOverrides());
+        commands.Register("settings.overridesMove", ctx => moveOverrides(ctx.Payload<OverridesPathsPayload>()));
+        commands.Register("settings.overridesDiscard", ctx => discardOverrides(ctx.Payload<OverridesPathsPayload>()));
     }
 
     /// <summary>The line the settings pages show beside the file name, or null when the overrides file
@@ -64,7 +64,7 @@ sealed partial class UISettings {
     }
 
     /// <summary>Why an entry cannot be moved into relatude.db.json, and why it cannot be discarded; null when it can.
-    /// The settings pages' list and the changes dialog (overrides-export-list) both ask it.</summary>
+    /// The settings pages' list and the changes dialog (settings.overridesExport) both ask it.</summary>
     (string? Move, string? Discard) settingsBlocks(SettingsPatch.Entry entry, PathInfo info) {
         var overlay = _server.ConfigurationOverlay;
         var configured = overlay != null && overlay.IsOverridden(entry.Path, out _);

@@ -29,13 +29,13 @@ export interface DbFileInfo {
 }
 
 export function fetchBackupList(storeId: string): Promise<BackupList> {
-  return send<BackupList>("backup-list", { storeId });
+  return send<BackupList>("backup.list", { storeId });
 }
 
 // taskId, here and below: the task the work runs as on the server's task board (ProgressController.taskId),
 // so every session can follow it - null where the progress is not shared
 export function backupNow(storeId: string, truncate: boolean, keepForever: boolean, taskId: string | null = null): Promise<{ done: boolean }> {
-  return send<{ done: boolean }>("backup-now", { storeId, truncate, keepForever, taskId });
+  return send<{ done: boolean }>("backup.now", { storeId, truncate, keepForever, taskId });
 }
 
 export interface MaintenanceInfo {
@@ -59,11 +59,11 @@ export interface MaintenanceInfo {
  * Returns how many nodes were queued; the work itself runs as background tasks.
  */
 export function rebuildTextIndex(storeId: string, taskId: string | null = null): Promise<{ queued: number }> {
-  return send<{ queued: number }>("db-rebuild-text-index", { storeId, taskId });
+  return send<{ queued: number }>("store.rebuildTextIndex", { storeId, taskId });
 }
 
 export function fetchDbFileInfo(storeId: string): Promise<DbFileInfo> {
-  return send<DbFileInfo>("db-file-info", { storeId });
+  return send<DbFileInfo>("store.fileInfo", { storeId });
 }
 
 // the existing (authenticated) database download endpoints; the truncated variant rewrites the
@@ -75,19 +75,19 @@ export function databaseDownloadUrl(storeId: string, truncated: boolean, taskId:
 }
 
 export function fetchMaintenanceInfo(storeId: string): Promise<MaintenanceInfo> {
-  return send<MaintenanceInfo>("db-maintenance-info", { storeId });
+  return send<MaintenanceInfo>("store.maintenanceInfo", { storeId });
 }
 
 export function deleteUnusedDbFiles(storeId: string): Promise<{ deleted: number; freed: number; errors: string[] }> {
-  return send<{ deleted: number; freed: number; errors: string[] }>("db-delete-unused", { storeId });
+  return send<{ deleted: number; freed: number; errors: string[] }>("store.deleteUnused", { storeId });
 }
 
 export function truncateDatabase(storeId: string, keepOld: boolean, taskId: string | null = null): Promise<{ done: boolean }> {
-  return send<{ done: boolean }>("db-truncate", { storeId, keepOld, taskId });
+  return send<{ done: boolean }>("store.truncate", { storeId, keepOld, taskId });
 }
 
 export function saveStateSnapshot(storeId: string, taskId: string | null = null): Promise<{ done: boolean }> {
-  return send<{ done: boolean }>("db-save-state", { storeId, taskId });
+  return send<{ done: boolean }>("store.saveState", { storeId, taskId });
 }
 
 // Reverts to a backup: closes the database, copies the backup into place as the next WAL
@@ -97,7 +97,7 @@ export async function revertToBackup(ctl: ProgressController, storeId: string, b
   await closeStore(storeId);
   try {
     ctl.set({ label: `Copying ${backupKey}…` });
-    const result = await send<{ newKey: string }>("backup-restore", { storeId, key: backupKey });
+    const result = await send<{ newKey: string }>("backup.restore", { storeId, key: backupKey });
     return result.newKey;
   } finally {
     ctl.set({ label: "Opening the database…" });
@@ -106,11 +106,11 @@ export async function revertToBackup(ctl: ProgressController, storeId: string, b
 }
 
 export function openStore(storeId: string): Promise<{ done: boolean }> {
-  return send<{ done: boolean }>("store-open", { storeId });
+  return send<{ done: boolean }>("store.open", { storeId });
 }
 
 export function closeStore(storeId: string): Promise<{ done: boolean }> {
-  return send<{ done: boolean }>("store-close", { storeId });
+  return send<{ done: boolean }>("store.close", { storeId });
 }
 
 /**
@@ -163,7 +163,7 @@ export async function uploadDatabase(ctl: ProgressController, storeId: string, i
     );
     if (!closed) await close();
     ctl.set({ label: "Putting it in place…", total: null });
-    return await send<AdoptResult>("db-upload-adopt", { storeId, ioId: info.ioId, uploadId, size: file.size });
+    return await send<AdoptResult>("store.uploadAdopt", { storeId, ioId: info.ioId, uploadId, size: file.size });
   } catch (error) {
     abortUpload(info.ioId, uploadId); // a staged file nothing will commit is only taking up room
     throw error;
@@ -185,7 +185,7 @@ export async function adoptDbFile(ctl: ProgressController, storeId: string, ioId
   await closeStore(storeId);
   try {
     ctl.set({ label: `Copying ${key}…` });
-    return await send<AdoptResult>("db-adopt-file", { storeId, ioId, key });
+    return await send<AdoptResult>("store.adoptFile", { storeId, ioId, key });
   } finally {
     ctl.set({ label: "Opening the database…" });
     await openStore(storeId);
@@ -210,7 +210,7 @@ export interface TimeTravelInfo {
 }
 
 export function fetchTimeTravelInfo(storeId: string): Promise<TimeTravelInfo> {
-  return send<TimeTravelInfo>("db-time-travel-info", { storeId });
+  return send<TimeTravelInfo>("store.timeTravelInfo", { storeId });
 }
 
 /** A log file named by the storage it lies in and its key there; what everything below works on. */
@@ -246,7 +246,7 @@ export interface LogFileInfo extends LogFileSource {
 
 /** `include` lists one more file wherever it lies, for the dialog opened from a file on the Files page. */
 export function fetchLogFiles(storeId: string, include?: LogFileSource | null): Promise<LogFileInfo[]> {
-  return send<LogFileInfo[]>("db-log-files", { storeId, ioId: include?.ioId ?? null, key: include?.key ?? null });
+  return send<LogFileInfo[]>("store.logFiles", { storeId, ioId: include?.ioId ?? null, key: include?.key ?? null });
 }
 
 /**
@@ -305,7 +305,7 @@ export async function scanLogFile(
   slices = 1200,
 ): Promise<LogTimeline> {
   ctl.set({ label: "Starting…", total: 100, done: 0, meta: "0%" }); // the job reports percent, so the bar counts to 100
-  const { jobId } = await send<{ jobId: string }>("db-log-scan-start", {
+  const { jobId } = await send<{ jobId: string }>("store.logScanStart", {
     storeId,
     ioId: source.ioId,
     key: source.key,
@@ -314,12 +314,12 @@ export async function scanLogFile(
     slices,
   });
   const cancelJob = () => {
-    void send("db-log-scan-cancel", { jobId }).catch(() => {}); // a job that already finished is not an error worth showing
+    void send("store.logScanCancel", { jobId }).catch(() => {}); // a job that already finished is not an error worth showing
   };
   ctl.signal.addEventListener("abort", cancelJob, { once: true });
   try {
     for (;;) {
-      const progress = await send<LogScanProgress>("db-log-scan-progress", { jobId });
+      const progress = await send<LogScanProgress>("store.logScanProgress", { jobId });
       ctl.set({ label: progress.description || "Reading…", done: progress.percent, meta: progress.percent + "%" });
       if (progress.state === "running") {
         await new Promise((r) => setTimeout(r, 300));
@@ -392,7 +392,7 @@ export async function timeTravel(
   await closeStore(storeId);
   try {
     ctl.set({ label: `Copying ${source ? source.key : "the database"} up to ${untilUtc.toLocaleString()}…` });
-    return await send<TimeTravelResult>("db-time-travel", {
+    return await send<TimeTravelResult>("store.timeTravel", {
       storeId,
       untilUtc: untilUtc.toISOString(),
       ioId: source?.ioId ?? null,
@@ -414,11 +414,11 @@ export interface ConvertedCacheInfo {
 }
 
 export function fetchConvertedInfo(storeId: string, taskId: string | null = null): Promise<ConvertedCacheInfo> {
-  return send<ConvertedCacheInfo>("db-converted-info", { storeId, taskId });
+  return send<ConvertedCacheInfo>("store.convertedInfo", { storeId, taskId });
 }
 
 export function deleteConvertedFiles(storeId: string, taskId: string | null = null): Promise<{ deleted: number; freed: number; remaining: number }> {
-  return send<{ deleted: number; freed: number; remaining: number }>("db-delete-converted", { storeId, taskId });
+  return send<{ deleted: number; freed: number; remaining: number }>("store.deleteConverted", { storeId, taskId });
 }
 
 // ---- file storages ----
@@ -437,7 +437,7 @@ export interface FileStorageInfo {
 }
 
 export function fetchFileStorages(storeId: string): Promise<FileStorageInfo[]> {
-  return send<FileStorageInfo[]>("file-store-list", { storeId });
+  return send<FileStorageInfo[]>("fileStores.list", { storeId });
 }
 
 // Downloads one file storage into a local directory, the same way a storage folder is downloaded.
@@ -564,7 +564,7 @@ export interface FileStoreChoice {
 }
 
 export function fetchFileStoreChoices(storeId: string): Promise<FileStoreChoice[]> {
-  return send<FileStoreChoice[]>("file-store-choices", { storeId });
+  return send<FileStoreChoice[]>("fileStores.choices", { storeId });
 }
 
 // Runs one file store scan behind a progress dialog. Resolves with the finished progress
@@ -583,14 +583,14 @@ export async function runFileScan(
 ): Promise<FileScanProgress> {
   const say = (text: string) => (phase ? phase + " — " + text : text);
   ctl.set({ label: say("Starting…"), total: 100, done: 0, meta: "0%" }); // the job reports percent, so the bar counts to 100
-  const { jobId } = await send<{ jobId: string }>("files-scan-start", { storeId, scan, countOnly, includeRecentFiles, taskId: ctl.taskId, ...stores });
+  const { jobId } = await send<{ jobId: string }>("files.scanStart", { storeId, scan, countOnly, includeRecentFiles, taskId: ctl.taskId, ...stores });
   const cancelJob = () => {
-    void send("files-scan-cancel", { jobId }).catch(() => {}); // a job that already finished is not an error worth showing
+    void send("files.scanCancel", { jobId }).catch(() => {}); // a job that already finished is not an error worth showing
   };
   ctl.signal.addEventListener("abort", cancelJob, { once: true });
   try {
     for (;;) {
-      const progress = await send<FileScanProgress>("files-scan-progress", { jobId });
+      const progress = await send<FileScanProgress>("files.scanProgress", { jobId });
       ctl.set({ label: say(progress.description || "Scanning…"), done: progress.percent, meta: progress.percent + "%" });
       if (progress.state === "running") {
         await new Promise((r) => setTimeout(r, 400));
@@ -634,7 +634,7 @@ export interface DemoProgress {
 }
 
 export function fetchDemoInfo(storeId: string): Promise<DemoContentInfo> {
-  return send<DemoContentInfo>("demo-info", { storeId });
+  return send<DemoContentInfo>("demo.info", { storeId });
 }
 
 // Generates and inserts demo articles behind a progress dialog. Like the file scans this is a server
@@ -642,14 +642,14 @@ export function fetchDemoInfo(storeId: string): Promise<DemoContentInfo> {
 // server job too, and keeps what it had already inserted.
 export async function addDemoContent(ctl: ProgressController, storeId: string, count: number, wikipedia: boolean): Promise<DemoProgress> {
   ctl.set({ label: "Starting…", total: 100, done: 0, meta: "0%" }); // the job reports percent, so the bar counts to 100
-  const { jobId } = await send<{ jobId: string }>("demo-start", { storeId, count, wikipedia, taskId: ctl.taskId });
+  const { jobId } = await send<{ jobId: string }>("demo.start", { storeId, count, wikipedia, taskId: ctl.taskId });
   const cancelJob = () => {
-    void send("demo-cancel", { jobId }).catch(() => {}); // a job that already finished is not an error worth showing
+    void send("demo.cancel", { jobId }).catch(() => {}); // a job that already finished is not an error worth showing
   };
   ctl.signal.addEventListener("abort", cancelJob, { once: true });
   try {
     for (;;) {
-      const progress = await send<DemoProgress>("demo-progress", { jobId });
+      const progress = await send<DemoProgress>("demo.progress", { jobId });
       ctl.set({ label: progress.description || "Generating…", done: progress.percent, meta: progress.percent + "%" });
       if (progress.state === "running") {
         await new Promise((r) => setTimeout(r, 400));

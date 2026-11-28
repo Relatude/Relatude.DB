@@ -48,7 +48,7 @@ export function RevertControl({ db }: { db: DatabaseInfo }) {
     load();
   }, [load, isActive, db.revertWindow?.timestamp]);
   // and while there is a window to follow, the server keeps saying how far it has come
-  useLive<RevertStatus>("revert-status", { storeId: db.id }, setStatus, { enabled: isActive || status?.active === true });
+  useLive<RevertStatus>("revert.status", { storeId: db.id }, setStatus, { enabled: isActive || status?.active === true });
 
   // the broadcast is the fresher of the two while they disagree (a window just begun, or just ended)
   const active = isActive && status?.active === true ? status : null;

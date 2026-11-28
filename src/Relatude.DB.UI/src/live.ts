@@ -62,7 +62,7 @@ async function start(feed: Feed): Promise<void> {
     // question at another rate. It is what keeps a rate change from racing itself: the two requests
     // are independent, so the "stop the old one" can arrive after the "start the new one", and
     // naming the old one here means the server drops exactly that one whichever order they land in.
-    const first = await send("stream-subscribe", {
+    const first = await send("stream.subscribe", {
       connectionId,
       feed: feed.id,
       replaces: feed.replaces,
@@ -82,7 +82,7 @@ async function start(feed: Feed): Promise<void> {
 function stop(id: string): void {
   const connectionId = getConnectionId();
   if (connectionId === null) return; // nothing to stop: the connection it belonged to is gone
-  void send("stream-unsubscribe", { connectionId, feed: id }).catch(() => {
+  void send("stream.unsubscribe", { connectionId, feed: id }).catch(() => {
     // a subscription the server no longer has is exactly what we wanted
   });
 }

@@ -186,7 +186,7 @@ export interface OpeningProgress {
 }
 
 export function fetchDashboard(storeId: string): Promise<DashboardInfo> {
-  return send<DashboardInfo>("dashboard", { storeId });
+  return send<DashboardInfo>("dashboard.read", { storeId });
 }
 
 export interface ClearCacheResult {
@@ -203,7 +203,7 @@ export interface ClearCacheResult {
  * warm again in the background.
  */
 export function clearCaches(storeId: string): Promise<ClearCacheResult> {
-  return send<ClearCacheResult>("dashboard-clear-cache", { storeId });
+  return send<ClearCacheResult>("dashboard.clearCache", { storeId });
 }
 
 /** A blob on one of the database's storages that someone holds a lease on. */
@@ -220,7 +220,7 @@ export interface DatabaseLease {
 
 /** The leased blobs on every blob storage of the database, and the one its last open waited for. */
 export function fetchDatabaseLeases(storeId: string): Promise<{ open: boolean; blockedBy: string | null; leases: DatabaseLease[] }> {
-  return send<{ open: boolean; blockedBy: string | null; leases: DatabaseLease[] }>("dashboard-leases", { storeId });
+  return send<{ open: boolean; blockedBy: string | null; leases: DatabaseLease[] }>("dashboard.leases", { storeId });
 }
 
 /** Breaks these leases (never the server's own) and, with open, starts the database again. */
@@ -229,5 +229,5 @@ export function breakDatabaseLeases(
   leases: { ioId: string; key: string }[],
   open: boolean,
 ): Promise<{ broken: number; skipped: number; errors: string[]; opening: boolean }> {
-  return send<{ broken: number; skipped: number; errors: string[]; opening: boolean }>("dashboard-break-leases", { storeId, leases, open });
+  return send<{ broken: number; skipped: number; errors: string[]; opening: boolean }>("dashboard.breakLeases", { storeId, leases, open });
 }

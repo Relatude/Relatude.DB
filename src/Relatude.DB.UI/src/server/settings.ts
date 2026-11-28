@@ -222,7 +222,7 @@ export interface SecretsElsewhere {
  * pages'. Null when the file holds none, or the settings do not come from a file.
  */
 export function fetchSecretsInFile(storeId: string | null, paths?: string[]): Promise<SecretsInFile | null> {
-  return send<SecretsInFile | null>("settings-secrets-get", { storeId, paths: paths ?? null });
+  return send<SecretsInFile | null>("settings.secrets", { storeId, paths: paths ?? null });
 }
 
 export interface SettingsSaveResult {
@@ -235,15 +235,15 @@ export interface SettingsSaveResult {
 export type SettingValues = Record<string, unknown>;
 
 export function fetchServerSettings(): Promise<SettingsPage> {
-  return send<SettingsPage>("settings-server-get");
+  return send<SettingsPage>("settings.server");
 }
 
 export function saveServerSettings(values: SettingValues): Promise<SettingsSaveResult> {
-  return send<SettingsSaveResult>("settings-server-save", { values });
+  return send<SettingsSaveResult>("settings.serverSave", { values });
 }
 
 export function fetchDatabaseSettings(storeId: string): Promise<SettingsPage> {
-  return send<SettingsPage>("settings-db-get", { storeId });
+  return send<SettingsPage>("settings.db", { storeId });
 }
 
 /**
@@ -262,11 +262,11 @@ export interface AiModelChoices {
 }
 
 export function fetchAiModels(typeName: string, serviceUrl: string): Promise<AiModelChoices> {
-  return send<AiModelChoices>("settings-ai-models", { typeName, serviceUrl });
+  return send<AiModelChoices>("settings.aiModels", { typeName, serviceUrl });
 }
 
 export function saveDatabaseSettings(storeId: string, values: SettingValues, reopen: boolean): Promise<SettingsSaveResult> {
-  return send<SettingsSaveResult>("settings-db-save", { storeId, values, reopen });
+  return send<SettingsSaveResult>("settings.dbSave", { storeId, values, reopen });
 }
 
 /** Adding and removing write straight through: a collection's shape is not something to stage. */
@@ -278,30 +278,30 @@ export interface ListChangeResult {
 }
 
 export function addListItem(storeId: string, path: string, values?: SettingValues): Promise<ListChangeResult> {
-  return send<ListChangeResult>("settings-db-list-add", { storeId, path, values: values ?? null });
+  return send<ListChangeResult>("settings.dbListAdd", { storeId, path, values: values ?? null });
 }
 
 export function removeListItem(storeId: string, path: string, id: string): Promise<ListChangeResult> {
-  return send<ListChangeResult>("settings-db-list-remove", { storeId, path, id });
+  return send<ListChangeResult>("settings.dbListRemove", { storeId, path, id });
 }
 
 // ---- custom settings: the sets the application registers, each on a tab of its own ----
 
 /** The tab of the custom settings `key`: the server's, or those of the database `storeId` for a set per database. */
 export function fetchCustomSettings(key: string, storeId: string | null): Promise<SettingsPage> {
-  return send<SettingsPage>("settings-custom-get", { key, storeId });
+  return send<SettingsPage>("settings.custom", { key, storeId });
 }
 
 export function saveCustomSettings(key: string, storeId: string | null, values: SettingValues): Promise<SettingsSaveResult> {
-  return send<SettingsSaveResult>("settings-custom-save", { key, storeId, values });
+  return send<SettingsSaveResult>("settings.customSave", { key, storeId, values });
 }
 
 export function addCustomListItem(key: string, storeId: string | null, path: string, values?: SettingValues): Promise<ListChangeResult> {
-  return send<ListChangeResult>("settings-custom-list-add", { key, storeId, path, values: values ?? null });
+  return send<ListChangeResult>("settings.customListAdd", { key, storeId, path, values: values ?? null });
 }
 
 export function removeCustomListItem(key: string, storeId: string | null, path: string, id: string): Promise<ListChangeResult> {
-  return send<ListChangeResult>("settings-custom-list-remove", { key, storeId, path, id });
+  return send<ListChangeResult>("settings.customListRemove", { key, storeId, path, id });
 }
 
 /**
@@ -310,9 +310,9 @@ export function removeCustomListItem(key: string, storeId: string | null, path: 
  */
 export function customOverridesApi(key: string, storeId: string | null): OverridesApi {
   return {
-    fetch: () => send<OverridesView>("settings-custom-overrides-get", { key, storeId }),
-    move: (paths) => send<MoveOverridesResult>("settings-custom-overrides-move", { key, storeId, paths }),
-    discard: (paths) => send<DiscardOverridesResult>("settings-custom-overrides-discard", { key, storeId, paths }),
+    fetch: () => send<OverridesView>("settings.customOverrides", { key, storeId }),
+    move: (paths) => send<MoveOverridesResult>("settings.customOverridesMove", { key, storeId, paths }),
+    discard: (paths) => send<DiscardOverridesResult>("settings.customOverridesDiscard", { key, storeId, paths }),
     entryId: (path) => "custom|" + key + "|" + (storeId ?? "-") + "|" + path,
   };
 }
@@ -361,7 +361,7 @@ export interface OverridesView {
 }
 
 export function fetchOverrides(): Promise<OverridesView> {
-  return send<OverridesView>("settings-overrides-get");
+  return send<OverridesView>("settings.overrides");
 }
 
 export interface MoveOverridesResult {
@@ -377,12 +377,12 @@ export interface DiscardOverridesResult {
 
 /** Moves entries into relatude.db.json; what the configuration section decides stays where it is. */
 export function moveOverrides(paths: string[]): Promise<MoveOverridesResult> {
-  return send<MoveOverridesResult>("settings-overrides-move", { paths });
+  return send<MoveOverridesResult>("settings.overridesMove", { paths });
 }
 
 /** Drops entries, putting back what relatude.db.json says. */
 export function discardOverrides(paths: string[]): Promise<DiscardOverridesResult> {
-  return send<DiscardOverridesResult>("settings-overrides-discard", { paths });
+  return send<DiscardOverridesResult>("settings.overridesDiscard", { paths });
 }
 
 /** One pair of a THIS SERVER file and its SHARED file, as the overrides dialog reads and changes it. */
@@ -390,7 +390,7 @@ export interface OverridesApi {
   fetch: () => Promise<OverridesView>;
   move: (paths: string[]) => Promise<MoveOverridesResult>;
   discard: (paths: string[]) => Promise<DiscardOverridesResult>;
-  /** the id the changes dialog (overrides-export-list) lists an entry of the file by, from its path */
+  /** the id the changes dialog (settings.overridesExport) lists an entry of the file by, from its path */
   entryId: (path: string) => string;
 }
 

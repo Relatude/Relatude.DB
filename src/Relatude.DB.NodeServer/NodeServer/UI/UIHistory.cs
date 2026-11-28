@@ -13,11 +13,11 @@ sealed class UIHistory {
     internal UIHistory(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("history-status", ctx => status(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("history-changes", ctx => changes(ctx.Payload<ChangesPayload>()));
-        commands.Register("history-activity", ctx => activity(ctx.Payload<ActivityPayload>()));
-        commands.Register("history-types", ctx => types(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("history-rebuild", ctx => rebuild(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("history.status", ctx => status(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("history.changes", ctx => changes(ctx.Payload<ChangesPayload>()));
+        commands.Register("history.activity", ctx => activity(ctx.Payload<ActivityPayload>()));
+        commands.Register("history.types", ctx => types(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("history.rebuild", ctx => rebuild(ctx.Payload<StorePayload>().StoreId));
     }
 
     NodeStoreContainer container(Guid storeId) {

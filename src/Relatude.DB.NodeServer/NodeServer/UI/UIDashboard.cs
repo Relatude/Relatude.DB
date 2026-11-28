@@ -10,10 +10,10 @@ namespace Relatude.DB.NodeServer.UI;
 /// noticing before anything else.
 ///
 /// Split in two on purpose, because the two halves cost very different amounts:
-///   - "dashboard" is the full picture and calls <see cref="IDataStore.GetInfoAsync"/>, which takes
+///   - "dashboard.read" is the full picture and calls <see cref="IDataStore.GetInfoAsync"/>, which takes
 ///     the store's read lock to count every type, then lists the log, backup and state folders for
 ///     their sizes. Worth it when the page opens and once a minute, never on a fast timer;
-///   - "dashboard-live" is what the page asks for every couple of seconds. It reads counters that
+///   - "dashboard.live" is what the page asks for every couple of seconds. It reads counters that
 ///     are already kept (see <see cref="StoreCounters"/>), the activity list and the queue depths,
 ///     and touches no file at all. The rate graph is built in the browser from the difference
 ///     between two of these, which is why the counters have to be cumulative and cheap rather than
@@ -24,11 +24,11 @@ sealed class UIDashboard {
     internal UIDashboard(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("dashboard", async ctx => await full(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("dashboard-live", ctx => live(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("dashboard-clear-cache", async ctx => await clearCache(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("dashboard-leases", ctx => leases(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("dashboard-break-leases", ctx => breakLeases(ctx.Payload<BreakLeasesPayload>()));
+        commands.Register("dashboard.read", async ctx => await full(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("dashboard.live", ctx => live(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("dashboard.clearCache", async ctx => await clearCache(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("dashboard.leases", ctx => leases(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("dashboard.breakLeases", ctx => breakLeases(ctx.Payload<BreakLeasesPayload>()));
     }
 
     NodeStoreContainer container(Guid storeId) {

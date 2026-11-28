@@ -72,7 +72,7 @@ export function SettingsShareButton({
       error={error ?? view?.error ?? null}
       title={`What is saved here is kept on THIS SERVER, ${view?.file ?? "relatude.db.overrides.json"}, merged over SHARED, ${view?.settingsFile ?? "relatude.db.json"}, at every start.`}
       onClick={() => {
-        // the dialog lists entries by the ids of overrides-export-list, which carry the paths of this file
+        // the dialog lists entries by the ids of settings.overridesExport, which carry the paths of this file
         const ids = new Set(groups.flatMap((g) => g.entries.map((e) => api.entryId(e.path))));
         openChanges({
           intent: "move",

@@ -81,7 +81,7 @@ interface BenchmarkProgress {
 const pollMs = 400;
 
 export function fetchLatestBenchmark(storeId: string): Promise<BenchmarkRun | null> {
-  return send<BenchmarkRun | null>("io-benchmark-latest", { storeId });
+  return send<BenchmarkRun | null>("io.benchmarkLatest", { storeId });
 }
 
 export async function runStorageBenchmark(
@@ -92,7 +92,7 @@ export async function runStorageBenchmark(
   onFinished: (run: BenchmarkRun) => void,
 ): Promise<BenchmarkRun> {
   ctl.set({ label: "Starting…", done: 0, total: 100, meta: null });
-  const { jobId } = await send<{ jobId: string }>("io-benchmark-start", { storeId, ioIds, durationMs, taskId: ctl.taskId });
+  const { jobId } = await send<{ jobId: string }>("io.benchmarkStart", { storeId, ioIds, durationMs, taskId: ctl.taskId });
   const started = Date.now();
   let cancelling = false;
   let misses = 0;
@@ -101,11 +101,11 @@ export async function runStorageBenchmark(
     if (ctl.signal.aborted && !cancelling) {
       cancelling = true;
       ctl.set({ label: "Cancelling - finishing the test in progress…", meta: `${percent}%` });
-      void send("io-benchmark-cancel", { jobId }).catch(() => {});
+      void send("io.benchmarkCancel", { jobId }).catch(() => {});
     }
     let p: BenchmarkProgress;
     try {
-      p = await send<BenchmarkProgress>("io-benchmark-progress", { jobId });
+      p = await send<BenchmarkProgress>("io.benchmarkProgress", { jobId });
       misses = 0;
     } catch (error) {
       if (++misses > 5) throw error;

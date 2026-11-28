@@ -6,9 +6,9 @@ namespace Relatude.DB.NodeServer.UI;
 /// Moving or copying files and folders to another storage (IO provider), or to another folder of the
 /// same one, for the Files view:
 /// <code>
-///   io-move-start      plans the move and starts it as a job, answers the job's id
-///   io-move-progress   where it stands, and the byte counts sampled since the last poll
-///   io-move-cancel     stops it: the files in flight are rolled back, the ones done stay moved
+///   io.moveStart       plans the move and starts it as a job, answers the job's id
+///   io.moveProgress    where it stands, and the byte counts sampled since the last poll
+///   io.moveCancel      stops it: the files in flight are rolled back, the ones done stay moved
 /// </code>
 /// The bytes go from provider to provider on the server, never through the browser, so the job runs
 /// here and the dialog only polls it. A big file then moves at the speed of the two storages rather
@@ -43,9 +43,9 @@ sealed class UIFileMove {
     }
 
     internal void Register(UICommands commands) {
-        commands.Register("io-move-start", ctx => start(ctx.Payload<MoveStartPayload>(), ctx));
-        commands.Register("io-move-progress", ctx => progress(ctx.Payload<MoveProgressPayload>()));
-        commands.Register("io-move-cancel", ctx => {
+        commands.Register("io.moveStart", ctx => start(ctx.Payload<MoveStartPayload>(), ctx));
+        commands.Register("io.moveProgress", ctx => progress(ctx.Payload<MoveProgressPayload>()));
+        commands.Register("io.moveCancel", ctx => {
             get(ctx.Payload<MoveProgressPayload>().JobId).Cancellation.Cancel();
             return (object?)new { Cancelled = true };
         });

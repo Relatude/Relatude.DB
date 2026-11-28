@@ -147,7 +147,7 @@ export function CustomLogEntries({
     setLoading(true);
   }, [rangeKey, windowSkip, take, applied, newestFirst, log.key]);
   useLive<LogPage>(
-    "custom-logs-extract",
+    "customLogs.extract",
     {
       storeId: db.id,
       logKey: log.key,

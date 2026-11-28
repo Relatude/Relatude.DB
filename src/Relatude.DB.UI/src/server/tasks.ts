@@ -100,7 +100,7 @@ export interface TasksQuery {
 }
 
 export function fetchTasks(storeId: string, query: TasksQuery): Promise<TasksInfo> {
-  return send<TasksInfo>("tasks", { storeId, ...query });
+  return send<TasksInfo>("tasks.read", { storeId, ...query });
 }
 
 /**
@@ -109,19 +109,19 @@ export function fetchTasks(storeId: string, query: TasksQuery): Promise<TasksInf
  * would be waited on by nobody.
  */
 export function setTaskState(storeId: string, queue: QueueId, batchIds: string[], state: "Pending" | "Cancelled"): Promise<{ changed: number }> {
-  return send<{ changed: number }>("tasks-set-state", { storeId, queue, batchIds, state });
+  return send<{ changed: number }>("tasks.setState", { storeId, queue, batchIds, state });
 }
 
 export function deleteTasks(storeId: string, queue: QueueId, batchIds: string[]): Promise<{ deleted: number }> {
-  return send<{ deleted: number }>("tasks-delete", { storeId, queue, batchIds });
+  return send<{ deleted: number }>("tasks.delete", { storeId, queue, batchIds });
 }
 
 /** Deletes by state and type instead of by id, so clearing stays one call however long the list is.
     Both filters empty empties the whole queue. */
 export function clearTasks(storeId: string, queue: QueueId, states: BatchState[], typeIds: string[] = []): Promise<{ done: boolean }> {
-  return send<{ done: boolean }>("tasks-clear", { storeId, queue, states, typeIds });
+  return send<{ done: boolean }>("tasks.clear", { storeId, queue, states, typeIds });
 }
 
 export function setTaskThrottle(storeId: string, throttle: number): Promise<{ throttle: number }> {
-  return send<{ throttle: number }>("tasks-throttle", { storeId, throttle });
+  return send<{ throttle: number }>("tasks.throttle", { storeId, throttle });
 }

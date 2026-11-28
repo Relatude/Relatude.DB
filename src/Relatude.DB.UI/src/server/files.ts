@@ -56,7 +56,7 @@ export interface FolderSize {
 }
 
 export function fetchIoList(storeId: string): Promise<IoInfo[]> {
-  return send<IoInfo[]>("io-list", { storeId });
+  return send<IoInfo[]>("io.list", { storeId });
 }
 
 // What the guids inside file and folder names stand for - index files and the folders holding them
@@ -65,7 +65,7 @@ export function fetchIoList(storeId: string): Promise<IoInfo[]> {
 export type NameMap = Record<string, string>;
 
 export function fetchNameMap(storeId: string): Promise<NameMap> {
-  return send<NameMap>("name-map", { storeId });
+  return send<NameMap>("server.nameMap", { storeId });
 }
 
 // a guid in either form: 8-4-4-4-12 hex, dashes optional
@@ -90,11 +90,11 @@ export function friendlyPath(path: string, names: NameMap): string {
 }
 
 export function fetchFolder(ioId: string, path: string, signal?: AbortSignal): Promise<FolderListing> {
-  return send<FolderListing>("io-folder", { ioId, path }, signal);
+  return send<FolderListing>("io.folder", { ioId, path }, signal);
 }
 
 export function fetchFolderRecursive(ioId: string, path: string): Promise<FolderListing> {
-  return send<FolderListing>("io-folder", { ioId, path, recursive: true });
+  return send<FolderListing>("io.folder", { ioId, path, recursive: true });
 }
 
 // subPaths: folders below path, relative to it, to get totals of their own from the same walk
@@ -103,11 +103,11 @@ export function fetchFolderSize(
   path: string,
   subPaths: string[] = [],
 ): Promise<FolderSize & { subFolders: Record<string, FolderSize> }> {
-  return send<FolderSize & { subFolders: Record<string, FolderSize> }>("io-folder-size", { ioId, path, subPaths });
+  return send<FolderSize & { subFolders: Record<string, FolderSize> }>("io.folderSize", { ioId, path, subPaths });
 }
 
 export function deleteFiles(ioId: string, keys: string[]): Promise<{ deleted: number; errors: string[] }> {
-  return send<{ deleted: number; errors: string[] }>("io-delete-files", { ioId, keys });
+  return send<{ deleted: number; errors: string[] }>("io.deleteFiles", { ioId, keys });
 }
 
 /** A blob someone holds a lease on (blob storage only). */
@@ -122,16 +122,16 @@ export interface LeasedBlob {
 
 /** The leased blobs below a folder ("" = the whole storage); supported is false where there are no leases. */
 export function fetchLeases(ioId: string, path: string): Promise<{ supported: boolean; leases: LeasedBlob[] }> {
-  return send<{ supported: boolean; leases: LeasedBlob[] }>("io-leases", { ioId, path });
+  return send<{ supported: boolean; leases: LeasedBlob[] }>("io.leases", { ioId, path });
 }
 
 /** Breaks the leases on these blobs, all but the ones this server holds itself. */
 export function breakLeases(ioId: string, keys: string[]): Promise<{ broken: number; skipped: number; errors: string[] }> {
-  return send<{ broken: number; skipped: number; errors: string[] }>("io-break-leases", { ioId, keys });
+  return send<{ broken: number; skipped: number; errors: string[] }>("io.breakLeases", { ioId, keys });
 }
 
 export function deleteFolder(ioId: string, path: string): Promise<{ deleted: boolean }> {
-  return send<{ deleted: boolean }>("io-delete-folder", { ioId, path });
+  return send<{ deleted: boolean }>("io.deleteFolder", { ioId, path });
 }
 
 // Deletes everything under the folder file by file (so progress and cancellation work),
@@ -207,16 +207,16 @@ export async function scanFolderRecursive(ctl: ProgressController, ioId: string,
 
 // renames within the folder: newName is a single name, not a path
 export function renameFile(ioId: string, key: string, newName: string): Promise<{ key: string }> {
-  return send<{ key: string }>("io-rename-file", { ioId, key, newName });
+  return send<{ key: string }>("io.renameFile", { ioId, key, newName });
 }
 
 export function renameFolder(ioId: string, path: string, newName: string): Promise<{ path: string }> {
-  return send<{ path: string }>("io-rename-folder", { ioId, key: path, newName });
+  return send<{ path: string }>("io.renameFolder", { ioId, key: path, newName });
 }
 
 // persisted is false on providers with virtual folders: the folder shows once it holds a file
 export function createFolder(ioId: string, parentPath: string, name: string): Promise<{ path: string; persisted: boolean }> {
-  return send<{ path: string; persisted: boolean }>("io-create-folder", { ioId, key: parentPath, newName: name });
+  return send<{ path: string; persisted: boolean }>("io.createFolder", { ioId, key: parentPath, newName: name });
 }
 
 // the existing (authenticated) download endpoint of the admin API
@@ -456,7 +456,7 @@ export function newUploadId(): string {
  * wherever the server says the upload stands.
  *
  * Staging and committing are separate because what a staged file becomes is not always a key: the
- * node form commits one into a file property instead (query-file-commit in UIQuery.cs), which needs
+ * node form commits one into a file property instead (query.fileCommit in UIQuery.cs), which needs
  * the whole file in one stream and so cannot be written a slice at a time itself. Whoever stages is
  * responsible for the temp file: commit it, or drop it with `abortUpload`.
  */
@@ -699,7 +699,7 @@ const movePollMs = 400;
  */
 export async function moveFiles(ctl: ProgressController, request: MoveRequest): Promise<MoveResult> {
   ctl.set({ label: "Listing what to move…", total: null });
-  const { jobId } = await send<{ jobId: string }>("io-move-start", { ...request, taskId: ctl.taskId });
+  const { jobId } = await send<{ jobId: string }>("io.moveStart", { ...request, taskId: ctl.taskId });
   const samples: MoveSample[] = [];
   let cancelled = false;
   let misses = 0;
@@ -707,11 +707,11 @@ export async function moveFiles(ctl: ProgressController, request: MoveRequest): 
     if (ctl.signal.aborted && !cancelled) {
       cancelled = true;
       ctl.set({ label: "Cancelling - finishing off the files in flight…" });
-      void send("io-move-cancel", { jobId }).catch(() => {});
+      void send("io.moveCancel", { jobId }).catch(() => {});
     }
     let p: MoveProgress;
     try {
-      p = await send<MoveProgress>("io-move-progress", { jobId, samplesFrom: samples.length });
+      p = await send<MoveProgress>("io.moveProgress", { jobId, samplesFrom: samples.length });
       misses = 0;
     } catch (error) {
       // the move goes on on the server whatever happens here, so a poll lost to a blip is not the end
@@ -878,7 +878,7 @@ export function zipFolderUrl(ioId: string, path: string): string {
 
 // test-opens every file on the server; returns the ones that are locked (or unreadable)
 export function checkLocks(ioId: string, keys: string[]): Promise<{ locked: string[] }> {
-  return send<{ locked: string[] }>("io-check-locks", { ioId, keys });
+  return send<{ locked: string[] }>("io.checkLocks", { ioId, keys });
 }
 
 // where the zip bytes go: a picked file on disk, or an in-memory collector as fallback

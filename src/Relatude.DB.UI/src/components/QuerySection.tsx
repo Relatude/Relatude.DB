@@ -601,7 +601,7 @@ function QueryTab({
   useEffect(() => {
     if (!showStop) setWait(null);
   }, [showStop]);
-  useLive<QueryWait>("query-wait", { storeId: db.id }, setWait, { enabled: showStop, fixedMs: 1000 });
+  useLive<QueryWait>("query.wait", { storeId: db.id }, setWait, { enabled: showStop, fixedMs: 1000 });
   const waitingFor = showStop && wait && wait.readersWaiting > 0 && wait.busy.length > 0 ? wait.busy : null;
 
   // Direct hits (idLookup.ts): a search text that is nothing but node ids or guids looks those nodes

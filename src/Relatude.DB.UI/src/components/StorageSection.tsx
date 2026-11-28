@@ -192,7 +192,7 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
   useEffect(load, [load]);
   // a queued rebuild drains over minutes: while tasks are outstanding the server keeps the panel
   // posted, and stops the moment the queues are empty
-  useLive<MaintenanceInfo>("db-maintenance-info", { storeId: db.id }, setMaintenance, { enabled: !!maintenance?.tasksQueued });
+  useLive<MaintenanceInfo>("store.maintenanceInfo", { storeId: db.id }, setMaintenance, { enabled: !!maintenance?.tasksQueued });
 
   async function onBackupNow() {
     // the backup is written by the server while the database stays open, so it can be put in the

@@ -963,11 +963,11 @@ public sealed class UIServer {
     }
 
     void registerBuiltInCommands() {
-        Commands.Register("ping", ctx => new { Pong = true, ServerTimeUtc = DateTime.UtcNow });
+        Commands.Register("server.ping", ctx => new { Pong = true, ServerTimeUtc = DateTime.UtcNow });
         // who is looking at this UI, for the footer of the nav rail. Two ways in, and they differ in
         // what "log out" would mean: a token is a session that can be ended, the localhost bypass is
         // not one, so the UI must not offer to end it
-        Commands.Register("whoami", ctx => {
+        Commands.Register("server.whoami", ctx => {
             var (userName, viaLocalhost, via) = _server.Authentication.Describe(ctx.Http);
             return new {
                 UserName = userName,
@@ -977,7 +977,7 @@ public sealed class UIServer {
                 Machine = Environment.MachineName,
             };
         });
-        Commands.Register("server-info", ctx => new {
+        Commands.Register("server.info", ctx => new {
             Version = typeof(UIServer).Assembly.GetName().Version?.ToString(),
             UpTimeMs = _server.UpTime.TotalMilliseconds,
             Containers = buildContainers(),
@@ -989,7 +989,7 @@ public sealed class UIServer {
         // the process alone, cheap enough to read at the refresh rate: what the overview graphs.
         // The data drive rides along - it is one stat() call and it belongs on the same picture:
         // a truncate or a backup that is eating the disk shows up there and nowhere else.
-        Commands.Register("server-live", ctx => {
+        Commands.Register("server.live", ctx => {
             using var process = System.Diagnostics.Process.GetCurrentProcess();
             var disk = readDataDrive();
             return (object?)new {
@@ -1004,7 +1004,7 @@ public sealed class UIServer {
                 Io = UIDashboard.IoSample(_server),
             };
         });
-        Commands.Register("server-overview", ctx => {
+        Commands.Register("server.overview", ctx => {
             var containers = _server.GetContainers();
             var restart = _server.GetRestartCapabilities();
             using var process = System.Diagnostics.Process.GetCurrentProcess();
@@ -1071,7 +1071,7 @@ public sealed class UIServer {
         // show names instead: property, node type and relation ids (index files and their folders are
         // named after the property they index) and the index engine ids naming the folders below
         // indexes/. Keyed by the "N" form (32 hex, no dashes) - the same id appears both ways.
-        Commands.Register("name-map", ctx => {
+        Commands.Register("server.nameMap", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var map = new Dictionary<string, string>();
@@ -1102,7 +1102,7 @@ public sealed class UIServer {
         // the IO providers of one database container, for the files section, plus the server's own
         // folders: the app root and the system folders (see RelatudeDBServer.ServerFolders). What each can do is
         // told from its type rather than from a live instance, so listing never connects to anything.
-        Commands.Register("io-list", ctx => {
+        Commands.Register("io.list", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var list = (c.Settings.IOSettings ?? []).Select(io => new IoInfo {
@@ -1132,7 +1132,7 @@ public sealed class UIServer {
         });
         // renames one file within its folder; the new name is a single segment. A change of case
         // only is a real rename on a case insensitive file system, so it is not an "already exists"
-        Commands.Register("io-rename-file", ctx => {
+        Commands.Register("io.renameFile", ctx => {
             var p = ctx.Payload<IoRenamePayload>();
             var io = _server.GetIO(p.IoId);
             if (!io.CanRenameFile) throw new Exception("This IO provider cannot rename files. ");
@@ -1145,7 +1145,7 @@ public sealed class UIServer {
             io.RenameFile(key, newKey);
             return (object?)new { Key = newKey.AsKeyString() };
         });
-        Commands.Register("io-rename-folder", ctx => {
+        Commands.Register("io.renameFolder", ctx => {
             var p = ctx.Payload<IoRenamePayload>();
             var io = _server.GetIO(p.IoId);
             if (!io.CanRenameFolder) throw new Exception("This IO provider cannot rename folders. ");
@@ -1159,7 +1159,7 @@ public sealed class UIServer {
         });
         // Key is the parent folder ("" = the storage root), NewName the folder to make in it. On a
         // provider with virtual folders nothing is stored: the folder appears with its first file
-        Commands.Register("io-create-folder", ctx => {
+        Commands.Register("io.createFolder", ctx => {
             var p = ctx.Payload<IoRenamePayload>();
             var io = _server.GetIO(p.IoId);
             var parent = splitFolderPath(p.Key);
@@ -1170,7 +1170,7 @@ public sealed class UIServer {
         });
         // the given folder ("" = the storage root): its files and subfolder stubs, or the whole
         // tree below it when recursive (used to plan folder downloads)
-        Commands.Register("io-folder", async ctx => {
+        Commands.Register("io.folder", async ctx => {
             var p = ctx.Payload<IoFolderPayload>();
             var path = splitFolderPath(p.Path);
             var folder = await _server.GetIO(p.IoId).GetFolderAsync(path, p.Recursive, true);
@@ -1179,7 +1179,7 @@ public sealed class UIServer {
         });
         // recursive size and counts, on demand: walking a big tree can take a while. The walk passes
         // every folder below anyway, so the ones named in SubPaths get their own totals too
-        Commands.Register("io-folder-size", async ctx => {
+        Commands.Register("io.folderSize", async ctx => {
             var p = ctx.Payload<IoFolderSizePayload>();
             var folder = await _server.GetIO(p.IoId).GetFolderAsync(splitFolderPath(p.Path), true, true);
             var wanted = p.SubPaths is { Length: > 0 } ? new HashSet<string>(p.SubPaths, StringComparer.Ordinal) : null;
@@ -1200,7 +1200,7 @@ public sealed class UIServer {
             var total = sum(folder, "");
             return (object?)new { total.Size, total.FileCount, total.FolderCount, SubFolders = subFolders };
         });
-        Commands.Register("io-file-sizes", async ctx => {
+        Commands.Register("io.fileSizes", async ctx => {
             var p = ctx.Payload<IoFolderPayload>();
             var path = splitFolderPath(p.Path);
             var folder = await _server.GetIO(p.IoId).GetFolderAsync(path, p.Recursive, true);
@@ -1218,7 +1218,7 @@ public sealed class UIServer {
             return (object?)new { Keys = keys, Sizes = sizes };
         });
         // removes the (by then empty) folder itself; the UI deletes the files first, for progress
-        Commands.Register("io-delete-folder", ctx => {
+        Commands.Register("io.deleteFolder", ctx => {
             var p = ctx.Payload<IoFolderPayload>();
             var folderPath = splitFolderPath(p.Path);
             if (folderPath.Length == 0) throw new Exception("The storage root cannot be deleted. ");
@@ -1227,11 +1227,11 @@ public sealed class UIServer {
         });
         // checks each file for open write streams, so the client can stop a zip download
         // before it starts instead of failing halfway through a stream
-        Commands.Register("io-check-locks", async ctx => {
+        Commands.Register("io.checkLocks", async ctx => {
             var p = ctx.Payload<IoDeleteFilesPayload>();
             return (object?)new { Locked = await lockedFilesAsync(_server.GetIO(p.IoId), p.Keys) };
         });
-        Commands.Register("io-delete-files", ctx => {
+        Commands.Register("io.deleteFiles", ctx => {
             var p = ctx.Payload<IoDeleteFilesPayload>();
             var io = _server.GetIO(p.IoId);
             var deleted = 0;
@@ -1249,20 +1249,20 @@ public sealed class UIServer {
         // the blobs of an Azure storage someone holds a lease on. Leases taken now end by themselves when
         // not renewed; one that never does was left by an older version and blocks every open of that
         // blob until it is broken here
-        Commands.Register("io-leases", ctx => {
+        Commands.Register("io.leases", ctx => {
             var p = ctx.Payload<IoFolderPayload>();
             if (_server.GetIO(p.IoId) is not AzureBlobIOProvider azure) return (object?)new { Supported = false, Leases = Array.Empty<LeasedBlob>() };
             return (object?)new { Supported = true, Leases = azure.GetLeasedFiles(splitFolderPath(p.Path)) };
         });
         // breaks them, all but the ones this server holds for its own open files
-        Commands.Register("io-break-leases", ctx => {
+        Commands.Register("io.breakLeases", ctx => {
             var p = ctx.Payload<IoDeleteFilesPayload>();
             if (_server.GetIO(p.IoId) is not AzureBlobIOProvider azure) throw new Exception("Only blob storage has leases. ");
             var (broken, skipped, errors) = azure.BreakLeases(p.Keys);
             return (object?)new { Broken = broken, Skipped = skipped, Errors = errors };
         });
         // ---- storage section: backups, database download / upload ----
-        Commands.Register("backup-list", ctx => {
+        Commands.Register("backup.list", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var ioId = getBackupIoId(c);
@@ -1282,7 +1282,7 @@ public sealed class UIServer {
                 }).OrderByDescending(f => f.TimeUtc),
             };
         });
-        Commands.Register("backup-now", ctx => {
+        Commands.Register("backup.now", ctx => {
             var p = ctx.Payload<BackupNowPayload>();
             var c = getContainer(p.StoreId);
             var store = c.Store ?? throw new Exception("The database must be open to create a backup. ");
@@ -1297,7 +1297,7 @@ public sealed class UIServer {
         });
         // copies a backup into place as the next WAL file key (the old current file is kept)
         // and clears everything derived from the old log; the database must be closed, the UI reopens it after
-        Commands.Register("backup-restore", ctx => {
+        Commands.Register("backup.restore", ctx => {
             var p = ctx.Payload<BackupRestorePayload>();
             var c = getContainer(p.StoreId);
             var backupIo = _server.GetIO(getBackupIoId(c));
@@ -1312,7 +1312,7 @@ public sealed class UIServer {
         // revert window somebody began (whatever became of it - see RevertMark). Asked for when the
         // dialog opens rather than reported with the rest of the page, because a closed database
         // has to be read off its file, which means walking the log.
-        Commands.Register("db-time-travel-info", async ctx => {
+        Commands.Register("store.timeTravelInfo", async ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var dbIo = _server.GetIO(c.Settings.IoDatabase ?? throw new Exception("No database IO provider configured. "));
@@ -1348,7 +1348,7 @@ public sealed class UIServer {
         // going back is a copy of a log file cut short, and any log file will do, not only the one in
         // use. IoId/Key name one more file to include, which is how the dialog opened from the Files
         // page carries in a file lying somewhere neither folder below is looked at.
-        Commands.Register("db-log-files", ctx => {
+        Commands.Register("store.logFiles", ctx => {
             var p = ctx.Payload<LogFilesPayload>();
             var c = getContainer(p.StoreId);
             var dbIoId = c.Settings.IoDatabase;
@@ -1392,7 +1392,7 @@ public sealed class UIServer {
         // slices of equal width (see LogFileScan.Timeline). It walks the whole file, which on a big
         // one outlasts a request, so it runs as a job the dialog polls and can give up on - in the
         // registry the file store scans use, so one database cannot be reading two of these at once.
-        Commands.Register("db-log-scan-start", ctx => {
+        Commands.Register("store.logScanStart", ctx => {
             var p = ctx.Payload<LogScanPayload>();
             var c = getContainer(p.StoreId);
             var io = _server.GetIO(p.IoId);
@@ -1407,14 +1407,14 @@ public sealed class UIServer {
                 j.Cancellation.Token)));
             return (object?)new { JobId = job.Id };
         });
-        Commands.Register("db-log-scan-progress", ctx => {
+        Commands.Register("store.logScanProgress", ctx => {
             var p = ctx.Payload<FileScanJobPayload>();
             var job = FileScanJobs.Get(p.JobId);
             // the timeline is only set once the job is done, so the slices travel once rather than
             // on every poll
             return (object?)new { job.State, job.Description, job.Percent, job.Error, Timeline = job.Result as LogFileTimeline };
         });
-        Commands.Register("db-log-scan-cancel", ctx => {
+        Commands.Register("store.logScanCancel", ctx => {
             var p = ctx.Payload<FileScanJobPayload>();
             FileScanJobs.Get(p.JobId).Cancellation.Cancel();
             return (object?)new { Cancelled = true };
@@ -1424,7 +1424,7 @@ public sealed class UIServer {
         // database is running on; IoId/Key name another, which is how an older file or a backup is
         // gone back into rather than restored whole. Nothing is deleted either way - the file that
         // was in place stays one file key behind, and the Files page can make it the database again.
-        Commands.Register("db-time-travel", ctx => {
+        Commands.Register("store.timeTravel", ctx => {
             var p = ctx.Payload<TimeTravelPayload>();
             var c = getContainer(p.StoreId);
             if (c.IsOpenOrOpening()) throw new Exception("The database must be closed first. ");
@@ -1469,7 +1469,7 @@ public sealed class UIServer {
         // from the old log is dropped. The file is only read, so the one the database is running on
         // can be adopted back after a time travel, and a copy someone dropped in the Files page can
         // be tried without moving it anywhere first.
-        Commands.Register("db-adopt-file", ctx => {
+        Commands.Register("store.adoptFile", ctx => {
             var p = ctx.Payload<AdoptFilePayload>();
             var c = getContainer(p.StoreId);
             if (c.IsOpenOrOpening()) throw new Exception("The database must be closed first. ");
@@ -1482,7 +1482,7 @@ public sealed class UIServer {
             return (object?)new { NewKey = newKey.AsKeyString(), Size = size, FirstChangeUtc = utc(header.FirstUtc) };
         });
         // log size, snapshot staleness and truncation potential, plus old WAL files no longer in use
-        Commands.Register("db-maintenance-info", async ctx => {
+        Commands.Register("store.maintenanceInfo", async ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             long unusedFiles = 0, unusedBytes = 0;
@@ -1518,8 +1518,8 @@ public sealed class UIServer {
         });
         // Re-extracts the search text of every text indexed node and writes it back, which is what
         // rebuilds the index. One background task per node, so this returns once they are queued -
-        // the queue count in db-maintenance-info is what says when the work is done.
-        Commands.Register("db-rebuild-text-index", ctx => {
+        // the queue count in store.maintenanceInfo is what says when the work is done.
+        Commands.Register("store.rebuildTextIndex", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var store = c.Store ?? throw new Exception("The database must be open. ");
@@ -1529,7 +1529,7 @@ public sealed class UIServer {
                 n => n == 0 ? "No node type has text indexing turned on." : $"Queued {n:N0} nodes; the tasks run in the background.");
             return (object?)new { Queued = queued };
         });
-        Commands.Register("db-delete-unused", ctx => {
+        Commands.Register("store.deleteUnused", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var io = _server.GetIO(c.Settings.IoDatabase ?? throw new Exception("No database IO provider configured. "));
@@ -1549,7 +1549,7 @@ public sealed class UIServer {
             }
             return (object?)new { Deleted = deleted, Freed = freed, Errors = errors };
         });
-        Commands.Register("db-truncate", async ctx => {
+        Commands.Register("store.truncate", async ctx => {
             var p = ctx.Payload<TruncatePayload>();
             var c = getContainer(p.StoreId);
             var store = c.Store ?? throw new Exception("The database must be open. ");
@@ -1572,7 +1572,7 @@ public sealed class UIServer {
             await store.MaintenanceAsync(options);
             return (object?)new { Done = true };
         });
-        Commands.Register("db-save-state", ctx => {
+        Commands.Register("store.saveState", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var store = c.Store ?? throw new Exception("The database must be open. ");
@@ -1587,7 +1587,7 @@ public sealed class UIServer {
         // the database is a single WAL file; downloading it is a copy of the database, and every
         // way of putting one in place (uploading, restoring, going back in time) writes the next
         // file key and reopens on it
-        Commands.Register("db-file-info", ctx => {
+        Commands.Register("store.fileInfo", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var ioId = c.Settings.IoDatabase ?? throw new Exception("No database IO provider configured. ");
@@ -1611,7 +1611,7 @@ public sealed class UIServer {
         // transfer. Which key the file lands on is decided here, once the database is closed and the
         // file has arrived, rather than named by the client before the upload started - by then the
         // log may have moved on, and the next key from back then can be the live file.
-        Commands.Register("db-upload-adopt", ctx => {
+        Commands.Register("store.uploadAdopt", ctx => {
             var p = ctx.Payload<UploadAdoptPayload>();
             var c = getContainer(p.StoreId);
             if (c.IsOpenOrOpening()) throw new Exception("The database must be closed before the uploaded file can be put in place. ");
@@ -1645,7 +1645,7 @@ public sealed class UIServer {
         // engine derives from stored files. Everything in it is rebuilt on demand, so deleting it
         // costs nothing but the work of converting again. Measuring walks the whole tree, so it is
         // asked for on demand rather than reported with the rest of the maintenance numbers.
-        Commands.Register("db-converted-info", async ctx => {
+        Commands.Register("store.convertedInfo", async ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var (io, folder) = convertedCache(c);
@@ -1654,7 +1654,7 @@ public sealed class UIServer {
                 r => $"{r.Files:N0} converted files.");
             return (object?)new { Files = files, Bytes = bytes };
         });
-        Commands.Register("db-delete-converted", async ctx => {
+        Commands.Register("store.deleteConverted", async ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var store = c.Store ?? throw new Exception("The database must be open. ");
@@ -1674,7 +1674,7 @@ public sealed class UIServer {
         // list is there while the database is closed as well. A MultiFile store is one folder in
         // its IO provider; a SingleFile store is a file at the provider root instead, so its file
         // keys travel along and the client downloads those.
-        Commands.Register("file-store-list", ctx => {
+        Commands.Register("fileStores.list", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var found = new List<(Guid Id, Guid IoId, FileStoreEngine Type, bool IsDefault, int? FolderDepth)>();
@@ -1716,10 +1716,10 @@ public sealed class UIServer {
             }).ToList();
         });
         // The file stores as file values know them - by the store id each value records - for picking
-        // where a rewrite reads from and writes to. Unlike file-store-list, two stores sharing a folder are
+        // where a rewrite reads from and writes to. Unlike fileStores.list, two stores sharing a folder are
         // two entries here, and the implicit store is always one: the values of a database that used it
         // before a configured store became the default still point at it.
-        Commands.Register("file-store-choices", ctx => {
+        Commands.Register("fileStores.choices", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
             var s = c.Settings;
@@ -1773,7 +1773,7 @@ public sealed class UIServer {
         // content stored more than once). All walk every node, so they run as background jobs the UI
         // polls and can cancel. The job registry is shared with the old admin UI, so the same scan
         // cannot run twice on one database.
-        Commands.Register("files-scan-start", ctx => {
+        Commands.Register("files.scanStart", ctx => {
             var p = ctx.Payload<FileScanStartPayload>();
             var store = getContainer(p.StoreId).Store ?? throw new Exception("The database must be open. ");
             if (store.State != DataStoreState.Open) throw new Exception("The database must be open. ");
@@ -1805,7 +1805,7 @@ public sealed class UIServer {
             Shared.Attach(Shared.RefOf(ctx, p.StoreId, title + displayName(getContainer(p.StoreId))), job);
             return (object?)new { JobId = job.Id };
         });
-        Commands.Register("files-scan-progress", ctx => {
+        Commands.Register("files.scanProgress", ctx => {
             var p = ctx.Payload<FileScanJobPayload>();
             var job = FileScanJobs.Get(p.JobId);
             // the results are only set once the job is done, so the (potentially long) missing
@@ -1821,7 +1821,7 @@ public sealed class UIServer {
                 Rewrite = job.Result as DataStores.Files.RewriteFilesResult,
             };
         });
-        Commands.Register("files-scan-cancel", ctx => {
+        Commands.Register("files.scanCancel", ctx => {
             var p = ctx.Payload<FileScanJobPayload>();
             FileScanJobs.Get(p.JobId).Cancellation.Cancel();
             return (object?)new { Cancelled = true };
@@ -1829,7 +1829,7 @@ public sealed class UIServer {
         // ---- file conversions: the queue behind image resizing, format conversion and text extraction ----
         // Current holds what is running and queued plus a short tail of finished ones, which is what
         // makes the page useful: a conversion that failed is the one you came looking for.
-        Commands.Register("conversions", ctx => {
+        Commands.Register("conversions.list", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var container = getContainer(p.StoreId);
             if (!container.IsOpen()) return (object?)new { Open = false, Running = 0, Queued = 0, Completed = 0, Failed = 0, Canceled = 0, Current = Array.Empty<object>() };
@@ -1862,18 +1862,18 @@ public sealed class UIServer {
         });
         // Cancelling only stops this run; the next request for the same file starts it over. Cancelling
         // permanently records the failure against the file, so it is not attempted again either.
-        Commands.Register("conversion-cancel", async ctx => {
+        Commands.Register("conversions.cancel", async ctx => {
             var p = ctx.Payload<ConversionCancelPayload>();
             var store = getContainer(p.StoreId).Store ?? throw new Exception("The database must be open. ");
             await store.Datastore.CancelConversion(p.Id, p.Permanently);
             return (object?)new { Cancelled = true };
         });
-        Commands.Register("store-open", ctx => {
+        Commands.Register("store.open", ctx => {
             var p = ctx.Payload<IoListPayload>();
             getContainer(p.StoreId).Open();
             return (object?)new { Done = true };
         });
-        Commands.Register("store-close", ctx => {
+        Commands.Register("store.close", ctx => {
             var p = ctx.Payload<IoListPayload>();
             getContainer(p.StoreId).CloseIfOpen();
             if (!_server.GetContainers().Any(c => c.IsOpenOrOpening())) _server.ResetIOProviders();
@@ -1882,7 +1882,7 @@ public sealed class UIServer {
         // Both "collect garbage" buttons in the UI - the one on the server overview and the one on a
         // database dashboard - come here: there is one heap behind every database on the server, so
         // there is nothing per-database to do. See MemoryReclaim for what makes the collection deep.
-        Commands.Register("collect-garbage", ctx => {
+        Commands.Register("memory.collectGarbage", ctx => {
             static string mb(long bytes) => (bytes / (1024.0 * 1024.0)).ToString("N1") + " MB";
             var r = MemoryReclaim.Collect();
             return (object?)new {
@@ -1896,7 +1896,7 @@ public sealed class UIServer {
                     + $"{mb(r.Committed)} still committed.",
             };
         });
-        Commands.Register("soft-restart", ctx => {
+        Commands.Register("server.softRestart", ctx => {
             if (!_server.GetRestartCapabilities().CanSoftRestart) throw new Exception("Soft restart is not allowed on this server. ");
             if (_server.IsRestarting) return (object?)new { Started = false, Message = "A restart is already running." };
             // closing and rebuilding every database takes far longer than a request should, so this only
@@ -1906,7 +1906,7 @@ public sealed class UIServer {
             });
             return (object?)new { Started = true, Message = "Soft restart started." };
         });
-        Commands.Register("stop-host", ctx => {
+        Commands.Register("server.stopHost", ctx => {
             if (!_server.GetRestartCapabilities().CanStopHost) throw new Exception("Stopping the host is not allowed on this server. ");
             var started = _server.StopHost();
             return (object?)new { Started = started, Message = started ? "The host is stopping." : "This host cannot be stopped from here." };

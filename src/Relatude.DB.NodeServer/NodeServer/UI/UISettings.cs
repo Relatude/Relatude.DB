@@ -38,13 +38,13 @@ sealed partial class UISettings {
     internal UISettings(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("settings-server-get", ctx => buildServer());
-        commands.Register("settings-server-save", ctx => saveServer(ctx.Payload<SaveServerSettingsPayload>()));
-        commands.Register("settings-db-get", ctx => buildDatabase(ctx.Payload<DatabaseSettingsPayload>().StoreId));
-        commands.Register("settings-db-save", ctx => saveDatabase(ctx.Payload<SaveDatabaseSettingsPayload>()));
-        commands.Register("settings-db-list-add", ctx => listAdd(ctx.Payload<ListAddPayload>()));
-        commands.Register("settings-db-list-remove", ctx => listRemove(ctx.Payload<ListItemPayload>()));
-        commands.Register("settings-ai-models", ctx => aiModels(ctx.Payload<AiModelsPayload>()));
+        commands.Register("settings.server", ctx => buildServer());
+        commands.Register("settings.serverSave", ctx => saveServer(ctx.Payload<SaveServerSettingsPayload>()));
+        commands.Register("settings.db", ctx => buildDatabase(ctx.Payload<DatabaseSettingsPayload>().StoreId));
+        commands.Register("settings.dbSave", ctx => saveDatabase(ctx.Payload<SaveDatabaseSettingsPayload>()));
+        commands.Register("settings.dbListAdd", ctx => listAdd(ctx.Payload<ListAddPayload>()));
+        commands.Register("settings.dbListRemove", ctx => listRemove(ctx.Payload<ListItemPayload>()));
+        commands.Register("settings.aiModels", ctx => aiModels(ctx.Payload<AiModelsPayload>()));
         registerOverrides(commands);
         registerSecrets(commands);
         registerCustom(commands);

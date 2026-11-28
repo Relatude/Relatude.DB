@@ -20,24 +20,24 @@ sealed class UIGraphQL(RelatudeDBServer server) {
     sealed record UsersPayload(Guid StoreId, string? Search, Guid[]? Selected);
 
     internal void Register(UICommands commands) {
-        commands.Register("graphql-endpoints", ctx => (object?)list(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("graphql.endpoints", ctx => (object?)list(ctx.Payload<StorePayload>().StoreId));
         // the users an API key can read as
-        commands.Register("graphql-users", ctx => {
+        commands.Register("graphql.users", ctx => {
             var p = ctx.Payload<UsersPayload>();
             return (object?)users(container(p.StoreId), p.Search, p.Selected);
         });
-        commands.Register("graphql-endpoint", ctx => {
+        commands.Register("graphql.endpoint", ctx => {
             var p = ctx.Payload<EndpointPayload>();
             var c = container(p.StoreId);
             var file = server.GraphQL.Find(c.Settings.Id, p.Id) ?? throw new Exception("The endpoint was not found.");
             return (object?)new { definition = definitionJson(file.Definition!), file = file.Display, source = sourceName(file.Source), preview = preview(c, file.Definition!) };
         });
-        commands.Register("graphql-preview", ctx => {
+        commands.Register("graphql.preview", ctx => {
             var p = ctx.Payload<DefinitionPayload>();
             var c = container(p.StoreId);
             return (object?)preview(c, parse(p.Definition));
         });
-        commands.Register("graphql-save", ctx => {
+        commands.Register("graphql.save", ctx => {
             var p = ctx.Payload<DefinitionPayload>();
             var c = container(p.StoreId);
             var def = parse(p.Definition);
@@ -54,29 +54,29 @@ sealed class UIGraphQL(RelatudeDBServer server) {
             var saved = server.GraphQL.Save(c, def);
             return (object?)new { id = def.Id, file = saved.Display, source = sourceName(saved.Source) };
         });
-        commands.Register("graphql-delete", ctx => {
+        commands.Register("graphql.delete", ctx => {
             var p = ctx.Payload<EndpointPayload>();
             server.GraphQL.Delete(container(p.StoreId), p.Id);
             return (object?)new { deleted = true };
         });
         // what DATA holds, and moving it into SETTINGS or dropping it
-        commands.Register("graphql-data-move", ctx => {
+        commands.Register("graphql.dataMove", ctx => {
             var p = ctx.Payload<IdsPayload>();
             var c = container(p.StoreId);
             var moved = server.GraphQL.MoveToSettings(c, p.Ids ?? []);
             return (object?)new { moved, dataEntries = dataEntries(c) };
         });
-        commands.Register("graphql-data-discard", ctx => {
+        commands.Register("graphql.dataDiscard", ctx => {
             var p = ctx.Payload<IdsPayload>();
             var c = container(p.StoreId);
             var discarded = server.GraphQL.DiscardData(c, p.Ids ?? []);
             return (object?)new { discarded, dataEntries = dataEntries(c) };
         });
-        commands.Register("graphql-reload", ctx => {
+        commands.Register("graphql.reload", ctx => {
             server.GraphQL.Invalidate();
             return (object?)list(ctx.Payload<StorePayload>().StoreId);
         });
-        commands.Register("graphql-examples", ctx => {
+        commands.Register("graphql.examples", ctx => {
             var p = ctx.Payload<DefinitionPayload>();
             var c = container(p.StoreId);
             var dm = datamodelOf(c) ?? throw new Exception("The database is not open.");
@@ -87,7 +87,7 @@ sealed class UIGraphQL(RelatudeDBServer server) {
                 (store.Query(t.CodeName + ".Page(0, 1)", Array.Empty<Relatude.DB.Query.Parameter>(), null) as IStoreNodeDataCollection)?.NodeValues.FirstOrDefault();
             return (object?)new { groups = ExampleQueries.Build(schema, sampler) };
         });
-        commands.Register("graphql-explorer", ctx => {
+        commands.Register("graphql.explorer", ctx => {
             // what the explorer needs: the schema described type by type, one stored node per type (so ids in the
             // builder are real) and the guide's examples written for this endpoint
             var p = ctx.Payload<DefinitionPayload>();
@@ -97,7 +97,7 @@ sealed class UIGraphQL(RelatudeDBServer server) {
             var store = c.IsOpen() && c.Store != null ? c.Store.Datastore : null;
             return (object?)ExplorerData.Build(schema, store == null ? null : ExplorerData.StoreSampler(store, null));
         });
-        commands.Register("graphql-execute", ctx => {
+        commands.Register("graphql.execute", ctx => {
             var p = ctx.Payload<ExecutePayload>();
             var c = container(p.StoreId);
             if (!c.IsOpen() || c.Store == null) throw new Exception("The database is not open.");

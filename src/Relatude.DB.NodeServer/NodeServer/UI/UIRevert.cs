@@ -22,11 +22,11 @@ sealed class UIRevert {
     internal UIRevert(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("revert-status", ctx => status(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("revert-begin", ctx => begin(ctx.Payload<BeginPayload>()));
-        commands.Register("revert-commit", ctx => commit(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("revert-preview", ctx => preview(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("revert-rollback", ctx => rollback(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("revert.status", ctx => status(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("revert.begin", ctx => begin(ctx.Payload<BeginPayload>()));
+        commands.Register("revert.commit", ctx => commit(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("revert.preview", ctx => preview(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("revert.rollback", ctx => rollback(ctx.Payload<StorePayload>().StoreId));
     }
 
     IDataStore store(Guid storeId) {

@@ -6,7 +6,7 @@
 // told about every page that can change one. So the change is announced here, and whoever is drawing
 // it lets go of what it holds.
 //
-// The id is the node's INT id, which is what the card views work in (query-cards, card-images); the
+// The id is the node's INT id, which is what the card views work in (query.cards, card-images); the
 // form has it on the node it is showing. Nothing here carries the new picture - only the news that
 // what was held is out of date.
 

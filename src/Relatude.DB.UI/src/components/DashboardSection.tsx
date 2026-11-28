@@ -107,7 +107,7 @@ export function DashboardSection({ db }: { db: DatabaseInfo }) {
 
   // the shape of the database: counted over every type, every backup and every state file, so it is
   // sampled at its own floor however fast the refresh rate is set
-  useLive<DashboardInfo>("dashboard", { storeId: db.id }, setInfo, { minMs: infoIntervalMs, onError: setError });
+  useLive<DashboardInfo>("dashboard.read", { storeId: db.id }, setInfo, { minMs: infoIntervalMs, onError: setError });
 
   useEffect(() => {
     samples.current = [];
@@ -147,7 +147,7 @@ export function DashboardSection({ db }: { db: DatabaseInfo }) {
 
   // the counters, which is what the page is mostly made of: cheap to read, and the only thing here
   // that moves every second
-  useLive<DashboardLive>("dashboard-live", { storeId: db.id }, applySample, { restartOn: kick });
+  useLive<DashboardLive>("dashboard.live", { storeId: db.id }, applySample, { restartOn: kick });
 
   // the live sample is seconds old, the full picture up to a minute: the state comes from the live
   // one - and from the page itself while an open it asked for has not been reported yet
@@ -157,7 +157,7 @@ export function DashboardSection({ db }: { db: DatabaseInfo }) {
   // the last messages the database wrote, on the same cadence as everything else here. An open
   // database shares the page with five other panels and sends its latest few; while it opens, or
   // after it stopped, the trace is most of what there is to read, so it sends a terminal's worth
-  useLive<TraceInfo>("logs-trace", { storeId: db.id, take: stateNow === "Open" ? 12 : 200 }, setTrace, { restartOn: kick });
+  useLive<TraceInfo>("logs.trace", { storeId: db.id, take: stateNow === "Open" ? 12 : 200 }, setTrace, { restartOn: kick });
 
   // the opening clock counts every second, not only when a sample lands
   useTick(1000, stateNow === "Opening");

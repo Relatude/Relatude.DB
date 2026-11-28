@@ -53,7 +53,7 @@ export function SchedulerView({ db, version, onSaved }: { db: DatabaseInfo; vers
     setError(null);
   }, []);
   // restarted when something was saved - here or in the Move to shared dialog - so the page shows it at once
-  useLive<SchedulerInfo>("scheduler", { storeId: db.id }, apply, { onError: setError, restartOn: version });
+  useLive<SchedulerInfo>("scheduler.read", { storeId: db.id }, apply, { onError: setError, restartOn: version });
 
   const load = useCallback(async () => {
     try {

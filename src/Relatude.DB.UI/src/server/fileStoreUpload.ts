@@ -229,7 +229,7 @@ export async function compareWithStore(
       const group = names[next++];
       const path = group === "" ? storeFolder : `${storeFolder}/${group}`;
       try {
-        const there = await send<{ keys: string[]; sizes: number[] }>("io-file-sizes", { ioId, path, recursive: group !== "" }, ctl.signal);
+        const there = await send<{ keys: string[]; sizes: number[] }>("io.fileSizes", { ioId, path, recursive: group !== "" }, ctl.signal);
         const sizes = new Map<string, number>();
         there.keys.forEach((key, i) => sizes.set(key.toLowerCase(), there.sizes[i]));
         for (const entry of groups.get(group)!) {

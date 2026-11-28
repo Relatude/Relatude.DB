@@ -50,7 +50,7 @@ export interface AdminLink {
 }
 
 export function fetchServerInfo(): Promise<ServerInfo> {
-  return send<ServerInfo>("server-info");
+  return send<ServerInfo>("server.info");
 }
 
 /**
@@ -68,5 +68,5 @@ export interface WhoAmI {
 }
 
 export function fetchWhoAmI(): Promise<WhoAmI> {
-  return send<WhoAmI>("whoami");
+  return send<WhoAmI>("server.whoami");
 }

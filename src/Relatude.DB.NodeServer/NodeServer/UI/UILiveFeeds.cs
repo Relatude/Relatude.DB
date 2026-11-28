@@ -45,8 +45,8 @@ public sealed class UILiveFeeds {
         _commands = commands;
         _events = events;
         events.Closed += Drop;
-        commands.Register("stream-subscribe", ctx => subscribe(ctx.Payload<SubscribePayload>(), ctx));
-        commands.Register("stream-unsubscribe", ctx => unsubscribe(ctx.Payload<UnsubscribePayload>()));
+        commands.Register("stream.subscribe", ctx => subscribe(ctx.Payload<SubscribePayload>(), ctx));
+        commands.Register("stream.unsubscribe", ctx => unsubscribe(ctx.Payload<UnsubscribePayload>()));
     }
     public int TabCount => _tabs.Count;
     /// <summary>

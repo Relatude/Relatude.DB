@@ -22,10 +22,10 @@ sealed class UINodeSizes {
     internal UINodeSizes(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("node-sizes", ctx => overview(ctx.Payload<StorePayload>()));
-        commands.Register("node-sizes-list", ctx => largest(ctx.Payload<ListPayload>()));
-        commands.Register("node-sizes-node", ctx => node(ctx.Payload<NodePayload>()));
-        commands.Register("node-sizes-type", ctx => typeAnatomy(ctx.Payload<TypePayload>()));
+        commands.Register("nodeSizes.read", ctx => overview(ctx.Payload<StorePayload>()));
+        commands.Register("nodeSizes.list", ctx => largest(ctx.Payload<ListPayload>()));
+        commands.Register("nodeSizes.node", ctx => node(ctx.Payload<NodePayload>()));
+        commands.Register("nodeSizes.type", ctx => typeAnatomy(ctx.Payload<TypePayload>()));
     }
 
     DataStoreLocal local(Guid storeId) {

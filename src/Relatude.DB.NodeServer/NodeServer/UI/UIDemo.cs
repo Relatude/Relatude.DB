@@ -40,10 +40,10 @@ sealed class UIDemo {
     }
 
     internal void Register(UICommands commands) {
-        commands.Register("demo-info", ctx => info(ctx.Payload<DemoInfoPayload>()));
-        commands.Register("demo-start", ctx => start(ctx.Payload<DemoStartPayload>(), ctx));
-        commands.Register("demo-progress", ctx => progress(ctx.Payload<DemoJobPayload>()));
-        commands.Register("demo-cancel", ctx => cancel(ctx.Payload<DemoJobPayload>()));
+        commands.Register("demo.info", ctx => info(ctx.Payload<DemoInfoPayload>()));
+        commands.Register("demo.start", ctx => start(ctx.Payload<DemoStartPayload>(), ctx));
+        commands.Register("demo.progress", ctx => progress(ctx.Payload<DemoJobPayload>()));
+        commands.Register("demo.cancel", ctx => cancel(ctx.Payload<DemoJobPayload>()));
     }
 
     object info(DemoInfoPayload p) {

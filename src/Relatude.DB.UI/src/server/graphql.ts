@@ -87,7 +87,7 @@ export interface KeyUser {
 
 /** The users whose name or id holds the search, the first ones by name, and the selected ones whatever the search; more when the search leaves out some. */
 export function fetchKeyUsers(storeId: string, search: string, selected: string[], signal?: AbortSignal): Promise<{ users: KeyUser[]; more: boolean }> {
-  return send<{ users: KeyUser[]; more: boolean }>("graphql-users", { storeId, search, selected }, signal);
+  return send<{ users: KeyUser[]; more: boolean }>("graphql.users", { storeId, search, selected }, signal);
 }
 
 export interface EndpointSummary {
@@ -206,40 +206,40 @@ export interface EndpointLoad {
 }
 
 export function fetchEndpoints(storeId: string): Promise<EndpointsInfo> {
-  return send<EndpointsInfo>("graphql-endpoints", { storeId });
+  return send<EndpointsInfo>("graphql.endpoints", { storeId });
 }
 
 export function reloadEndpoints(storeId: string): Promise<EndpointsInfo> {
-  return send<EndpointsInfo>("graphql-reload", { storeId });
+  return send<EndpointsInfo>("graphql.reload", { storeId });
 }
 
 export function fetchEndpoint(storeId: string, id: string): Promise<EndpointLoad> {
-  return send<EndpointLoad>("graphql-endpoint", { storeId, id });
+  return send<EndpointLoad>("graphql.endpoint", { storeId, id });
 }
 
 export function previewEndpoint(storeId: string, definition: EndpointDefinition, signal?: AbortSignal): Promise<EndpointPreview> {
-  return send<EndpointPreview>("graphql-preview", { storeId, definition }, signal);
+  return send<EndpointPreview>("graphql.preview", { storeId, definition }, signal);
 }
 
 export function saveEndpoint(storeId: string, definition: EndpointDefinition): Promise<{ id: string; file: string; source: "settings" | "data" }> {
-  return send<{ id: string; file: string; source: "settings" | "data" }>("graphql-save", { storeId, definition });
+  return send<{ id: string; file: string; source: "settings" | "data" }>("graphql.save", { storeId, definition });
 }
 
 /** Moves what THIS SERVER holds for these endpoints into SHARED. Nothing that is served changes. */
 export function moveEndpointData(storeId: string, ids: string[]): Promise<{ moved: number; dataEntries: EndpointDataEntry[] }> {
-  return send<{ moved: number; dataEntries: EndpointDataEntry[] }>("graphql-data-move", { storeId, ids });
+  return send<{ moved: number; dataEntries: EndpointDataEntry[] }>("graphql.dataMove", { storeId, ids });
 }
 /** Drops what THIS SERVER holds for these endpoints: back to SHARED, or gone. */
 export function discardEndpointData(storeId: string, ids: string[]): Promise<{ discarded: number; dataEntries: EndpointDataEntry[] }> {
-  return send<{ discarded: number; dataEntries: EndpointDataEntry[] }>("graphql-data-discard", { storeId, ids });
+  return send<{ discarded: number; dataEntries: EndpointDataEntry[] }>("graphql.dataDiscard", { storeId, ids });
 }
 
 export function deleteEndpoint(storeId: string, id: string): Promise<{ deleted: boolean }> {
-  return send<{ deleted: boolean }>("graphql-delete", { storeId, id });
+  return send<{ deleted: boolean }>("graphql.delete", { storeId, id });
 }
 
 export function fetchExamples(storeId: string, definition: EndpointDefinition, signal?: AbortSignal): Promise<{ groups: EndpointExampleGroup[] }> {
-  return send<{ groups: EndpointExampleGroup[] }>("graphql-examples", { storeId, definition }, signal);
+  return send<{ groups: EndpointExampleGroup[] }>("graphql.examples", { storeId, definition }, signal);
 }
 
 export interface GuideExample {
@@ -262,14 +262,14 @@ export interface ExplorerData {
 
 /** What the explorer needs for a definition: the schema, sample ids, and the guide's examples. */
 export function fetchExplorer(storeId: string, definition: EndpointDefinition, signal?: AbortSignal): Promise<ExplorerData> {
-  return send<ExplorerData>("graphql-explorer", { storeId, definition }, signal);
+  return send<ExplorerData>("graphql.explorer", { storeId, definition }, signal);
 }
 
 export function executeEndpoint(
   storeId: string,
   request: { id?: string; definition?: EndpointDefinition; query: string; variables?: unknown; operationName?: string },
 ): Promise<{ result: unknown }> {
-  return send<{ result: unknown }>("graphql-execute", { storeId, ...request });
+  return send<{ result: unknown }>("graphql.execute", { storeId, ...request });
 }
 
 /**

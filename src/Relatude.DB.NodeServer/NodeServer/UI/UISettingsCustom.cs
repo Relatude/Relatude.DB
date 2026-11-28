@@ -17,13 +17,13 @@ namespace Relatude.DB.NodeServer.UI;
 sealed partial class UISettings {
 
     void registerCustom(UICommands commands) {
-        commands.Register("settings-custom-get", ctx => buildCustom(customSet(ctx.Payload<CustomSettingsPayload>())));
-        commands.Register("settings-custom-save", ctx => saveCustom(ctx.Payload<SaveCustomSettingsPayload>()));
-        commands.Register("settings-custom-list-add", ctx => customListAdd(ctx.Payload<CustomListAddPayload>()));
-        commands.Register("settings-custom-list-remove", ctx => customListRemove(ctx.Payload<CustomListItemPayload>()));
-        commands.Register("settings-custom-overrides-get", ctx => buildCustomOverrides(customSet(ctx.Payload<CustomSettingsPayload>())));
-        commands.Register("settings-custom-overrides-move", ctx => moveCustomOverrides(ctx.Payload<CustomOverridesPathsPayload>()));
-        commands.Register("settings-custom-overrides-discard", ctx => discardCustomOverrides(ctx.Payload<CustomOverridesPathsPayload>()));
+        commands.Register("settings.custom", ctx => buildCustom(customSet(ctx.Payload<CustomSettingsPayload>())));
+        commands.Register("settings.customSave", ctx => saveCustom(ctx.Payload<SaveCustomSettingsPayload>()));
+        commands.Register("settings.customListAdd", ctx => customListAdd(ctx.Payload<CustomListAddPayload>()));
+        commands.Register("settings.customListRemove", ctx => customListRemove(ctx.Payload<CustomListItemPayload>()));
+        commands.Register("settings.customOverrides", ctx => buildCustomOverrides(customSet(ctx.Payload<CustomSettingsPayload>())));
+        commands.Register("settings.customOverridesMove", ctx => moveCustomOverrides(ctx.Payload<CustomOverridesPathsPayload>()));
+        commands.Register("settings.customOverridesDiscard", ctx => discardCustomOverrides(ctx.Payload<CustomOverridesPathsPayload>()));
     }
 
     /// <summary>The tabs to add to the navigation, for the server info the admin UI starts with.</summary>
@@ -291,7 +291,7 @@ sealed partial class UISettings {
     }
 
     /// <summary>Why an entry of a set cannot be moved into SHARED, and why it cannot be discarded; null when it can.
-    /// The set's own list and the changes dialog (overrides-export-list) both ask it.</summary>
+    /// The set's own list and the changes dialog (settings.overridesExport) both ask it.</summary>
     static (string? Move, string? Discard) customBlocks(CustomSettingsSet set, string path) {
         var configured = set.IsConfigured(path, out _);
         var decidedBy = set.DecidedOutsideTheFiles(path);

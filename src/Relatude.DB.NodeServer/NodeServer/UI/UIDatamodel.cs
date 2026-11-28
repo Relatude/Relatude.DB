@@ -24,27 +24,27 @@ sealed class UIDatamodel {
     internal UIDatamodel(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("datamodel", ctx => get(ctx.Payload<StorePayload>().StoreId), compress: true);
-        commands.Register("datamodel-type-counts", ctx => typeCountsOnly(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("datamodel-schema", ctx => DatamodelCatalog.Schema);
-        commands.Register("datamodel-draft-save", ctx => saveDraft(ctx.Payload<DraftPayload>()));
-        commands.Register("datamodel-draft-discard", ctx => discardDraft(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("datamodel-validate", ctx => validate(ctx.Payload<ValidatePayload>()));
-        commands.Register("datamodel-activate", ctx => activate(ctx.Payload<ActivatePayload>()));
-        commands.Register("datamodel-history-load", ctx => historyLoad(ctx.Payload<HistoryPayload>()), compress: true);
-        commands.Register("datamodel-history-delete", ctx => historyDelete(ctx.Payload<HistoryPayload>()));
-        commands.Register("datamodel-export", ctx => export(ctx.Payload<ExportPayload>()));
-        commands.Register("datamodel-code", ctx => code(ctx.Payload<CodePayload>()));
+        commands.Register("datamodel.read", ctx => get(ctx.Payload<StorePayload>().StoreId), compress: true);
+        commands.Register("datamodel.typeCounts", ctx => typeCountsOnly(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("datamodel.schema", ctx => DatamodelCatalog.Schema);
+        commands.Register("datamodel.draftSave", ctx => saveDraft(ctx.Payload<DraftPayload>()));
+        commands.Register("datamodel.draftDiscard", ctx => discardDraft(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("datamodel.validate", ctx => validate(ctx.Payload<ValidatePayload>()));
+        commands.Register("datamodel.activate", ctx => activate(ctx.Payload<ActivatePayload>()));
+        commands.Register("datamodel.historyLoad", ctx => historyLoad(ctx.Payload<HistoryPayload>()), compress: true);
+        commands.Register("datamodel.historyDelete", ctx => historyDelete(ctx.Payload<HistoryPayload>()));
+        commands.Register("datamodel.export", ctx => export(ctx.Payload<ExportPayload>()));
+        commands.Register("datamodel.code", ctx => code(ctx.Payload<CodePayload>()));
         // the overrides in DATA, and moving them into SETTINGS
-        commands.Register("datamodel-overrides-get", ctx => overridesGet(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("datamodel-overrides-move", ctx => overridesMove(ctx.Payload<OverridesPathsPayload>()));
-        commands.Register("datamodel-overrides-settings-text", ctx => overridesSettingsText(ctx.Payload<OverridesPathsPayload>()));
+        commands.Register("datamodel.overrides", ctx => overridesGet(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("datamodel.overridesMove", ctx => overridesMove(ctx.Payload<OverridesPathsPayload>()));
+        commands.Register("datamodel.overridesSettingsText", ctx => overridesSettingsText(ctx.Payload<OverridesPathsPayload>()));
         // the type reference form: process wide lookups, on demand (see AssemblyScanner)
-        commands.Register("datamodel-scan-assemblies", ctx => AssemblyScanner.ScanAssemblies());
-        commands.Register("datamodel-scan-namespaces", ctx => AssemblyScanner.ScanNamespaces(ctx.Payload<ReferencePayload>().Reference));
-        commands.Register("datamodel-probe-types", ctx => { var p = ctx.Payload<ProbePayload>(); return AssemblyScanner.Probe(p.Reference, p.Namespace); });
-        commands.Register("datamodel-icons-ai", async ctx => await iconsAi(ctx.Cancellation));
-        commands.Register("datamodel-icons-suggest", async ctx => await iconsSuggest(ctx.Payload<IconsSuggestPayload>(), ctx.Cancellation));
+        commands.Register("datamodel.scanAssemblies", ctx => AssemblyScanner.ScanAssemblies());
+        commands.Register("datamodel.scanNamespaces", ctx => AssemblyScanner.ScanNamespaces(ctx.Payload<ReferencePayload>().Reference));
+        commands.Register("datamodel.probeTypes", ctx => { var p = ctx.Payload<ProbePayload>(); return AssemblyScanner.Probe(p.Reference, p.Namespace); });
+        commands.Register("datamodel.iconsAi", async ctx => await iconsAi(ctx.Cancellation));
+        commands.Register("datamodel.iconsSuggest", async ctx => await iconsSuggest(ctx.Payload<IconsSuggestPayload>(), ctx.Cancellation));
     }
 
     NodeStoreContainer container(Guid storeId) {
@@ -116,7 +116,7 @@ sealed class UIDatamodel {
             History = history.Select(describeHistory),
             TypeCounts = typeCounts(c, active?.Model, out var countsComplete),
             // false when a transaction held the store: the counts left out are not known yet, and the page
-            // asks for them again (datamodel-type-counts) instead of showing them as nothing
+            // asks for them again (datamodel.typeCounts) instead of showing them as nothing
             TypeCountsComplete = countsComplete,
             Sources = describeSources(c, active?.Model),
             SourcesLocked = sourcesLocked,

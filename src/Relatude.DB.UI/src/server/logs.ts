@@ -214,7 +214,7 @@ export interface ScanInfo {
 }
 
 export function fetchLogsInfo(storeId: string): Promise<LogsInfo> {
-  return send<LogsInfo>("logs-info", { storeId });
+  return send<LogsInfo>("logs.info", { storeId });
 }
 
 /** What a search may say, as the page shows it under the search box. */
@@ -267,7 +267,7 @@ function matchesWildcard(text: string, pattern: string): boolean {
 
 /** Turns recording, statistics, or both on or off. Omitted switches are left alone. */
 export function enableLog(storeId: string, logKey: string, change: { log?: boolean; statistics?: boolean }): Promise<{ log: boolean; statistics: boolean }> {
-  return send<{ log: boolean; statistics: boolean }>("logs-enable", {
+  return send<{ log: boolean; statistics: boolean }>("logs.enable", {
     storeId,
     logKey,
     log: change.log ?? null,
@@ -277,12 +277,12 @@ export function enableLog(storeId: string, logKey: string, change: { log?: boole
 
 /** Deletes recorded entries, statistics, or both; a null logKey covers every log. */
 export function clearLog(storeId: string, logKey: string | null, what: { log: boolean; statistics: boolean }): Promise<{ cleared: boolean }> {
-  return send<{ cleared: boolean }>("logs-clear", { storeId, logKey, log: what.log, statistics: what.statistics });
+  return send<{ cleared: boolean }>("logs.clear", { storeId, logKey, log: what.log, statistics: what.statistics });
 }
 
 /** Re-aggregates the statistics from the log files, covering entries recorded while they were off. */
 export function rebuildStatistics(storeId: string, logKey: string): Promise<{ rebuilt: boolean }> {
-  return send<{ rebuilt: boolean }>("logs-rebuild-statistics", { storeId, logKey });
+  return send<{ rebuilt: boolean }>("logs.rebuildStatistics", { storeId, logKey });
 }
 
 /**
@@ -290,12 +290,12 @@ export function rebuildStatistics(storeId: string, logKey: string): Promise<{ re
  * closes its files, and each that stays busy is replaced by a fresh one on the same files.
  */
 export function releaseLogs(storeId: string): Promise<{ released: string[]; replaced: string[] }> {
-  return send<{ released: string[]; replaced: string[] }>("logs-release", { storeId });
+  return send<{ released: string[]; replaced: string[] }>("logs.release", { storeId });
 }
 
 /** Leaves queries faster than this out of the query log; 0 records every one of them. */
 export function setMinQueryDuration(storeId: string, ms: number): Promise<{ ms: number }> {
-  return send<{ ms: number }>("logs-min-duration", { storeId, ms });
+  return send<{ ms: number }>("logs.minDuration", { storeId, ms });
 }
 
 /**
@@ -303,12 +303,12 @@ export function setMinQueryDuration(storeId: string, ms: number): Promise<{ ms: 
  * The database is not reopened: the switches are already live, this only makes them survive.
  */
 export function saveLogSettings(storeId: string): Promise<{ saved: boolean; logs: number; recording: number }> {
-  return send<{ saved: boolean; logs: number; recording: number }>("logs-save", { storeId });
+  return send<{ saved: boolean; logs: number; recording: number }>("logs.save", { storeId });
 }
 
 /** Puts every switch back to what the settings file holds - the other half of saving. */
 export function restoreLogSettings(storeId: string): Promise<{ restored: boolean; recording: number }> {
-  return send<{ restored: boolean; recording: number }>("logs-restore", { storeId });
+  return send<{ restored: boolean; recording: number }>("logs.restore", { storeId });
 }
 
 /**
@@ -358,5 +358,5 @@ function filenameOf(contentDisposition: string | null): string | null {
 }
 
 export function recordScans(storeId: string, enable: boolean): Promise<{ recording: boolean }> {
-  return send<{ recording: boolean }>("logs-scans-record", { storeId, enable });
+  return send<{ recording: boolean }>("logs.scansRecord", { storeId, enable });
 }

@@ -10,7 +10,7 @@ namespace Relatude.DB.NodeServer.UI;
 /// there. Reading is <see cref="LicenseLogin.DescribeAsync"/>; writing goes through the settings
 /// accessor, so a key decided by configuration is refused here exactly as it is on the settings
 /// page rather than being written to a file the overlay would win over at the next start. The one
-/// key the page takes is the API key; the license key is looked up from it (<c>license-look-up</c>).
+/// key the page takes is the API key; the license key is looked up from it (<c>license.lookUp</c>).
 ///
 /// <para>Deliberately not cached. It is asked when the page opens and after anything changes, which
 /// is rare, and a stale answer about whether a license is valid is worse than a round trip.</para>
@@ -38,27 +38,27 @@ sealed class UILicense(RelatudeDBServer server) {
 #endif
 
     internal void Register(UICommands commands) {
-        commands.Register("license-status", async ctx => await describe());
+        commands.Register("license.status", async ctx => await describe());
         // Only the API key is pasted in. Before it is saved it is checked with the license server,
         // whose answer names the license - and so the license key, which is saved beside it. A key
         // the server does not take is refused here with its reason rather than saved.
-        commands.Register("license-look-up", async ctx => await lookUp(ctx.Payload<LookUpPayload>().ApiKey, ctx.Http.RequestAborted));
+        commands.Register("license.lookUp", async ctx => await lookUp(ctx.Payload<LookUpPayload>().ApiKey, ctx.Http.RequestAborted));
         // Whether Cloud sign-in works on the address the page is open on, which only the page knows:
         // behind a proxy the request's host name may be another.
-        commands.Register("license-sign-in-address", async ctx => await server.LicenseLogin.CheckSignInAddressAsync(ctx.Payload<SignInAddressPayload>().Url, ctx.Http.RequestAborted));
+        commands.Register("license.signInAddress", async ctx => await server.LicenseLogin.CheckSignInAddressAsync(ctx.Payload<SignInAddressPayload>().Url, ctx.Http.RequestAborted));
         // Getting a license without copying a key by hand: the page opens the claim url in a tab and
         // asks here every couple of seconds until somebody has answered it. The keys come back to the
         // page, which saves them the way it saves any other setting.
-        commands.Register("license-pair-start", async ctx => await server.LicenseLogin.StartPairingAsync(ctx.Http.Request.Host.Value, ctx.Http.RequestAborted));
-        commands.Register("license-pair-poll", async ctx => await server.LicenseLogin.PollPairingAsync(ctx.Payload<PairingPayload>().PairingId ?? "", ctx.Http.RequestAborted));
-        commands.Register("license-pair-cancel", async ctx => {
+        commands.Register("license.pairStart", async ctx => await server.LicenseLogin.StartPairingAsync(ctx.Http.Request.Host.Value, ctx.Http.RequestAborted));
+        commands.Register("license.pairPoll", async ctx => await server.LicenseLogin.PollPairingAsync(ctx.Payload<PairingPayload>().PairingId ?? "", ctx.Http.RequestAborted));
+        commands.Register("license.pairCancel", async ctx => {
             await server.LicenseLogin.CancelPairingAsync(ctx.Payload<PairingPayload>().PairingId ?? "", ctx.Http.RequestAborted);
             return null;
         });
-        commands.Register("license-sms-test", async ctx => await sendTestSms(ctx.Payload<SmsTestPayload>(), ctx.Http.RequestAborted));
-        commands.Register("license-email-test", async ctx => await sendTestEmail(ctx.Payload<EmailTestPayload>(), ctx.Http.RequestAborted));
-        commands.Register("license-ai-embed-test", async ctx => await embedTest(ctx.Payload<AiTestPayload>(), ctx.Http.RequestAborted));
-        commands.Register("license-ai-complete-test", async ctx => await completeTest(ctx.Payload<AiTestPayload>(), ctx.Http.RequestAborted));
+        commands.Register("license.smsTest", async ctx => await sendTestSms(ctx.Payload<SmsTestPayload>(), ctx.Http.RequestAborted));
+        commands.Register("license.emailTest", async ctx => await sendTestEmail(ctx.Payload<EmailTestPayload>(), ctx.Http.RequestAborted));
+        commands.Register("license.aiEmbedTest", async ctx => await embedTest(ctx.Payload<AiTestPayload>(), ctx.Http.RequestAborted));
+        commands.Register("license.aiCompleteTest", async ctx => await completeTest(ctx.Payload<AiTestPayload>(), ctx.Http.RequestAborted));
     }
 
     sealed record PairingPayload(string? PairingId);

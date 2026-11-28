@@ -1,6 +1,6 @@
 // The Databases section: every database on this server, and the three things decided about a
 // database rather than inside one - whether it runs, which one is the default, and adding another.
-// See UIDatabases.cs; opening and closing are the same store-open / store-close commands the rest of
+// See UIDatabases.cs; opening and closing are the same store.open / store.close commands the rest of
 // the UI uses (server/storage.ts).
 
 import { send } from "./channel";
@@ -31,12 +31,12 @@ export interface DatabaseList {
 }
 
 export function fetchDatabases(): Promise<DatabaseList> {
-  return send<DatabaseList>("databases");
+  return send<DatabaseList>("databases.list");
 }
 
 /** Which database an application gets when it asks for none in particular. Opens nothing. */
 export function setDefaultDatabase(storeId: string): Promise<DatabaseList> {
-  return send<DatabaseList>("database-set-default", { storeId });
+  return send<DatabaseList>("databases.setDefault", { storeId });
 }
 
 export interface CreatedDatabase {
@@ -48,5 +48,5 @@ export interface CreatedDatabase {
 
 /** A new, empty database in a folder of its own. Created closed and with no datamodel sources. */
 export function createDatabase(name: string, autoOpen: boolean): Promise<CreatedDatabase> {
-  return send<CreatedDatabase>("database-create", { name, autoOpen });
+  return send<CreatedDatabase>("databases.create", { name, autoOpen });
 }

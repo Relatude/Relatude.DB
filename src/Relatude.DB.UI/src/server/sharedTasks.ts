@@ -1,10 +1,10 @@
 // The server's board of long jobs (UISharedTasks.cs): every minimizable task is put there, so the
 // other sessions - another tab, another user, this tab after a reload - see it in their top bar too.
 //
-//   shared-tasks         the board: what is running, and what finished in the last minute
-//   shared-task-report   this tab saying where one of its tasks is (and that it is still here)
-//   shared-task-cancel   stops one, whichever session started it
-//   shared-task-job      the server side of one task alone: the job a command attached to it
+//   sharedTasks.list     the board: what is running, and what finished in the last minute
+//   sharedTasks.report   this tab saying where one of its tasks is (and that it is still here)
+//   sharedTasks.cancel   stops one, whichever session started it
+//   sharedTasks.job      the server side of one task alone: the job a command attached to it
 //
 // A task's id is made here, before anything is sent, so the dialog and the board agree on which task
 // it is from the first request on: a command that starts work outliving the request is handed it as
@@ -48,7 +48,7 @@ export interface SharedReport {
   seq: number; // counts this tab's reports on the task: one that arrives after a newer one is ignored
 }
 
-/** What the job behind a task says (see shared-task-job). */
+/** What the job behind a task says (see sharedTasks.job). */
 export interface SharedJob {
   status: SharedStatus;
   label: string | null;
@@ -71,7 +71,7 @@ export function newTaskId(): string {
 
 /** Says where the task is. Answers whether another session asked for it to be cancelled. */
 export async function reportSharedTask(report: SharedReport): Promise<boolean> {
-  const answer = await send<{ cancelRequested?: boolean }>("shared-task-report", report);
+  const answer = await send<{ cancelRequested?: boolean }>("sharedTasks.report", report);
   return answer?.cancelRequested === true;
 }
 
@@ -81,11 +81,11 @@ export async function reportSharedTask(report: SharedReport): Promise<boolean> {
  * task whose job runs on the server goes on there, and the board goes on showing it.
  */
 export function reportLeaving(reports: SharedReport[]): void {
-  for (const report of reports) leave("shared-task-report", { ...report, left: true });
+  for (const report of reports) leave("sharedTasks.report", { ...report, left: true });
 }
 
 export function cancelSharedTask(id: string): Promise<unknown> {
-  return send("shared-task-cancel", { id });
+  return send("sharedTasks.cancel", { id });
 }
 
 /**
@@ -101,7 +101,7 @@ export async function waitForSharedJob(ctl: ProgressController, everyMs = 1000, 
   const started = Date.now();
   for (;;) {
     if (ctl.signal.aborted) throw new DOMException("Aborted", "AbortError");
-    const job = await send<SharedJob | null>("shared-task-job", { id: ctl.taskId });
+    const job = await send<SharedJob | null>("sharedTasks.job", { id: ctl.taskId });
     if (!job && attachWithinMs > 0) {
       if (Date.now() - started > attachWithinMs) throw new Error("The server did not start on it.");
       await new Promise((r) => setTimeout(r, Math.min(everyMs, 250)));

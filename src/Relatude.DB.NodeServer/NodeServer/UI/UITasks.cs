@@ -36,11 +36,11 @@ sealed class UITasks {
     const string speedPath = "LocalSettings.TaskQueueSpeed";
 
     internal void Register(UICommands commands) {
-        commands.Register("tasks", ctx => tasks(ctx.Payload<TasksPayload>()));
-        commands.Register("tasks-set-state", ctx => setState(ctx.Payload<TasksStatePayload>()));
-        commands.Register("tasks-delete", ctx => delete(ctx.Payload<TasksDeletePayload>()));
-        commands.Register("tasks-clear", ctx => clear(ctx.Payload<TasksClearPayload>()));
-        commands.Register("tasks-throttle", ctx => throttle(ctx.Payload<TasksThrottlePayload>()));
+        commands.Register("tasks.read", ctx => tasks(ctx.Payload<TasksPayload>()));
+        commands.Register("tasks.setState", ctx => setState(ctx.Payload<TasksStatePayload>()));
+        commands.Register("tasks.delete", ctx => delete(ctx.Payload<TasksDeletePayload>()));
+        commands.Register("tasks.clear", ctx => clear(ctx.Payload<TasksClearPayload>()));
+        commands.Register("tasks.throttle", ctx => throttle(ctx.Payload<TasksThrottlePayload>()));
     }
 
     // ---- the page ----

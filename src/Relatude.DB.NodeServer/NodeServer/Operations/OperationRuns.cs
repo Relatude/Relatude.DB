@@ -2,7 +2,7 @@ namespace Relatude.DB.NodeServer.Operations;
 
 /// <summary>
 /// Calls a client can stop while they run. One sent with a run id of the client's making gets a cancellation token
-/// (<see cref="OperationContext.Cancellation"/>), cancelled when the client sends <c>command-cancel</c> with that id and
+/// (<see cref="OperationContext.Cancellation"/>), cancelled when the client sends <c>server.cancel</c> with that id and
 /// when the request is aborted. The explicit cancel is what makes stopping reliable: behind a proxy the server does not
 /// always learn that a client gave up.
 /// <para>A cancel can overtake its own call (two requests, two connections), so an id cancelled before its call arrived

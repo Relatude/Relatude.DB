@@ -29,7 +29,7 @@ export function DatabasesSection({ onSelectDb }: { onSelectDb?: (id: string) => 
   }, []);
   // the list itself is settings and file sizes: worth re-reading while the page is open, never worth
   // it as fast as the counters elsewhere
-  useLive<DatabaseList>("databases", null, apply, { minMs: 5000, onError: setError });
+  useLive<DatabaseList>("databases.list", null, apply, { minMs: 5000, onError: setError });
   const load = useCallback(() => {
     fetchDatabases()
       .then(apply)

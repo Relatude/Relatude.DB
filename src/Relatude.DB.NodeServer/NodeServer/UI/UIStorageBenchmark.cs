@@ -18,13 +18,13 @@ sealed class UIStorageBenchmark {
     }
 
     internal void Register(UICommands commands) {
-        commands.Register("io-benchmark-start", ctx => start(ctx.Payload<BenchmarkStartPayload>(), ctx));
-        commands.Register("io-benchmark-progress", ctx => progress(ctx.Payload<BenchmarkJobPayload>()));
-        commands.Register("io-benchmark-cancel", ctx => {
+        commands.Register("io.benchmarkStart", ctx => start(ctx.Payload<BenchmarkStartPayload>(), ctx));
+        commands.Register("io.benchmarkProgress", ctx => progress(ctx.Payload<BenchmarkJobPayload>()));
+        commands.Register("io.benchmarkCancel", ctx => {
             FileScanJobs.Get(ctx.Payload<BenchmarkJobPayload>().JobId).Cancellation.Cancel();
             return (object?)new { Cancelled = true };
         });
-        commands.Register("io-benchmark-latest", ctx => latest(ctx.Payload<BenchmarkStorePayload>().StoreId));
+        commands.Register("io.benchmarkLatest", ctx => latest(ctx.Payload<BenchmarkStorePayload>().StoreId));
     }
 
     object start(BenchmarkStartPayload p, UICommandContext ctx) {

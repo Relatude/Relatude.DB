@@ -17,7 +17,7 @@ sealed class UIPatternTester {
     internal UIPatternTester(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("datamodel-pattern-test", ctx => test(ctx.Payload<PatternTestPayload>()));
+        commands.Register("datamodel.patternTest", ctx => test(ctx.Payload<PatternTestPayload>()));
     }
 
     object test(PatternTestPayload p) {

@@ -17,7 +17,7 @@ import type { CardSource } from "./visualSource";
  *     map (built once per layout, when first needed). The viewport is the camera's destination, so
  *     a wheel step fetches for where it is going, and a glide fetches for where it lands.
  *  2. A card whose name and picture are not known is put on a list; the lists go to the server in
- *     batches (query-cards). A card with a picture is wanted at the level whose width is at least the
+ *     batches (query.cards). A card with a picture is wanted at the level whose width is at least the
  *     card's width on the screen; if it does not hold that level yet, it is put on the list of that
  *     level, nearest the centre first. One request per level is in flight at a time, each a stream
  *     of encoded pictures (card-images), decoded off the main thread as they arrive.

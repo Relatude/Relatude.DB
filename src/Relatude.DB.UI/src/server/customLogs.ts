@@ -439,16 +439,16 @@ export interface AnalyseResult {
 }
 
 export function fetchDefinition(storeId: string, logKey: string): Promise<{ settings: LogDefinition; json: string }> {
-  return send("custom-logs-definition", { storeId, logKey });
+  return send("customLogs.definition", { storeId, logKey });
 }
 
 /** What saving the definition would do, without doing it; an unusable definition is an answer, not an error. */
 export function planDefinition(storeId: string, definition: LogDefinition | string, isNew: boolean): Promise<DefinitionPlan> {
-  return send<DefinitionPlan>("custom-logs-plan", { storeId, isNew, ...(typeof definition === "string" ? { json: definition } : { settings: definition }) });
+  return send<DefinitionPlan>("customLogs.plan", { storeId, isNew, ...(typeof definition === "string" ? { json: definition } : { settings: definition }) });
 }
 
 export function saveDefinition(storeId: string, definition: LogDefinition | string, isNew: boolean, rebuildStatistics = false): Promise<SaveResult> {
-  return send<SaveResult>("custom-logs-save", {
+  return send<SaveResult>("customLogs.save", {
     storeId,
     isNew,
     rebuildStatistics,
@@ -457,11 +457,11 @@ export function saveDefinition(storeId: string, definition: LogDefinition | stri
 }
 
 export function enableCustomLog(storeId: string, logKey: string, change: { log?: boolean; statistics?: boolean }): Promise<{ log: boolean; statistics: boolean }> {
-  return send("custom-logs-enable", { storeId, logKey, log: change.log ?? null, statistics: change.statistics ?? null });
+  return send("customLogs.enable", { storeId, logKey, log: change.log ?? null, statistics: change.statistics ?? null });
 }
 
 export function deleteCustomLog(storeId: string, logKey: string, deleteRecorded: boolean): Promise<{ deleted: boolean }> {
-  return send("custom-logs-delete", { storeId, logKey, deleteRecorded });
+  return send("customLogs.delete", { storeId, logKey, deleteRecorded });
 }
 
 /** Deletes entries (every one, or the files entirely older than a moment), statistics, or both. */
@@ -470,46 +470,46 @@ export function clearCustomLog(
   logKey: string,
   what: { entries: boolean; statistics: boolean; olderThanUtc?: string | null },
 ): Promise<{ cleared: boolean; logBytes: number; statisticsBytes: number }> {
-  return send("custom-logs-clear", { storeId, logKey, entries: what.entries, statistics: what.statistics, olderThanUtc: what.olderThanUtc ?? null });
+  return send("customLogs.clear", { storeId, logKey, entries: what.entries, statistics: what.statistics, olderThanUtc: what.olderThanUtc ?? null });
 }
 
 export function rebuildCustomStatistics(storeId: string, logKey: string): Promise<{ rebuilt: boolean }> {
-  return send("custom-logs-rebuild-statistics", { storeId, logKey });
+  return send("customLogs.rebuildStatistics", { storeId, logKey });
 }
 
 /** Records one entry; the values are converted to their columns' types on the server. */
 export function recordCustomEntry(storeId: string, logKey: string, values: Record<string, unknown>, timestampUtc: string | null): Promise<{ recorded: boolean; timestampUtc: string }> {
-  return send("custom-logs-record", { storeId, logKey, values, timestampUtc });
+  return send("customLogs.record", { storeId, logKey, values, timestampUtc });
 }
 
 /** Made-up entries for trying a log out, spread over the stretch of time that ends now. */
 export function addSampleEntries(storeId: string, logKey: string, count: number, spanMs: number): Promise<{ recorded: number; rebuilt: boolean; written: boolean }> {
-  return send("custom-logs-sample", { storeId, logKey, count, spanMs });
+  return send("customLogs.sample", { storeId, logKey, count, spanMs });
 }
 
 export function fetchCustomLogFiles(storeId: string, logKey: string): Promise<{ ioId: string | null; definitionFile: string; files: CustomLogFile[] }> {
-  return send("custom-logs-files", { storeId, logKey });
+  return send("customLogs.files", { storeId, logKey });
 }
 
 export function flushCustomLogs(storeId: string): Promise<{ flushed: boolean }> {
-  return send("custom-logs-flush", { storeId });
+  return send("customLogs.flush", { storeId });
 }
 
 /** Reads every settings file again, for definitions changed on disk while the database runs. */
 export function reloadCustomLogs(storeId: string): Promise<{ reloaded: boolean; logs: number; errors: number }> {
-  return send("custom-logs-reload", { storeId });
+  return send("customLogs.reload", { storeId });
 }
 
 export function readBrokenDefinition(storeId: string, fileKey: string): Promise<{ text: string }> {
-  return send("custom-logs-broken-read", { storeId, fileKey });
+  return send("customLogs.brokenRead", { storeId, fileKey });
 }
 
 export function repairBrokenDefinition(storeId: string, fileKey: string, json: string): Promise<{ repaired: boolean }> {
-  return send("custom-logs-broken-repair", { storeId, fileKey, json });
+  return send("customLogs.brokenRepair", { storeId, fileKey, json });
 }
 
 export function deleteBrokenDefinition(storeId: string, fileKey: string): Promise<{ deleted: boolean }> {
-  return send("custom-logs-broken-delete", { storeId, fileKey });
+  return send("customLogs.brokenDelete", { storeId, fileKey });
 }
 
 /** How one column's values are spread over a range, read from the entries themselves. */
@@ -523,7 +523,7 @@ export function analyseColumn(
   maxEntries: number,
   geo?: { trackBy?: string | null; colorBy?: string | null; mapPoints?: number },
 ): Promise<AnalyseResult> {
-  return send("custom-logs-analyse", {
+  return send("customLogs.analyse", {
     storeId,
     logKey,
     property,
@@ -1011,9 +1011,9 @@ export function recordingCode(d: { key: string; properties: { key: string; dataT
 
 /** Moves what THIS SERVER holds for these logs into SHARED. Nothing that runs changes. */
 export function moveCustomLogData(storeId: string, keys: string[]): Promise<{ moved: number; dataEntries: CustomLogDataEntry[] }> {
-  return send<{ moved: number; dataEntries: CustomLogDataEntry[] }>("custom-logs-data-move", { storeId, keys });
+  return send<{ moved: number; dataEntries: CustomLogDataEntry[] }>("customLogs.dataMove", { storeId, keys });
 }
 /** Drops what THIS SERVER holds for these logs: back to SHARED, back from being taken away, or gone. */
 export function discardCustomLogData(storeId: string, keys: string[]): Promise<{ discarded: string[]; dataEntries: CustomLogDataEntry[] }> {
-  return send<{ discarded: string[]; dataEntries: CustomLogDataEntry[] }>("custom-logs-data-discard", { storeId, keys });
+  return send<{ discarded: string[]; dataEntries: CustomLogDataEntry[] }>("customLogs.dataDiscard", { storeId, keys });
 }

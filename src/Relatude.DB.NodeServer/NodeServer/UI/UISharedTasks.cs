@@ -8,10 +8,10 @@ namespace Relatude.DB.NodeServer.UI;
 /// The long jobs the admin UI starts - a truncation, a backup, demo content, a move of files - kept
 /// on the server where every session can see them:
 /// <code>
-///   shared-tasks         every task running now, and the ones that finished in the last minute
-///   shared-task-report   the browser that runs a task says where it is (and that it is still there)
-///   shared-task-cancel   stops one, from whichever session asks
-///   shared-task-job      the server side of one task alone: what the tab that started it waits for
+///   sharedTasks.list     every task running now, and the ones that finished in the last minute
+///   sharedTasks.report   the browser that runs a task says where it is (and that it is still there)
+///   sharedTasks.cancel   stops one, from whichever session asks
+///   sharedTasks.job      the server side of one task alone: what the tab that started it waits for
 /// </code>
 /// A task has up to two sides. The browser that started it reports what its progress dialog shows,
 /// every few seconds even when nothing moved, which is what tells the board it is still there. The
@@ -43,10 +43,10 @@ public sealed class UISharedTasks {
     internal UISharedTasks(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("shared-tasks", ctx => List());
-        commands.Register("shared-task-report", ctx => report(ctx.Payload<SharedTaskReport>(), ctx.Http));
-        commands.Register("shared-task-cancel", ctx => cancel(ctx.Payload<SharedTaskIdPayload>().Id));
-        commands.Register("shared-task-job", ctx => JobOf(ctx.Payload<SharedTaskIdPayload>().Id));
+        commands.Register("sharedTasks.list", ctx => List());
+        commands.Register("sharedTasks.report", ctx => report(ctx.Payload<SharedTaskReport>(), ctx.Http));
+        commands.Register("sharedTasks.cancel", ctx => cancel(ctx.Payload<SharedTaskIdPayload>().Id));
+        commands.Register("sharedTasks.job", ctx => JobOf(ctx.Payload<SharedTaskIdPayload>().Id));
     }
 
     /// <summary>

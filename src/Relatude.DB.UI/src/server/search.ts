@@ -62,5 +62,5 @@ export interface SearchResults {
 export const minSearchLength = 2;
 
 export function globalSearch(storeId: string | null, text: string): Promise<SearchResults> {
-  return send("global-search", { storeId, text });
+  return send("search.global", { storeId, text });
 }

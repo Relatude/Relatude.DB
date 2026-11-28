@@ -23,14 +23,14 @@ namespace Relatude.DB.NodeServer.UI;
 /// The same list is the admin UI's one dialog of what THIS SERVER holds: besides the download, each entry
 /// says whether it can be moved into SHARED or discarded where it is (MoveBlocked, DiscardBlocked: null when
 /// it can), and each group where it is kept and where a move writes it, so the dialog asks the command of
-/// the entry's kind - settings-overrides-move, datamodel-overrides-move, custom-logs-data-move... - itself.
+/// the entry's kind - settings.overridesMove, datamodel.overridesMove, customLogs.dataMove... - itself.
 /// </summary>
 sealed partial class UISettings {
     // for people: ø and • as they are, not escaped
     static readonly JsonSerializerOptions _indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     void registerExport(UICommands commands) {
-        commands.Register("overrides-export-list", ctx => exportList());
+        commands.Register("settings.overridesExport", ctx => exportList());
     }
 
     /// <summary>One entry of the list. Before and after are what the application's file has and would have,

@@ -15,7 +15,7 @@ namespace Relatude.DB.NodeServer.UI;
 /// </summary>
 sealed partial class UISettings {
     void registerSecrets(UICommands commands) {
-        commands.Register("settings-secrets-get", ctx => {
+        commands.Register("settings.secrets", ctx => {
             var payload = ctx.Payload<SecretsPayload>();
             return secretsInSettingsFile(payload.StoreId, payload.Paths);
         });

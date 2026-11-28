@@ -4,7 +4,7 @@
 // A search text that is nothing but ids - the internal id the store numbers a node by ("#234" as the
 // node form writes it), or the node's guid - is looked up as exactly those nodes, beside the text
 // search it runs anyway: nobody pastes a guid hoping for the nodes whose text happens to contain it.
-// The lookup is query-nodes, the command the node form reads itself through, which leaves out an id
+// The lookup is query.nodes, the command the node form reads itself through, which leaves out an id
 // no node has rather than failing - so a number that is nobody's id costs one lookup and no error.
 
 import { useMemo } from "react";
@@ -62,7 +62,7 @@ function idTermOf(word: string): IdTerm | null {
 /**
  * The nodes the ids name, in the order they were written. An id no node has is left out, and a node
  * named twice - by its number and by its guid - is there once. One request per id rather than one for
- * the lot: query-nodes fails as a whole when one node in it cannot be read, and one bad id in a pasted
+ * the lot: query.nodes fails as a whole when one node in it cannot be read, and one bad id in a pasted
  * list must not hide the others.
  */
 export async function lookupIdTerms(storeId: string, terms: readonly IdTerm[]): Promise<IdMatch[]> {

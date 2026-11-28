@@ -76,15 +76,15 @@ export interface CriticalErrorLogContent {
 }
 
 export function fetchServerOverview(): Promise<ServerOverview> {
-  return send<ServerOverview>("server-overview");
+  return send<ServerOverview>("server.overview");
 }
 
 export function readCriticalErrorLog(storeId: string): Promise<CriticalErrorLogContent> {
-  return send<CriticalErrorLogContent>("critical-error-log-read", { storeId });
+  return send<CriticalErrorLogContent>("criticalErrors.read", { storeId });
 }
 
 export function clearCriticalErrorLog(storeId: string): Promise<{ cleared: boolean }> {
-  return send<{ cleared: boolean }>("critical-error-log-clear", { storeId });
+  return send<{ cleared: boolean }>("criticalErrors.clear", { storeId });
 }
 
 /** One reading of the process: what the overview's memory and cpu graph is drawn from. */
@@ -109,13 +109,13 @@ export interface ProcessActionResult {
 }
 
 export function collectGarbage(): Promise<ProcessActionResult> {
-  return send<ProcessActionResult>("collect-garbage");
+  return send<ProcessActionResult>("memory.collectGarbage");
 }
 
 export function softRestart(): Promise<ProcessActionResult> {
-  return send<ProcessActionResult>("soft-restart");
+  return send<ProcessActionResult>("server.softRestart");
 }
 
 export function stopHost(): Promise<ProcessActionResult> {
-  return send<ProcessActionResult>("stop-host");
+  return send<ProcessActionResult>("server.stopHost");
 }

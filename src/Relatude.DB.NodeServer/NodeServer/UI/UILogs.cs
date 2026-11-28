@@ -19,19 +19,19 @@ sealed class UILogs {
     internal UILogs(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("logs-info", ctx => info(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("logs-extract", ctx => extract(ctx.Payload<ExtractPayload>()));
-        commands.Register("logs-series", ctx => series(ctx.Payload<SeriesPayload>()));
-        commands.Register("logs-trace", ctx => trace(ctx.Payload<TracePayload>()));
-        commands.Register("logs-enable", ctx => enable(ctx.Payload<EnablePayload>()));
-        commands.Register("logs-clear", ctx => clear(ctx.Payload<ClearPayload>()));
-        commands.Register("logs-rebuild-statistics", ctx => rebuild(ctx.Payload<LogPayload>()));
-        commands.Register("logs-save", ctx => save(ctx.Payload<StorePayload>()));
-        commands.Register("logs-restore", ctx => restore(ctx.Payload<StorePayload>()));
-        commands.Register("logs-min-duration", ctx => minDuration(ctx.Payload<MinDurationPayload>()));
-        commands.Register("logs-scans", ctx => scans(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("logs-scans-record", ctx => recordScans(ctx.Payload<ScanRecordPayload>()));
-        commands.Register("logs-release", ctx => release(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("logs.info", ctx => info(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("logs.extract", ctx => extract(ctx.Payload<ExtractPayload>()));
+        commands.Register("logs.series", ctx => series(ctx.Payload<SeriesPayload>()));
+        commands.Register("logs.trace", ctx => trace(ctx.Payload<TracePayload>()));
+        commands.Register("logs.enable", ctx => enable(ctx.Payload<EnablePayload>()));
+        commands.Register("logs.clear", ctx => clear(ctx.Payload<ClearPayload>()));
+        commands.Register("logs.rebuildStatistics", ctx => rebuild(ctx.Payload<LogPayload>()));
+        commands.Register("logs.save", ctx => save(ctx.Payload<StorePayload>()));
+        commands.Register("logs.restore", ctx => restore(ctx.Payload<StorePayload>()));
+        commands.Register("logs.minDuration", ctx => minDuration(ctx.Payload<MinDurationPayload>()));
+        commands.Register("logs.scans", ctx => scans(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("logs.scansRecord", ctx => recordScans(ctx.Payload<ScanRecordPayload>()));
+        commands.Register("logs.release", ctx => release(ctx.Payload<StorePayload>().StoreId));
     }
 
     NodeStoreContainer container(Guid storeId) {

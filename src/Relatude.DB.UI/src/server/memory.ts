@@ -46,9 +46,9 @@ export interface ApplyMemoryResult {
 }
 
 export function fetchMemory(storeId: string): Promise<MemoryReport> {
-  return send<MemoryReport>("memory", { storeId });
+  return send<MemoryReport>("memory.read", { storeId });
 }
 
 export function applyMemoryBudget(storeId: string, kind: MemoryBudgetKind, engineId: string, bytes: number): Promise<ApplyMemoryResult> {
-  return send<ApplyMemoryResult>("memory-apply", { storeId, kind, engineId, bytes });
+  return send<ApplyMemoryResult>("memory.apply", { storeId, kind, engineId, bytes });
 }

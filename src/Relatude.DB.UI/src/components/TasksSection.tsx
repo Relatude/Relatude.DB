@@ -82,7 +82,7 @@ export function TasksSection({ db }: { db: DatabaseInfo }) {
 
   // the queues as they are, and as they change: the filters are part of the question, so changing
   // one asks a new one of the server rather than filtering what arrived for the old one
-  useLive<TasksInfo>("tasks", { storeId: db.id, queues, states, typeIds: typeId ? [typeId] : [], page, pageSize }, apply, { onError: setError });
+  useLive<TasksInfo>("tasks.read", { storeId: db.id, queues, states, typeIds: typeId ? [typeId] : [], page, pageSize }, apply, { onError: setError });
 
   // the same question asked by hand, for the moment after an action that has to be seen at once
   const load = useCallback(async (): Promise<TasksInfo | null> => {

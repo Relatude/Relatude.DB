@@ -12,8 +12,8 @@ sealed class UICriticalErrorLog {
     internal UICriticalErrorLog(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("critical-error-log-read", ctx => read(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("critical-error-log-clear", ctx => clear(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("criticalErrors.read", ctx => read(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("criticalErrors.clear", ctx => clear(ctx.Payload<StorePayload>().StoreId));
     }
 
     internal List<object> List(IEnumerable<NodeStoreContainer> containers) {

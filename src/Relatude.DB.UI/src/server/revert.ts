@@ -45,25 +45,25 @@ export interface RevertResult {
 }
 
 export function fetchRevertStatus(storeId: string): Promise<RevertStatus> {
-  return send<RevertStatus>("revert-status", { storeId });
+  return send<RevertStatus>("revert.status", { storeId });
 }
 
 /** Begins a window. With `saveStateFirst` the state snapshot is written first, so a rollback reloads from it rather than replaying the log. */
 export function beginRevertWindow(storeId: string, saveStateFirst: boolean): Promise<RevertStatus> {
-  return send<RevertStatus>("revert-begin", { storeId, saveStateFirst });
+  return send<RevertStatus>("revert.begin", { storeId, saveStateFirst });
 }
 
 /** Ends the window keeping every change made inside it. */
 export function commitRevertWindow(storeId: string): Promise<RevertStatus> {
-  return send<RevertStatus>("revert-commit", { storeId });
+  return send<RevertStatus>("revert.commit", { storeId });
 }
 
 /** What a rollback would delete right now. Scans the log tail; changes nothing. */
 export function previewRollback(storeId: string): Promise<RevertResult> {
-  return send<RevertResult>("revert-preview", { storeId });
+  return send<RevertResult>("revert.preview", { storeId });
 }
 
 /** Ends the window deleting every change made inside it. The database reloads before this returns. */
 export function rollbackRevertWindow(storeId: string): Promise<{ result: RevertResult; status: RevertStatus }> {
-  return send<{ result: RevertResult; status: RevertStatus }>("revert-rollback", { storeId });
+  return send<{ result: RevertResult; status: RevertStatus }>("revert.rollback", { storeId });
 }

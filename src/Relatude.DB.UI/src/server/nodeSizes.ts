@@ -113,7 +113,7 @@ export interface TypeAnatomyView {
 }
 
 export function fetchNodeSizes(storeId: string): Promise<NodeSizesOverview> {
-  return send<NodeSizesOverview>("node-sizes", { storeId });
+  return send<NodeSizesOverview>("nodeSizes.read", { storeId });
 }
 
 /** The largest nodes of a type and a size range, both optional; maxBytes is exclusive. */
@@ -121,13 +121,13 @@ export function fetchLargestNodes(
   storeId: string,
   filter: { typeId?: string | null; minBytes?: number | null; maxBytes?: number | null; take?: number },
 ): Promise<LargestList> {
-  return send<LargestList>("node-sizes-list", { storeId, ...filter });
+  return send<LargestList>("nodeSizes.list", { storeId, ...filter });
 }
 
 export function fetchNodeAnatomy(storeId: string, id: number): Promise<NodeAnatomyView> {
-  return send<NodeAnatomyView>("node-sizes-node", { storeId, id });
+  return send<NodeAnatomyView>("nodeSizes.node", { storeId, id });
 }
 
 export function fetchTypeAnatomy(storeId: string, typeId: string, sample?: number): Promise<TypeAnatomyView> {
-  return send<TypeAnatomyView>("node-sizes-type", { storeId, typeId, sample });
+  return send<TypeAnatomyView>("nodeSizes.type", { storeId, typeId, sample });
 }

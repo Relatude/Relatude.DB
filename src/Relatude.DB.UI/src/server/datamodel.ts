@@ -415,19 +415,19 @@ export interface ActivationResult {
 // ---- calls ----
 
 export function fetchDatamodel(storeId: string): Promise<DatamodelPage> {
-  return send<DatamodelPage>("datamodel", { storeId });
+  return send<DatamodelPage>("datamodel.read", { storeId });
 }
 
 /** The type counts alone, for a page that loaded while a transaction kept some of them from it. */
 export function fetchTypeCounts(storeId: string): Promise<Pick<DatamodelPage, "typeCounts" | "typeCountsComplete">> {
-  return send("datamodel-type-counts", { storeId });
+  return send("datamodel.typeCounts", { storeId });
 }
 
 let schemaPromise: Promise<Schema> | null = null;
 /** The editor schema only depends on the server's model classes, so one fetch serves the session. */
 export function fetchSchema(): Promise<Schema> {
   if (!schemaPromise) {
-    schemaPromise = send<Schema>("datamodel-schema").catch((e) => {
+    schemaPromise = send<Schema>("datamodel.schema").catch((e) => {
       schemaPromise = null;
       throw e;
     });
@@ -436,15 +436,15 @@ export function fetchSchema(): Promise<Schema> {
 }
 
 export function saveDraft(storeId: string, model: ModelJson, note?: string | null): Promise<DraftInfo> {
-  return send<DraftInfo>("datamodel-draft-save", { storeId, model, note: note ?? null });
+  return send<DraftInfo>("datamodel.draftSave", { storeId, model, note: note ?? null });
 }
 
 export function discardDraft(storeId: string): Promise<void> {
-  return send("datamodel-draft-discard", { storeId }).then(() => undefined);
+  return send("datamodel.draftDiscard", { storeId }).then(() => undefined);
 }
 
 export function validateDraft(storeId: string, model: ModelJson, dryRun: boolean): Promise<Validation> {
-  return send<Validation>("datamodel-validate", { storeId, model, dryRun });
+  return send<Validation>("datamodel.validate", { storeId, model, dryRun });
 }
 
 export interface PatternTestRequest {
@@ -480,19 +480,19 @@ export interface PatternTest {
 }
 
 export function testPattern(request: PatternTestRequest): Promise<PatternTest> {
-  return send<PatternTest>("datamodel-pattern-test", request);
+  return send<PatternTest>("datamodel.patternTest", request);
 }
 
 export function activateDraft(storeId: string, model: ModelJson, acceptWarnings: boolean, note?: string | null): Promise<ActivationResult> {
-  return send<ActivationResult>("datamodel-activate", { storeId, model, acceptWarnings, note: note ?? null });
+  return send<ActivationResult>("datamodel.activate", { storeId, model, acceptWarnings, note: note ?? null });
 }
 
 export function loadHistory(storeId: string, key: string): Promise<HistoryEntry & { model: ModelJson }> {
-  return send<HistoryEntry & { model: ModelJson }>("datamodel-history-load", { storeId, key });
+  return send<HistoryEntry & { model: ModelJson }>("datamodel.historyLoad", { storeId, key });
 }
 
 export function deleteHistory(storeId: string, key: string): Promise<boolean> {
-  return send<{ deleted: boolean }>("datamodel-history-delete", { storeId, key }).then((r) => r.deleted);
+  return send<{ deleted: boolean }>("datamodel.historyDelete", { storeId, key }).then((r) => r.deleted);
 }
 
 // ---- the overrides on THIS SERVER, and moving them into SHARED ----
@@ -500,15 +500,15 @@ export function deleteHistory(storeId: string, key: string): Promise<boolean> {
 export type OverridePath = { typeId: string; propertyId: string | null; attribute: string };
 
 export function fetchDataOverrides(storeId: string): Promise<DataOverrides> {
-  return send<DataOverrides>("datamodel-overrides-get", { storeId });
+  return send<DataOverrides>("datamodel.overrides", { storeId });
 }
 /** Moves entries of the THIS SERVER file into SHARED. Nothing in force changes. */
 export function moveOverridesToSettings(storeId: string, entries: OverridePath[]): Promise<{ moved: number; view: DataOverrides }> {
-  return send<{ moved: number; view: DataOverrides }>("datamodel-overrides-move", { storeId, entries });
+  return send<{ moved: number; view: DataOverrides }>("datamodel.overridesMove", { storeId, entries });
 }
 /** The SHARED file as moving these entries would make it, without writing anything. */
 export function settingsOverridesText(storeId: string, entries: OverridePath[]): Promise<{ content: string; fileName: string; settingsLocation: string }> {
-  return send<{ content: string; fileName: string; settingsLocation: string }>("datamodel-overrides-settings-text", { storeId, entries });
+  return send<{ content: string; fileName: string; settingsLocation: string }>("datamodel.overridesSettingsText", { storeId, entries });
 }
 
 // ---- icons picked by AI ----
@@ -542,10 +542,10 @@ export interface IconSuggestions {
 }
 
 export function fetchIconsAi(): Promise<IconsAiStatus> {
-  return send<IconsAiStatus>("datamodel-icons-ai");
+  return send<IconsAiStatus>("datamodel.iconsAi");
 }
 export function suggestIcons(storeId: string, set: string, types: IconSuggestionType[], signal?: AbortSignal): Promise<IconSuggestions> {
-  return send<IconSuggestions>("datamodel-icons-suggest", { storeId, set, types }, signal);
+  return send<IconSuggestions>("datamodel.iconsSuggest", { storeId, set, types }, signal);
 }
 
 // ---- the type reference form: what the running application can see ----
@@ -586,7 +586,7 @@ const namespaceScanResults = new Map<string, NamespaceScan>();
 /** The assemblies the application can load by name. Scanned once per page load; `fresh` scans again. */
 export function scanAssemblies(fresh = false): Promise<AssemblyScan> {
   if (fresh || !assemblyScan) {
-    assemblyScan = send<AssemblyScan>("datamodel-scan-assemblies", {}).then(
+    assemblyScan = send<AssemblyScan>("datamodel.scanAssemblies", {}).then(
       (r) => {
         assemblyScanResult = r;
         return r;
@@ -608,7 +608,7 @@ export function scanNamespaces(reference: string | null, fresh = false): Promise
   const key = reference ?? "";
   let p = fresh ? undefined : namespaceScans.get(key);
   if (!p) {
-    p = send<NamespaceScan>("datamodel-scan-namespaces", { reference }).then(
+    p = send<NamespaceScan>("datamodel.scanNamespaces", { reference }).then(
       (r) => {
         namespaceScanResults.set(key, r);
         return r;
@@ -627,7 +627,7 @@ export function peekNamespaceScan(reference: string | null): NamespaceScan | nul
 }
 /** What a type reference with this assembly and namespace would load. */
 export function probeTypes(reference: string | null, namespace: string | null): Promise<TypeProbe> {
-  return send<TypeProbe>("datamodel-probe-types", { reference, namespace });
+  return send<TypeProbe>("datamodel.probeTypes", { reference, namespace });
 }
 
 /** Whether a source namespace names several namespaces with `*` rather than one. */
@@ -680,7 +680,7 @@ export function fetchModelCode(
   language: CodeLanguage = "csharp",
   attributes = true,
 ): Promise<{ language: string; content: string }> {
-  return send("datamodel-code", { storeId, model, scope, id, typeId: typeId ?? null, language, attributes });
+  return send("datamodel.code", { storeId, model, scope, id, typeId: typeId ?? null, language, attributes });
 }
 
 export function exportModel(
@@ -689,7 +689,7 @@ export function exportModel(
   format: "csharp" | "json",
   attributes = true,
 ): Promise<{ content: string; fileName: string; contentType: string }> {
-  return send("datamodel-export", { storeId, model, format, attributes });
+  return send("datamodel.export", { storeId, model, format, attributes });
 }
 
 // ---- pure helpers ----

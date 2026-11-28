@@ -35,7 +35,7 @@ export function Overview() {
   }, []);
   // uptime and disk sizes drift rather than change: never worth sampling more often than this,
   // however fast the refresh rate is set
-  useLive<ServerOverview>("server-overview", null, apply, { minMs: 10000, onError: setError });
+  useLive<ServerOverview>("server.overview", null, apply, { minMs: 10000, onError: setError });
   const load = useCallback(() => {
     fetchServerOverview()
       .then(apply)
@@ -52,7 +52,7 @@ export function Overview() {
     };
   }, [load]);
   // the process itself moves faster than the facts: read on the refresh cadence for the graph
-  const samples = useProcessSamples("server-live", null, readProcess);
+  const samples = useProcessSamples("server.live", null, readProcess);
   if (error) return <div className="placeholder">{error}</div>;
   if (!data) return <Loading label="Loading the server overview…" />;
   const open = data.containers.filter((c) => c.state === "Open").length;

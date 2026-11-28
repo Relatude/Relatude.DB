@@ -356,7 +356,7 @@ function SeriesPanel({
   // one sample per bucket at the fastest: a graph drawn every second that only moves every five
   // seconds stands still for four of its points and then jumps
   useLive<SeriesData>(
-    "custom-logs-series",
+    "customLogs.series",
     { storeId: db.id, logKey: log.key, property: series.property, statistic: series.statistic, interval, ...rangePayload(range) },
     apply,
     { once: !live, restartOn: tick, minMs: interval === "Second" ? 1000 : 5000, onError: fail },

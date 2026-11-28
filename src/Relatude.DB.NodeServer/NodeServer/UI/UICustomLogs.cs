@@ -19,14 +19,14 @@ namespace Relatude.DB.NodeServer.UI;
 /// A definition is a <see cref="LogSettings"/>, kept as a json file in the log folder by
 /// <see cref="ICustomLogs"/>. The page edits it as a form, where the columns are a list in the order
 /// they are shown; the file keeps them as an object keyed by column, in that same order. Changing
-/// one is asked about first: <c>custom-logs-plan</c> says, in sentences, what the change would do to
-/// what the log has recorded, and <c>custom-logs-save</c> does it.
+/// one is asked about first: <c>customLogs.plan</c> says, in sentences, what the change would do to
+/// what the log has recorded, and <c>customLogs.save</c> does it.
 ///
 /// The logger of a closed database reads and writes the same files, so all of this works while the
 /// database is closed - a log can be defined before the application that records into it is started.
 ///
 /// <para>The database's own logs (the Activity page) can be shown in the section as well, read only:
-/// <c>custom-logs-info</c> describes them too when asked, and the commands that only read a log -
+/// <c>customLogs.info</c> describes them too when asked, and the commands that only read a log -
 /// entries, graphs, distributions, exports, rebuilding the statistics - take their keys. A key names
 /// either a log defined here or one of those, never both (the system keys are reserved), so the key
 /// alone says which of the two log stores to read (<see cref="source"/>). Their definitions and their
@@ -46,28 +46,28 @@ sealed class UICustomLogs {
     internal UICustomLogs(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("custom-logs-info", ctx => info(ctx.Payload<InfoPayload>()));
-        commands.Register("custom-logs-definition", ctx => definition(ctx.Payload<LogPayload>()));
-        commands.Register("custom-logs-plan", ctx => plan(ctx.Payload<DefinitionPayload>()));
-        commands.Register("custom-logs-save", ctx => save(ctx.Payload<DefinitionPayload>()));
-        commands.Register("custom-logs-enable", ctx => enable(ctx.Payload<EnablePayload>()));
-        commands.Register("custom-logs-delete", ctx => delete(ctx.Payload<DeletePayload>()));
-        commands.Register("custom-logs-clear", ctx => clear(ctx.Payload<ClearPayload>()));
-        commands.Register("custom-logs-rebuild-statistics", ctx => rebuild(ctx.Payload<LogPayload>()));
-        commands.Register("custom-logs-extract", ctx => extract(ctx.Payload<ExtractPayload>()));
-        commands.Register("custom-logs-series", ctx => series(ctx.Payload<SeriesPayload>()));
-        commands.Register("custom-logs-analyse", ctx => analyse(ctx.Payload<AnalysePayload>(), ctx.Http.RequestAborted));
-        commands.Register("custom-logs-record", ctx => record(ctx.Payload<RecordPayload>()));
-        commands.Register("custom-logs-sample", ctx => sample(ctx.Payload<SamplePayload>()));
-        commands.Register("custom-logs-files", ctx => files(ctx.Payload<LogPayload>()));
-        commands.Register("custom-logs-flush", ctx => flush(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("custom-logs-reload", ctx => reload(ctx.Payload<StorePayload>().StoreId));
-        commands.Register("custom-logs-broken-read", ctx => brokenRead(ctx.Payload<BrokenPayload>()));
-        commands.Register("custom-logs-broken-repair", ctx => brokenRepair(ctx.Payload<BrokenPayload>()));
-        commands.Register("custom-logs-broken-delete", ctx => brokenDelete(ctx.Payload<BrokenPayload>()));
+        commands.Register("customLogs.info", ctx => info(ctx.Payload<InfoPayload>()));
+        commands.Register("customLogs.definition", ctx => definition(ctx.Payload<LogPayload>()));
+        commands.Register("customLogs.plan", ctx => plan(ctx.Payload<DefinitionPayload>()));
+        commands.Register("customLogs.save", ctx => save(ctx.Payload<DefinitionPayload>()));
+        commands.Register("customLogs.enable", ctx => enable(ctx.Payload<EnablePayload>()));
+        commands.Register("customLogs.delete", ctx => delete(ctx.Payload<DeletePayload>()));
+        commands.Register("customLogs.clear", ctx => clear(ctx.Payload<ClearPayload>()));
+        commands.Register("customLogs.rebuildStatistics", ctx => rebuild(ctx.Payload<LogPayload>()));
+        commands.Register("customLogs.extract", ctx => extract(ctx.Payload<ExtractPayload>()));
+        commands.Register("customLogs.series", ctx => series(ctx.Payload<SeriesPayload>()));
+        commands.Register("customLogs.analyse", ctx => analyse(ctx.Payload<AnalysePayload>(), ctx.Http.RequestAborted));
+        commands.Register("customLogs.record", ctx => record(ctx.Payload<RecordPayload>()));
+        commands.Register("customLogs.sample", ctx => sample(ctx.Payload<SamplePayload>()));
+        commands.Register("customLogs.files", ctx => files(ctx.Payload<LogPayload>()));
+        commands.Register("customLogs.flush", ctx => flush(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("customLogs.reload", ctx => reload(ctx.Payload<StorePayload>().StoreId));
+        commands.Register("customLogs.brokenRead", ctx => brokenRead(ctx.Payload<BrokenPayload>()));
+        commands.Register("customLogs.brokenRepair", ctx => brokenRepair(ctx.Payload<BrokenPayload>()));
+        commands.Register("customLogs.brokenDelete", ctx => brokenDelete(ctx.Payload<BrokenPayload>()));
         // what DATA holds, and moving it into SETTINGS or dropping it
-        commands.Register("custom-logs-data-move", ctx => dataMove(ctx.Payload<KeysPayload>()));
-        commands.Register("custom-logs-data-discard", ctx => dataDiscard(ctx.Payload<KeysPayload>()));
+        commands.Register("customLogs.dataMove", ctx => dataMove(ctx.Payload<KeysPayload>()));
+        commands.Register("customLogs.dataDiscard", ctx => dataDiscard(ctx.Payload<KeysPayload>()));
     }
 
     NodeStoreContainer container(Guid storeId) {

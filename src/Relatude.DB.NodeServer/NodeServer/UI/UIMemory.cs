@@ -21,8 +21,8 @@ sealed class UIMemory {
     internal UIMemory(RelatudeDBServer server) => _server = server;
 
     internal void Register(UICommands commands) {
-        commands.Register("memory", ctx => report(ctx.Payload<MemoryPayload>().StoreId));
-        commands.Register("memory-apply", ctx => apply(ctx.Payload<ApplyMemoryPayload>()));
+        commands.Register("memory.read", ctx => report(ctx.Payload<MemoryPayload>().StoreId));
+        commands.Register("memory.apply", ctx => apply(ctx.Payload<ApplyMemoryPayload>()));
     }
 
     NodeStoreContainer container(Guid storeId) {

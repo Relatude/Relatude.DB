@@ -31,7 +31,7 @@ export class CommandError extends Error {
 /**
  * Sends a command and resolves with its answer. With a signal, aborting it abandons the request - and
  * stops the command on the server as well: the command travels with a run id, and the abort sends
- * command-cancel with it. The server would also notice the dropped request on its own, but not always
+ * server.cancel with it. The server would also notice the dropped request on its own, but not always
  * behind a proxy; the cancel is what makes a Stop button reliable. A command that does not watch for
  * cancellation runs to its end either way.
  */
@@ -84,7 +84,7 @@ function cancelRun(runId: string): void {
     void fetch(`${base}/command`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "command-cancel", payload: { runId } }),
+      body: JSON.stringify({ type: "server.cancel", payload: { runId } }),
       keepalive: true, // a Stop on a page that is closing still reaches the server
     }).catch(() => {});
   } catch {

@@ -35,7 +35,7 @@ export interface ConversionsInfo {
 }
 
 export function fetchConversions(storeId: string): Promise<ConversionsInfo> {
-  return send<ConversionsInfo>("conversions", { storeId });
+  return send<ConversionsInfo>("conversions.list", { storeId });
 }
 
 /**
@@ -43,5 +43,5 @@ export function fetchConversions(storeId: string): Promise<ConversionsInfo> {
  * for it does not start the work over again.
  */
 export function cancelConversion(storeId: string, id: string, permanently: boolean): Promise<{ cancelled: boolean }> {
-  return send<{ cancelled: boolean }>("conversion-cancel", { storeId, id, permanently });
+  return send<{ cancelled: boolean }>("conversions.cancel", { storeId, id, permanently });
 }

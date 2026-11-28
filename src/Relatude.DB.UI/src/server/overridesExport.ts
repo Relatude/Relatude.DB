@@ -62,7 +62,7 @@ export interface ExportList {
 }
 
 export function fetchOverridesExport(): Promise<ExportList> {
-  return send<ExportList>("overrides-export-list");
+  return send<ExportList>("settings.overridesExport");
 }
 
 /** The parts of an entry's id after its kind, the last one whole: a settings path may hold anything. */

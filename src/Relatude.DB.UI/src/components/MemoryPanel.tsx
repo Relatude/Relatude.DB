@@ -112,7 +112,7 @@ export function MemoryPanel({
   const detailed = usePanelMaximized();
 
   const apply = useCallback((data: MemoryReport) => setReport(data), []);
-  useLive<MemoryReport>("memory", { storeId }, apply);
+  useLive<MemoryReport>("memory.read", { storeId }, apply);
 
   const latest = cacheSamples?.[cacheSamples.length - 1]?.cache ?? null;
   const hitStats: LiveCacheCounters | null = latest ?? (cache ? { ...cache, aggregateCacheOverflows: cache.aggregateCacheOverflows ?? 0 } : null);
