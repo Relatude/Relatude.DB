@@ -22,6 +22,8 @@ public static class OperationCallers {
     public const string Conversation = "conversation";
     /// <summary>Server-side scripts, which call operations many times in one run.</summary>
     public const string Script = "script";
+    /// <summary>Hooks, scripts that judge a write inside it: operations that only read, quickly and with no service.</summary>
+    public const string Hook = "hook";
 }
 
 /// <summary>
