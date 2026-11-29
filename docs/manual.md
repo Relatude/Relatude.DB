@@ -30,7 +30,7 @@ each concept builds on the last.
 9. [Relations — the graph edges](#9-relations--the-graph-edges) · [9.1 ordered relation lists](#91-relation-lists-are-ordered)
 10. [Choosing between relation, reference and embedded](#10-choosing-between-relation-reference-and-embedded)
 11. [The complete example model](#11-the-complete-example-model) · [11.1 with facet interfaces](#111-the-same-model-with-facet-interfaces)
-12. [Registering the model & the admin UI](#12-registering-the-model--the-admin-ui) · [12.1 every relatude.db.json setting](#121-every-setting-in-relatudedbjson) · [12.2 source control, deployment and appsettings](#122-what-goes-where-source-control-deployment-and-appsettings)
+12. [Registering the model & the admin UI](#12-registering-the-model--the-admin-ui) · [12.1 every relatude.db.json setting](#121-every-setting-in-relatudedbjson) · [12.2 source control, deployment and appsettings](#122-what-goes-where-source-control-deployment-and-appsettings) · [the operation registry](#the-operation-registry)
 
 **Part II — Writing data**
 
@@ -3639,6 +3639,102 @@ What you find in it. The menu has a group for the database chosen at the top, an
 Check the **Datamodel** page after a modelling change. It shows each type's parents, so it is the
 quickest way to confirm that your facet interfaces ([§2](#2-your-first-node-type)) became parent node
 types, and that a property you expected to be indexed is.
+
+### The operation registry
+
+Every command the admin UI sends is an **operation**: a name, a handler, and who may call it. All of
+them are registered in one `OperationRegistry` (namespace `Relatude.DB.NodeServer.Operations`), which
+`AddRelatudeDB()` adds as a singleton. Libraries on the server register their operations there too,
+so one list holds everything the server's callers can ask for.
+
+An operation belongs to a **domain**. Its name is unique in that domain, and another domain may use
+the same name. The admin UI's operations are in the domain `db` (`OperationDomains.Db`), and the
+Relatude CMS has its own ([Operations](https://cms.relatude.com/manual.html#operations) in its
+manual). Names are compared without case.
+
+Names are dotted camelCase, an area and then an action: `databases.list`, `store.open`,
+`settings.dbSave`, `customLogs.clear`, `server.cancel`.
+
+**Calling one.** The admin UI sends every command to one route, `POST {admin UI path}/ui/command`,
+with the operation's name as `type` and its input as `payload`. Only a signed-in administrator gets
+through ([The admin UI](#the-admin-ui)).
+
+```http
+POST /relatude.db/ui/command
+Content-Type: application/json
+
+{ "type": "databases.list" }
+```
+
+The answer is the response's body, as camelCase JSON. An unknown name answers 400, and a handler
+that throws answers 500 with `{ error }`. What the server reports on its own goes over the admin
+UI's event stream instead.
+
+**Stopping one.** Send a command with a `runId` of your own making beside `type` and `payload`.
+`server.cancel` with `{ "runId": "…" }` then cancels its token, and the command answers 499 with
+`{ error, "cancelled": true }`. A handler that does not watch its token runs to its end.
+
+**What an operation says about itself.** An `Operation` has these members:
+
+| Member | What it is |
+|---|---|
+| `Domain`, `Name` | Where it is registered, and what it is called |
+| `Handler` | The work: takes an `OperationContext` and answers what is sent back as JSON |
+| `Callers` | Who may call it, by the names in `OperationCallers`; the admin UI is `admin-ui` |
+| `Title`, `Description` | For people and AI models. Without a description, only its own interface calls it |
+| `InputSchema`, `OutputType` | The JSON Schema of its input, and the TypeScript type of its answer |
+| `Area`, `Module` | What it belongs to, and the module that added it |
+| `ReadOnly`, `Destructive`, `Idempotent` | It changes nothing; it can take away what was there; calling it again changes nothing more |
+| `LongWork` | It starts work that goes on after it answers |
+| `Capability` | The service it uses: one that costs credits, sends messages or reaches outside the site |
+| `Effect` | What a call with a given input would do, worked out without doing it |
+| `Core`, `AgentView` | For AI agents: it is listed to them as a tool, and what a model is given of a long answer |
+| `Compress` | Its answer may go compressed to a browser that accepts it |
+
+The admin UI's own operations use only a few of these: a name, a handler, the caller `admin-ui`, and
+`Compress` for large answers. The others are there for the CMS, whose interface, AI agents and
+scripts all call operations.
+
+`Effect` answers an `OperationCallEffect` for the input given: how far the call would reach
+(`OperationEffect.Read`, `Draft` or `Live`), a sentence for a person asked to allow it, the `Credits`
+it would spend, and `Confirm` to ask a person first whatever it reaches. The CMS uses it to ask before
+a call and to hold an AI agent to drafts
+([Agent tools and the MCP server](https://cms.relatude.com/manual.html#agent-tools-and-the-mcp-server)).
+
+**The context.** A handler gets an `OperationContext`: the `Operation` called, the raw
+`PayloadElement`, a `Cancellation` token, and the `UserId` it runs as. Each domain derives a context
+of its own. The admin UI's is `UICommandContext`, which adds the `Server`, the request as `Http`,
+and `Payload<T>()`, which reads the payload into a record.
+
+**Reading the registry.** `All` lists every operation, in the order they were registered.
+`TryGet(domain, name, out operation)` finds one, and `Names(domain, caller)` lists the names a caller
+may call:
+
+```csharp
+var operations = app.Services.GetRequiredService<OperationRegistry>();
+foreach (var name in operations.Names(OperationDomains.Db, OperationCallers.AdminUI)) Console.WriteLine(name);
+```
+
+**A command of your own.** Register an operation in the `db` domain with the caller `admin-ui`, after
+`app.UseRelatudeDB()`, which registers the admin UI's. A signed-in administrator can then send it to
+the same route. The admin UI's pages do not show it, so call it from a script or a tool of your own.
+Name it after your application: registering a name that is taken replaces that operation.
+
+```csharp
+using Relatude.DB.NodeServer;              // IRelatudeDB
+using Relatude.DB.NodeServer.Operations;
+
+app.UseRelatudeDB();
+
+var relatude = app.Services.GetRequiredService<IRelatudeDB>();
+app.Services.GetRequiredService<OperationRegistry>().Register(new Operation {
+    Domain = OperationDomains.Db,
+    Name = "tickets.eventCount",
+    Callers = [OperationCallers.AdminUI],
+    ReadOnly = true,
+    Handler = ctx => Task.FromResult<object?>(new { count = relatude.AdminDB.Query<IEvent>().Count() }),
+});
+```
 
 ### Programmatic / embedded
 
