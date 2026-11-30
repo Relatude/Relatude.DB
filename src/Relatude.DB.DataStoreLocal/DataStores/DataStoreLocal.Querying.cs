@@ -275,7 +275,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         if (id.Int == 0) return TryGetNodeMeta(id.Guid, out meta, ctx);
         return TryGetNodeMeta(id.Int, out meta, ctx);
     }
-    Guid? getBestCultureId(QueryContext? ctx) {
+    internal Guid? getBestCultureId(QueryContext? ctx) {
         ctx ??= _defaultQueryCtx;
         if (ctx.CultureId.HasValue) return ctx.CultureId.Value;
         if (ctx.CultureCode != null) {

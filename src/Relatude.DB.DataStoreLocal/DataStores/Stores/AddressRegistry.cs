@@ -260,6 +260,42 @@ public class AddressRegistry {
             }
         }
     }
+    /// <summary>
+    /// Registers a node as it now is: for each culture it has a version in, the address of the version its URL there is
+    /// made of (RevisionUtil.UrlRevision: the published one, else what an editor reads), and nothing for any other
+    /// culture, so an address the node held in a culture it has left is gone. One rule for a write, a revision action
+    /// and a replay of the log, so the registry is the same however the store came to its state.
+    /// </summary>
+    public void RegisterNode(INodeData node) {
+        if (node is NodeDataRevisions revisions) {
+            Span<bool> kept = stackalloc bool[256];
+            foreach (var rev in revisions.Revisions) {
+                var cultureId = getOrAddCultureId(rev.CultureId);
+                if (kept[cultureId]) continue;
+                kept[cultureId] = true;
+                var of = RevisionUtil.UrlRevision(revisions.Revisions, rev.CultureId)!;
+                Register(node.__Id, NormalizeAddress(of.Address, out _), rev.CultureId);
+            }
+            removeOthers(node.__Id, kept);
+        } else {
+            Span<bool> kept = stackalloc bool[256];
+            var culture = node.Meta?.CultureId;
+            var address = NormalizeAddress(node.Address, out _);
+            Register(node.__Id, address, culture);
+            if (tryGetCultureId(culture, out var cultureId)) kept[cultureId] = true;
+            removeOthers(node.__Id, kept);
+        }
+    }
+    void removeOthers(int id, Span<bool> kept) {
+        for (int cultureId = 0; cultureId <= _lastCultureId; cultureId++) {
+            if (kept[cultureId]) continue;
+            var key = packKey(id, (byte)cultureId);
+            if (_map.TryGet(key, out _)) {
+                logUndo(key);
+                _map.Remove(key);
+            }
+        }
+    }
 
     // an engine backed map writes -1 instead of the address count, so a state file written by the other kind of store is detected
     public void SaveState(IAppendStream stream) {
@@ -317,30 +353,15 @@ public class AddressRegistry {
 
     internal void RegisterActionDuringStateLoad(PrimitiveNodeAction na, bool throwOnErrors, Action<string, Exception?> logError) {
         try {
-            // a node with revisions has an address per revision, registered under the revision's culture, as a save of
-            // one registers it (UrlSystem.RegisterAddressAtCommit); the container has none of its own. Where a culture
-            // has several, the published one is registered last, so it is the one kept
-            if (na.Node is NodeDataRevisions revisions) {
-                switch (na.Operation) {
-                    case PrimitiveOperation.Add:
-                        foreach (var rev in revisions.Revisions.OrderBy(r => r.RevisionType == RevisionType.Published))
-                            Register(na.Node.__Id, NormalizeAddress(rev.Address, out _), rev.Meta?.CultureId);
-                        break;
-                    case PrimitiveOperation.Remove:
-                        foreach (var culture in revisions.Revisions.Select(r => r.Meta?.CultureId).Distinct()) Remove(na.Node.__Id, culture);
-                        break;
-                    default:
-                        break;
-                }
-                return;
-            }
+            // the stored action holds the final addresses, so they are registered as they are, by the rule a write
+            // registers them by (RegisterNode): a node with revisions has an address per revision, and each culture's is
+            // that of the version its URL is made of
             switch (na.Operation) {
                 case PrimitiveOperation.Add:
-                    // the stored action already contains the final address, so it is registered verbatim
-                    Register(na.Node.__Id, NormalizeAddress(na.Node.Address, out _), na.Node.Meta?.CultureId);
+                    RegisterNode(na.Node);
                     break;
                 case PrimitiveOperation.Remove:
-                    Remove(na.Node.__Id, na.Node.Meta?.CultureId);
+                    Remove(na.Node.__Id);
                     break;
                 default:
                     break;

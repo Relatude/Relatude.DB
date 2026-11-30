@@ -29,7 +29,7 @@ public class NodeMeta {
         ChangedUtc = node.ChangedUtc;
         NodeTypeId = node.NodeType;
         Address = node.Address;
-        // AutoAddress = node.AutoAddress;
+        AutoAddress = node is NodeDataAbstract held && held.AutoAddress ? true : null;
         Id = node.Id;
         InternalId = node.__Id;
     }
@@ -41,7 +41,7 @@ public class NodeMeta {
     public Guid Id { get; }
 
     public string? Address { get; } // null, means not having any address
-    public bool? AutoAddress { get; } // null mean defaults to type default
+    public bool? AutoAddress { get; } // true when the address is kept in step with the node's name (by whoever keeps it so: the store only stores the mark), else null
 
     public Guid RevisionId { get; }
 

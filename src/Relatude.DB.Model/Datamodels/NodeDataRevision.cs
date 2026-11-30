@@ -44,6 +44,33 @@ public static class RevisionUtil {
     public static void Validate(int revisionId) {
         GetRevisionTypeFromKey(revisionId);
     }
+
+    /// <summary>
+    /// The revision whose address is the node's in a culture, the one its URL there is made of: the published one,
+    /// else a draft or one awaiting approval, else an archived one, else one in the bin, and of several the one changed
+    /// last. It is what an editor reads in the culture (edit view), so a page never published has the URL of its draft,
+    /// and a draft beside a published version never takes the published version's URL from it. Null when the node has
+    /// no revision in the culture.
+    /// </summary>
+    public static NodeDataRevision? UrlRevision(IEnumerable<NodeDataRevision> revisions, Guid cultureId) {
+        NodeDataRevision? best = null;
+        foreach (var r in revisions) {
+            if (r.CultureId != cultureId) continue;
+            if (best == null) { best = r; continue; }
+            var rank = UrlRank(r.RevisionType);
+            var bestRank = UrlRank(best.RevisionType);
+            if (rank < bestRank || (rank == bestRank && r.ChangedUtc > best.ChangedUtc)) best = r;
+        }
+        return best;
+    }
+    /// <summary>The order revisions are read in by an editor, the published first: see <see cref="UrlRevision"/>.</summary>
+    public static int UrlRank(RevisionType type) => type switch {
+        RevisionType.Published or RevisionType.PublishOverride => 0,
+        RevisionType.Preliminary or RevisionType.AwaitingPublicationApproval => 1,
+        RevisionType.AwaitingArchiveApproval or RevisionType.AwaitingDeleteApproval => 2,
+        RevisionType.Archived => 3,
+        _ => 4, // binned
+    };
 }
 
 public class NodeDataRevision : NodeDataAbstract, INodeDataExternal {

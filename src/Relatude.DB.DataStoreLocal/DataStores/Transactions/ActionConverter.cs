@@ -100,7 +100,7 @@ internal class ActionConverter {
                     ensureCanBeNode(db, node.NodeType);
                     ensureIdsAndCreateIdIfMissing(db, node);
                     db._urls.InternalizeContentValues(node, QueryContext.MasterAdmin);
-                    db._urls.RegisterAddressAtCommit(node, node);
+                    db._urls.RegisterNodeAtCommit(node, Web.UrlSystem.UrlVersions(node));
                     if (node.CreatedUtc == DateTime.MinValue) node.CreatedUtc = DateTime.UtcNow;
                     stampIfNotGiven(node);
                     stampInserted(node);
@@ -203,7 +203,10 @@ internal class ActionConverter {
                                 // revision container has none of its own (its CreatedUtc throws). The revision written is
                                 // indexed, not the container, which has no values either: nodeRev is the one in newNode
                                 Utils.EnsureOrQueueIndex(db, nodeRev, nodeAction.NoReindex ? _keepIndexes : doNotRegenTheseProps, newTasks);
-                                if (!writesBack) db._urls.RegisterAddressAtCommit(node, newNode);
+                                if (!writesBack) followName(nodeRev, revsNode.Revisions.FirstOrDefault(r => r.RevisionKey == nodeRev.RevisionKey));
+                                // the address is the revision's, and is written back to it when it had to change (the
+                                // revisions themselves hold none); what is registered is the node, by all its revisions
+                                if (!writesBack) db._urls.RegisterAddressAtCommit(nodeRev, newNode);
                                 yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, oldNode); // remove old first
                                 yield return new PrimitiveNodeAction(PrimitiveOperation.Add, newNode);
                             } else {
@@ -211,7 +214,8 @@ internal class ActionConverter {
                                 if (node.CreatedUtc == DateTime.MinValue) node.CreatedUtc = oldNode.CreatedUtc;
                                 Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, node, oldNode, transformValues);
                                 Utils.EnsureOrQueueIndex(db, node, nodeAction.NoReindex ? _keepIndexes : doNotRegenTheseProps, newTasks);
-                                if (!writesBack) db._urls.RegisterAddressAtCommit(node, nodeInner);
+                                if (!writesBack) followName(node, oldNode);
+                                if (!writesBack) db._urls.RegisterAddressAtCommit(nodeInner, nodeInner);
                                 yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, oldNode); // remove old first
                                 yield return new PrimitiveNodeAction(PrimitiveOperation.Add, nodeInner);
                             }
@@ -225,7 +229,7 @@ internal class ActionConverter {
                     if (!db._nodes.TryGet(node.__Id, out var oldNode, out _)) { // is new
                         ensureCanBeNode(db, node.NodeType);
                         db._urls.InternalizeContentValues(node, QueryContext.MasterAdmin);
-                        db._urls.RegisterAddressAtCommit(node, node); // registration was missing on this path before the multi-owner registry
+                        db._urls.RegisterNodeAtCommit(node, Web.UrlSystem.UrlVersions(node)); // registration was missing on this path before the multi-owner registry
                         if (node.CreatedUtc == DateTime.MinValue) node.CreatedUtc = DateTime.UtcNow;
                         stampIfNotGiven(node);
                         stampInserted(node);
@@ -286,6 +290,33 @@ internal class ActionConverter {
                 throw new NotImplementedException();
         }
     }
+    /// <summary>
+    /// An address kept in step with the node's name (the version's AutoAddress mark): when a write changes the name, or
+    /// turns the mark on, the address is made from the name again (UrlUtil.ToSlug), and then made unique as any address
+    /// is. Not when the write itself gives another address, nor when the new name gives the address the old one gave
+    /// (which may carry a number of its own). A version's own: a draft follows its name while the published version
+    /// keeps its URL. The mark is taken off a version when it is first published in its culture (firstPublication),
+    /// as from then on its address is a URL others may have kept.
+    /// </summary>
+    static void followName(INodeData written, INodeData? stored) {
+        if (stored == null || !written.AutoAddress) return;
+        if (!string.Equals(written.Address, stored.Address, StringComparison.Ordinal)) return; // given one in this write
+        var name = written.TryGetValue(NodeConstants.NamePropertyId, out var now) ? now as string : null;
+        var slug = Web.UrlUtil.ToSlug(name);
+        if (slug.Length == 0) return;
+        if (stored.AutoAddress) {
+            var named = stored.TryGetValue(NodeConstants.NamePropertyId, out var before) ? before as string : null;
+            if (string.Equals(name, named, StringComparison.Ordinal) || slug == Web.UrlUtil.ToSlug(named)) return;
+        }
+        written.Address = slug;
+    }
+    /// <summary>
+    /// Whether a version published now is its node's first to be so in its culture: none of the others there is
+    /// published or has been (archived). Its address then stops following its name (followName).
+    /// </summary>
+    static bool firstPublication(NodeDataRevision[] others, NodeDataRevision published) =>
+        !others.Any(r => !ReferenceEquals(r, published) && r.RevisionId != published.RevisionId && r.CultureId == published.CultureId
+            && r.RevisionType is RevisionType.Published or RevisionType.PublishOverride or RevisionType.Archived or RevisionType.AwaitingArchiveApproval);
     NodeDataRevision revisionRead(DataStoreLocal db, NodeDataRevisions held, INodeDataExternal node) {
         if (node is not NodeData plain) throw new Exception("Cannot determine revision to update. ");
         if (!db.GetOuterConverter(_ctx).TryToOuter(held, out var outer) || outer is not NodeDataRevision read) {
@@ -565,6 +596,13 @@ internal class ActionConverter {
     /// </summary>
     IEnumerable<PrimitiveActionBase> toPrimitiveActions(DataStoreLocal db, NodeAddressesAction a, bool transformValues, List<KeyValuePair<TaskData, string?>> newTasks, QueryContext ctx) {
         db._urls.BeginAddressBatch(a.Nodes.Select(n => n.Node));
+        if (a.Recheck) {
+            foreach (var (node, _, _) in a.Nodes) {
+                foreach (var primitive in recheckAddresses(db, node)) yield return primitive;
+            }
+            db._urls.EndAddressBatch();
+            yield break;
+        }
         foreach (var (node, address, auto) in a.Nodes) {
             List<Guid> ids = [];
             List<object> values = [];
@@ -581,6 +619,20 @@ internal class ActionConverter {
             foreach (var primitive in toPrimitiveActions(db, update, transformValues, newTasks, ctx)) yield return primitive;
         }
         db._urls.EndAddressBatch(); // and executeActions ends it, however the transaction ends
+    }
+    /// <summary>
+    /// A node's addresses checked again where it now is (TransactionData.CheckAddresses): in every culture it has a
+    /// version in, the address its URL there is made of is normalized and made unique, and the node is registered as
+    /// it is. Whatever context the transaction has: a move changes the URL of every version. A node whose addresses
+    /// all hold is not written, only registered, which puts right a registry that had fallen behind it.
+    /// </summary>
+    IEnumerable<PrimitiveActionBase> recheckAddresses(DataStoreLocal db, Guid nodeId) {
+        if (!db._guids.TryGetId(nodeId, out int id) || !db._nodes.TryGet(id, out var stored, out _)) yield break; // gone since
+        var node = stored.CopyInternal();
+        if (!db._urls.RegisterNodeAtCommit(node, Web.UrlSystem.UrlVersions(node))) yield break;
+        if (!_lastResultingOperation.HasValue) _lastResultingOperation = ResultingOperation.UpdateNode;
+        yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, stored);
+        yield return new PrimitiveNodeAction(PrimitiveOperation.Add, node);
     }
     IEnumerable<PrimitiveActionBase> toPrimitiveActions(DataStoreLocal db, NodePropertyValidation a, List<KeyValuePair<TaskData, string?>> newTasks) {
         List<int> uints = [];
@@ -631,6 +683,14 @@ internal class ActionConverter {
         }
         throw new Exception("Culture must be given to " + verb + ". ");
     }
+    /// <summary>
+    /// The version whose address is the node's URL in the culture (RevisionUtil.UrlRevision), to be checked: all of it
+    /// when no version is named, else only when it is the one named, as any other was checked when it became so.
+    /// </summary>
+    static INodeData[] urlVersionIn(NodeDataRevisions node, Guid cultureId, NodeDataRevision? only) {
+        var version = RevisionUtil.UrlRevision(node.Revisions, cultureId);
+        return version == null || (only != null && !ReferenceEquals(version, only)) ? [] : [version];
+    }
     // A revision published by one of these actions has its text made again: the text index task makes it for published
     // revisions alone, so one that was not published carries the text its source had when it was made, whatever was
     // saved in it since (unless indexing is instant)
@@ -658,8 +718,9 @@ internal class ActionConverter {
                         var revisionToKeep = revs.Revisions.FirstOrDefault(r => r.RevisionId == a.RevisionId);
                         if (revs.Revisions.Length == 1) revisionToKeep = revs.Revisions[0]; // if there is only one revision, we can keep that one even if no revision id is given
                         if (revisionToKeep == null) throw new Exception("Revision with id " + a.RevisionId + " does not exist, cannot disable revisions. ");
-                        yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, existingNode);
                         var newNode = revisionToKeep.CopyAndConvertToNodeData();
+                        db._urls.RegisterNodeAtCommit(newNode, [newNode]); // the version kept is the node now, published: its URL is checked
+                        yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, existingNode);
                         if (revisionToKeep.RevisionType != RevisionType.Published) Utils.EnsureOrQueueIndex(db, newNode, null, newTasks); // published now
                         yield return new PrimitiveNodeAction(PrimitiveOperation.Add, newNode);
                     } else if (existingNode is NodeData) {
@@ -692,7 +753,6 @@ internal class ActionConverter {
                         existingNode = existingNode.CopyInternal();
                         revs = existingNode as NodeDataRevisions ?? throw new Exception("Failed to enable revisions for node with id " + a.NodeIdKey + ", cannot create revision. ");
                     }
-                    yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, existingNode);
                     if (a.RevisionId == null) throw new Exception("RevisionId must be given to create a new revision. ");
                     if (sourceRevisionId == null || sourceRevisionId == Guid.Empty) {
                         if (revs.Revisions.Length > 1) {
@@ -718,9 +778,14 @@ internal class ActionConverter {
                     NodeDataRevision newRev = sourceRevision.CopyAndChangeMetaAndRevisionId(newMeta, a.RevisionId.Value);
                     newRev.SetChangedUtc(DateTime.UtcNow); // made now, of the source's values
                     newRev.SetWriter(_writer, _writer);
+                    if (a.RevisionType == RevisionType.Published && newRev.AutoAddress && firstPublication(existing, newRev)) newRev.AutoAddress = false;
                     if (a.RevisionType == RevisionType.Published) Utils.EnsureOrQueueIndex(db, newRev, null, newTasks); // published now
                     NodeDataRevision[] newRevs = [.. existing, newRev];
                     var newNode = new NodeDataRevisions(revs.Id, revs.__Id, revs.NodeType, newRevs);
+                    // a version that is the node's in its culture from now on (published, or the first there) has the
+                    // URL: checked before the node is taken out, while the URL manager can still read where it is
+                    db._urls.RegisterNodeAtCommit(newNode, urlVersionIn(newNode, newRev.CultureId, newRev));
+                    yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, existingNode);
                     yield return new PrimitiveNodeAction(PrimitiveOperation.Add, newNode);
                 }
                 break;
@@ -733,6 +798,7 @@ internal class ActionConverter {
                     if (revs.Revisions.Length == 1) throw new Exception("Cannot delete the last revision for node with id " + a.NodeIdKey + ". ");
                     var newRevs = revs.Revisions.Where((r, i) => i != posOfRevToDelete).ToArray();
                     var newNode = new NodeDataRevisions(revs.Id, revs.__Id, revs.NodeType, newRevs);
+                    db._urls.RegisterNodeAtCommit(newNode, []); // the address of the version deleted goes with it
                     yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, existingNode);
                     yield return new PrimitiveNodeAction(PrimitiveOperation.Add, newNode);
                 }
@@ -751,11 +817,16 @@ internal class ActionConverter {
                     // published or unpublished by the writer: the history shows it as a step of its own
                     var newMeta = IInnerNodeMeta.ChangeWriter(IInnerNodeMeta.ChangeRevision(revToChange.Meta, newKey), _writer, revToChange.Meta?.CreatedBy ?? Guid.Empty);
                     var newRev = revToChange.CopyAndChangeMeta(newMeta);
+                    // first published, its address is a URL from now on: it no longer follows the name (followName)
+                    if (a.RevisionType == RevisionType.Published && newRev.AutoAddress && firstPublication(revs.Revisions, revToChange)) newRev.AutoAddress = false;
                     if (a.RevisionType == RevisionType.Published) Utils.EnsureOrQueueIndex(db, newRev, null, newTasks); // published now
                     var newRevs = revs.Revisions.ToArray();
                     newRevs[posOfRevToChange] = newRev;
                     // published, the revision's values are its culture's alone: the other cultures keep theirs
                     var newNode = new NodeDataRevisions(revs.Id, revs.__Id, revs.NodeType, newRevs);
+                    // published, its address goes live: its URL is made unique now, whatever it was given as a draft,
+                    // when drafts are not what readers reach. Any other change only says whose address the culture's is
+                    db._urls.RegisterNodeAtCommit(newNode, a.RevisionType == RevisionType.Published ? [newRev] : []);
                     yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, existingNode);
                     yield return new PrimitiveNodeAction(PrimitiveOperation.Add, newNode);
                 }
@@ -777,6 +848,8 @@ internal class ActionConverter {
                         } else {
                             throw new Exception("Unexpected node data type for node with id " + a.NodeIdKey + " when changing its culture. ");
                         }
+                        // in another culture the pages above it may have other addresses, and so its URL be another
+                        db._urls.RegisterNodeAtCommit(newNode, Web.UrlSystem.UrlVersions(newNode));
                         yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, existingNode);
                         yield return new PrimitiveNodeAction(PrimitiveOperation.Add, newNode);
                         break;
@@ -791,6 +864,7 @@ internal class ActionConverter {
                     var others = withVersionIn(db, revs.Id, [.. revs.Revisions.Where((_, i) => i != posOfRevToChange)], cultureId, newTasks, _writer);
                     NodeDataRevision[] newRevs = [.. others[..posOfRevToChange], newRev, .. others[posOfRevToChange..]];
                     var newRevsNode = new NodeDataRevisions(revs.Id, revs.__Id, revs.NodeType, newRevs);
+                    db._urls.RegisterNodeAtCommit(newRevsNode, urlVersionIn(newRevsNode, cultureId, null));
                     yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, existingNode);
                     yield return new PrimitiveNodeAction(PrimitiveOperation.Add, newRevsNode);
                 }

@@ -112,7 +112,19 @@ public sealed class NodeAddressesAction : NodePropertyAction {
       : base(NodePropertyOperation.SetAddresses, null, [.. nodes.Select(n => n.Node)], null, null, NodeConstants.SystemAddressPropertyId, null) {
         Nodes = nodes;
     }
-    /// <summary>The nodes, with the address each gets and whether the store keeps it in step with the node's name.</summary>
+    /// <summary>The nodes whose addresses are checked again where they now are (TransactionData.CheckAddresses): none is given, each keeps its own unless another node has its URL.</summary>
+    public NodeAddressesAction(IEnumerable<Guid> nodes)
+      : this([.. nodes.Select(n => (n, (string?)null, (bool?)null))]) {
+        Recheck = true;
+    }
+    /// <summary>The nodes, with the address each gets and the mark that it is kept in step with the node's name (which the store only stores).</summary>
     public IReadOnlyList<(Guid Node, string? Address, bool? AutoAddress)> Nodes { get; }
-    public override string ToString() => "Set addresses. ";
+    /// <summary>
+    /// True when the nodes' own addresses are checked again rather than given: in every culture a node has a version
+    /// in, the address its URL there is made of, whatever the transaction's context reads. What a move needs, as it
+    /// changes a relation and so the URL of every version, and what puts right a registry of addresses that had
+    /// fallen behind its nodes. A node whose addresses hold is not written.
+    /// </summary>
+    public bool Recheck { get; }
+    public override string ToString() => Recheck ? "Check addresses. " : "Set addresses. ";
 }

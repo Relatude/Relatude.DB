@@ -230,10 +230,14 @@ public abstract class UrlManagerBase : IUrlManager {
         return B64.EncodeForUrl(hash[..16]); // 16 bytes is ample for URL guessing protection and keeps URLs short
     }
 
+    /// <summary>A context that reads some version of every node there is: unpublished ones, and in whichever culture.</summary>
+    protected static readonly QueryContext anyVersion = QueryContext.MasterAdmin.Unpublished().CultureFallbacks();
+
     /// <summary>The internal id of the node, or 0 when the node does not exist (yet).</summary>
     protected static int ResolveInternalId(IDataStore db, NodeKey node) {
         if (node.HasInt) return node.Int;
-        if (node.HasGuid && db.TryGetNodeMeta(node.Guid, out var meta)) return meta.InternalId;
+        // in any version: a node whose one version is a draft, or in a culture, is a node all the same
+        if (node.HasGuid && db.TryGetNodeMeta(node.Guid, out var meta, anyVersion)) return meta.InternalId;
         return 0;
     }
     /// <summary>A file name reduced to URL safe characters, capped at 40 characters.</summary>

@@ -86,6 +86,16 @@ public class TransactionData {
         return action;
     }
 
+    /// <summary>
+    /// Checks the nodes' addresses again where they now are, in every culture each has a version in, and gives one whose
+    /// URL another node has a number after it (see NodeAddressesAction.Recheck): after a move, which changes only a
+    /// relation. Give a branch top first, as for SetAddresses; of a branch moved whole only its top needs it.
+    /// </summary>
+    public NodeAddressesAction CheckAddresses(IEnumerable<Guid> nodes) {
+        var action = new NodeAddressesAction(nodes);
+        Add(action);
+        return action;
+    }
     /// <summary>Gives the nodes their addresses, checked for unique URLs together (see NodeAddressesAction): give a branch top first, parents before their children.</summary>
     public NodeAddressesAction SetAddresses(IEnumerable<(Guid Node, string? Address, bool? AutoAddress)> nodes) {
         var action = new NodeAddressesAction([.. nodes]);

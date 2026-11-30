@@ -4797,10 +4797,25 @@ Both leaves have the address `info`. An address only has to be unique among node
 otherwise get the same URL.
 
 **Cultures.** A node's address belongs to its version in a culture, so its Norwegian and English
-versions can have different addresses, and uniqueness is checked within a culture. The default
-manager puts no culture code in the path: a URL matches the version whose address it is, and the
-culture it matched comes back with the result (`content.Id.CultureCode` in
+versions can have different addresses. The default manager puts no culture code in the path, so a
+URL addresses one node: two different nodes never get the same URL, whatever cultures they are in.
+One node's own versions may share an address, and so a URL; it then serves the version in the
+reader's culture (the culture of the context `TryParseUrl` is given), else one of the others. The
+culture a URL matched comes back with the result (`content.Id.CultureCode` in
 [the middleware](#the-middleware-that-serves-it)). For `/en/…` and `/no/…`, write your own manager.
+
+**Revisions.** An address is a version's own, so a draft can have another than the published
+version. The node's URL in a culture is made of one version's address: the published one's, else
+(for a node never published there) the draft's, else an archived one's. A draft beside a published
+version is checked like any address, but readers stay at the published version's URL until the
+draft is published.
+
+**A parent readers do not read.** With tree URLs a node's URL holds its parents' addresses. A parent
+with no version readers read (never published, taken down, not released yet, expired) still gives
+its segment, by the address of its draft, else of an archived version. So a published page under it
+is at its URL already, the one it keeps when the parent goes live, and the one its address is
+checked for. The parent itself is found at no URL meanwhile. Each page's own publication decides
+whether it is served: taking a section down does not take down the pages below it.
 
 ### Address uniqueness
 
@@ -4813,6 +4828,10 @@ transaction commits, the store does two things to it:
 - **It makes the URL unique.** If another node already has the URL the address gives, the store adds
   a number (`info-2`, then a number from higher ranges) until it is free, and writes that address on
   the node. A collision is never an error, and the same node gets the same number each time.
+
+The check counts drafts: a page never published is compared, and counts against others, by its
+draft's address. A version is checked when its values are written, and again when it is published,
+as an address a draft was given may have been taken since by a page that went live first.
 
 `WillAddressResultInUniqueUrl(node, address)` asks the manager the same question without writing;
 ask it in an editor before saving. With tree URLs, a node not yet in the tree cannot be checked, as
@@ -4829,6 +4848,44 @@ var td = new TransactionData();
 td.SetAddresses(branch.Select(n => (n.Id, (string?)n.Slug, (bool?)null)));   // top first
 db.Execute(td);
 ```
+
+**After a move**, check again. A move changes a relation, not the node, so nothing is checked, yet
+with tree URLs the node's URL is another. `CheckAddresses` checks the nodes' own addresses where
+they now are, in every culture each has a version in, whatever the transaction's context reads,
+and writes only those that had to change. Of a branch moved whole, its top is enough.
+
+```csharp
+db.RemoveRelation<Page>(oldParent, p => p.Children, page.Id);
+db.AddRelation<Page>(newParent, p => p.Children, page.Id);
+var td = new TransactionData();
+td.CheckAddresses([page.Id]);
+db.Execute(td);
+```
+
+An address may hold slashes (`2026/story`), and is then several segments of the URL. Such a node is
+found by its URL, but the check compares addresses a level at a time, so it does not see a clash
+between `2026/story` under one node and `story` under a child `2026` of it. Keep to one segment per
+node where both can occur.
+
+### An address that follows the name
+
+A node can have its address kept in step with its name (`IName.Name`). Mark it with
+`db.UpdateAutoAddress(node, true)`, or the third value of `SetAddresses`:
+
+```csharp
+td.SetAddresses([(page.Id, "spring-sale", true)]);   // the address now, and the mark
+```
+
+While a version is marked, a write that changes its name gives it the address made from the new
+name, `UrlUtil.ToSlug(name)` (`"Blåbær & Øl"` is `"blabaer-ol"`), and then makes it unique as any
+address. Turning the mark on makes the address from the name at once. A write that itself gives an
+address keeps that address. The mark is a version's own: a draft follows its name while the
+published version keeps its URL.
+
+The store takes the mark off a version **when it is first published** in its culture: from then on
+its address is a URL others may have kept, and a rename leaves it alone. Turn the mark on again and
+it follows the name from then on, through later versions too. A node without revisions is published
+from the start, so its mark stays until you take it off. `NodeMeta.AutoAddress` reads the mark.
 
 > **Do not put `UniqueValues = true` on an address property** unless your URLs are flat. It demands
 > addresses that are unique in the whole database, which tree URLs do not need: two `info` pages under

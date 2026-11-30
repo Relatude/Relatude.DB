@@ -130,6 +130,10 @@ internal sealed class UrlSystem {
         } catch {
             return false;
         }
+        // versions of a node in two languages may share a URL, which names no language: the reader's own comes first
+        if (matches.Length > 1 && _db.getBestCultureId(ctx) is Guid own && matches.Any(m => m.CultureId == own) && matches[0].CultureId != own) {
+            matches = [.. matches.Where(m => m.CultureId == own), .. matches.Where(m => m.CultureId != own)];
+        }
         foreach (var match in matches) {
             var cultureCode = tryGetCultureCode(match.CultureId);
             var matchCtx = match.CultureId == Guid.Empty ? ctx : ctx.Culture(match.CultureId);
@@ -203,26 +207,70 @@ internal sealed class UrlSystem {
     /// final address and writes it back to the node when it had to change. Runs inside the store's
     /// write transaction.
     /// </summary>
-    public void RegisterAddressAtCommit(INodeData source, INodeData assignTo) {
-        var culture = source.Meta?.CultureId;
-        var address = _db._addresses.NormalizeAddress(source.Address, out var changed);
+    /// <param name="version">What is written: a node without revisions, or the revision of one with them. Its address
+    /// is the one checked, and written back to when it had to change.</param>
+    /// <param name="whole">The node as it will be stored: the version itself, or the revisions holding it. It is
+    /// what is registered (AddressRegistry.RegisterNode): a culture's address is that of the version its URL is made
+    /// of, so a draft written beside a published version is checked, but does not take the published one's place.</param>
+    public void RegisterAddressAtCommit(INodeData version, INodeData whole) => RegisterNodeAtCommit(whole, [version]);
+
+    /// <summary>
+    /// The address step for a node as an action leaves it, which need not be a write of its values (a revision
+    /// published, made, moved to another culture or deleted; an address checked again where the node now is): the
+    /// versions given are normalized and made unique, and the node is registered as it now is. True when an address
+    /// had to change. The versions are the node's own objects, not yet stored: one already read-only is replaced in
+    /// its revisions by a copy with the new address.
+    /// </summary>
+    public bool RegisterNodeAtCommit(INodeData whole, IReadOnlyList<INodeData> check) {
+        var changed = false;
+        var inBatch = _batch != null && _batch.Nodes.Contains(whole.Id);
+        string?[]? before = null;
+        if (inBatch) {
+            before = new string?[check.Count];
+            for (var i = 0; i < check.Count; i++) _db._addresses.TryGetAddressAndTryMatchCulture(whole.__Id, check[i].Meta?.CultureId, out before[i]);
+        }
+        foreach (var version in check) changed |= makeValid(whole, version);
+        _db._addresses.RegisterNode(whole);
+        if (inBatch) {
+            for (var i = 0; i < check.Count; i++) {
+                var culture = check[i].Meta?.CultureId;
+                _db._addresses.TryGetAddressAndTryMatchCulture(whole.__Id, culture, out var after);
+                if (after != null) _batch!.Addressed.Add(whole.Id);
+                batchManager?.AddressChanged(whole.Id, whole.__Id, culture ?? Guid.Empty, before![i], after);
+            }
+        }
+        return changed;
+    }
+    /// <summary>The versions of a node whose addresses are its URLs: itself, or of one with revisions each culture's (RevisionUtil.UrlRevision).</summary>
+    public static IReadOnlyList<INodeData> UrlVersions(INodeData whole) {
+        if (whole is not NodeDataRevisions revisions) return [whole];
+        var versions = new List<INodeData>();
+        foreach (var culture in revisions.Revisions.Select(r => r.CultureId).Distinct()) versions.Add(RevisionUtil.UrlRevision(revisions.Revisions, culture)!);
+        return versions;
+    }
+    /// <summary>Normalizes a version's address and makes it one no other node's URL has, writing it back when it had to change.</summary>
+    bool makeValid(INodeData whole, INodeData version) {
+        var address = _db._addresses.NormalizeAddress(version.Address, out var changed);
         if (address != null) {
-            var key = new NodeKey(source.Id, source.__Id);
-            var cultureId = culture ?? Guid.Empty;
-            if (!isUnique(key, source.Id, cultureId, address)) {
-                address = makeUnique(address, key, cultureId, source.__Id, source.Id);
+            var key = new NodeKey(version.Id, version.__Id);
+            var cultureId = version.Meta?.CultureId ?? Guid.Empty;
+            if (!isUnique(key, version.Id, cultureId, address)) {
+                address = makeUnique(address, key, cultureId, version.__Id, version.Id);
                 changed = true;
             }
         }
-        var inBatch = _batch != null && _batch.Nodes.Contains(source.Id);
-        string? before = null;
-        if (inBatch) _db._addresses.TryGetAddressAndTryMatchCulture(source.__Id, culture, out before);
-        _db._addresses.Register(source.__Id, address, culture);
-        if (changed) assignTo.Address = address;
-        if (inBatch) {
-            if (address != null) _batch!.Addressed.Add(source.Id);
-            batchManager?.AddressChanged(source.Id, source.__Id, culture ?? Guid.Empty, before, address);
+        if (!changed) return false;
+        if (!version.ReadOnly) {
+            version.Address = address;
+        } else if (whole is NodeDataRevisions revisions && version is NodeDataRevision revision && Array.IndexOf(revisions.Revisions, revision) is >= 0 and var at) {
+            // a revision the store holds, taken into the new node as it is: a copy takes its place
+            var copy = revision.CopyRevision();
+            copy.Address = address;
+            revisions.Revisions[at] = copy;
+        } else {
+            throw new InvalidOperationException("The address of node " + version.Id + " had to change, and the node is read-only. ");
         }
+        return true;
     }
 
     // an address batch under way (NodeAddressesAction): its nodes, and those of them it has given an address so far

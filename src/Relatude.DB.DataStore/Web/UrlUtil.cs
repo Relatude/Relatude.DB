@@ -3,6 +3,28 @@ namespace Relatude.DB.Web;
 /// <summary>Small URL helpers for url manager implementations.</summary>
 public static class UrlUtil {
 
+    /// <summary>
+    /// An address made from a name: lower case, æ, ø and å and letters with marks written in a–z ("Blåbær og Øl" is
+    /// "blabaer-og-ol", "Café Crème!" is "cafe-creme"), and anything else a single dash. Empty when nothing is left.
+    /// What the store gives a node whose address is kept in step with its name (its AutoAddress mark).
+    /// </summary>
+    public static string ToSlug(string? name) {
+        var value = (name ?? string.Empty).Trim().ToLowerInvariant().Replace("æ", "ae").Replace("ø", "o").Replace("å", "a").Replace("ß", "ss");
+        var slug = new System.Text.StringBuilder(value.Length);
+        var dash = false;
+        foreach (var c in value.Normalize(System.Text.NormalizationForm.FormD)) {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            if (c is (>= 'a' and <= 'z') or (>= '0' and <= '9')) {
+                if (dash && slug.Length > 0) slug.Append('-');
+                dash = false;
+                slug.Append(c);
+            } else {
+                dash = true;
+            }
+        }
+        return slug.ToString();
+    }
+
     /// <summary>The host part of an absolute URL in lower case, or null for a relative URL.</summary>
     public static string? GetHost(string url) {
         var posScheme = url.IndexOf("://", StringComparison.Ordinal);

@@ -17,10 +17,10 @@ public class UrlDomain {
 
 /// <summary>How <see cref="DefaultUrlManager"/> renders the page URL of a node.</summary>
 public enum NodeUrlFormat {
-    EncodedGuidAndAddress, // Default
+    EncodedGuidAndAddress,
 
     IntAndAddress, 
-    OnlyAddress,
+    OnlyAddress, // what DefaultUrlManagerOptions.UrlFormat is unless set
     OnlyGuid,
     OnlyInt,
     IntOrAddress,
@@ -318,19 +318,29 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
             if (rootId == Guid.Empty) return [];
             return [new NodeKeyWithCulture(new NodeKey(rootId), Guid.Empty)];
         }
-        var pos = path.LastIndexOf('/');
-        var last = path[(pos + 1)..];
-        var owners = _db.GetNodeIdsFromAddress(last);
         var matches = new List<NodeKeyWithCulture>();
-        foreach (var candidate in owners.Length <= narrowFrom ? owners : candidatesAt(path, rootId, owners)) {
-            if (!tryGetMeta(candidate.IdKey, candidate.CultureId, out var meta)) continue;
-            if (!tryBuildPath(meta, out var candidatePath, out var candidateRoot)) continue;
-            if (!string.Equals(candidatePath, path, StringComparison.Ordinal)) continue;
-            if (rootId != Guid.Empty && candidateRoot != Guid.Empty && candidateRoot != rootId) continue; // other domain
-            matches.Add(candidate);
+        // the holders of the path's last segment, which is the address of the node it ends in. An address may hold
+        // slashes, and is then the last two segments, or more: looked for too, a lookup for each
+        var pos = path.Length;
+        for (var segments = 1; segments <= maxAddressSegments; segments++) {
+            pos = pos > 0 ? path.LastIndexOf('/', pos - 1) : -1;
+            if (pos < 0) break;
+            var last = path[(pos + 1)..];
+            var owners = _db.GetNodeIdsFromAddress(last);
+            if (owners.Length == 0) continue;
+            // narrowing follows the path a segment a level, so only for an address of one segment
+            foreach (var candidate in segments > 1 || owners.Length <= narrowFrom ? owners : candidatesAt(path, rootId, owners)) {
+                if (!tryGetMeta(candidate.IdKey, candidate.CultureId, out var meta)) continue;
+                if (!tryBuildPath(meta, out var candidatePath, out var candidateRoot)) continue;
+                if (!string.Equals(candidatePath, path, StringComparison.Ordinal)) continue;
+                if (rootId != Guid.Empty && candidateRoot != Guid.Empty && candidateRoot != rootId) continue; // other domain
+                matches.Add(candidate);
+            }
         }
         return [.. matches];
     }
+    // an address of more segments than this (slashes in it) is not found by its URL
+    const int maxAddressSegments = 6;
     /// <summary>
     /// The owners of the path's last address that can have the path, found from the root down: the root's children
     /// holding the first address, their children holding the next, and so on, so a request costs a few steps for each
@@ -376,20 +386,35 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
             case NodeUrlFormat.EncodedGuidAndAddress:
                 return true; // URLs resolve by id, so duplicate addresses never collide
         }
+        var was = checking;
+        checking = true;
+        try {
+            return willBeUnique(node, cultureId, address);
+        } finally {
+            checking = was;
+        }
+    }
+    /// <summary>
+    /// Set on the thread while an address is checked: the nodes are then read as an editor reads them, unpublished
+    /// versions too (the published one first, RevisionUtil.UrlRevision), so a page never published is checked, and
+    /// counts against others, by the address of its draft. A URL is built and matched as readers read the nodes.
+    /// </summary>
+    [ThreadStatic] static bool checking;
+    bool willBeUnique(NodeKey node, Guid cultureId, string address) {
         var owners = ownersOf(address);
         if (owners.Count == 0) return true;
         var self = ResolveInternalId(_db, node);
         // the URL the address would give: the chain above the node, its parent first, and the root it ends in
         List<(Guid Id, string Address)> above;
         Guid prospectiveRoot;
-        if (self == 0 || !tryGetMeta(new NodeKey(self), cultureId, out var meta)) {
+        if (self == 0 || !tryGetSelf(new NodeKey(self), cultureId, out var selfId, out var selfType)) {
             // the node does not exist yet, so its parent chain is unknown
             if (!isFlat) return true; // checked again on later updates, once the tree position is committed
             above = []; // flat: every node is top level, the complete URL is known
             prospectiveRoot = Guid.Empty;
         } else {
-            if (isRoot(meta.Id)) return true; // a root is served at "/", its address is not part of any URL
-            var parent = getParentMeta(meta);
+            if (isRoot(selfId)) return true; // a root is served at "/", its address is not part of any URL
+            var parent = getParentMeta(selfId, selfType, cultureId, Guid.Empty, out _);
             if (parent == null) {
                 above = [];
                 prospectiveRoot = Guid.Empty;
@@ -398,12 +423,27 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
             }
         }
         foreach (var owner in candidatesUnder(owners, above, prospectiveRoot)) {
-            if (owner.IdKey.Int == self && self != 0) continue; // the node itself, any culture
-            if (owner.CultureId != cultureId) continue; // urls are culture scoped
+            // the node itself, in any culture: its versions in two languages may share an address, and with it a URL,
+            // which then serves the one in the reader's language. Any other node's URL is another's, whatever
+            // language either is in: a URL names no language, so it addresses one node
+            if (owner.IdKey.Int == self && self != 0) continue;
             if (!tryGetMeta(owner.IdKey, owner.CultureId, out var ownerMeta)) continue;
-            if (hasUrl(ownerMeta, address, above, prospectiveRoot)) return false;
+            if (hasUrl(ownerMeta, address, above, prospectiveRoot, owner.CultureId == cultureId)) return false;
         }
         return true;
+    }
+    /// <summary>
+    /// The node an address is checked for: its id and type. It may have no version in the culture yet (a version
+    /// being made in it, or moved to it, is checked before it is stored), and is then found by any version it has.
+    /// </summary>
+    bool tryGetSelf(NodeKey key, Guid cultureId, out Guid id, out Guid typeId) {
+        if (tryGetMeta(key, cultureId, out var meta) || _db.TryGetNodeMeta(key, out meta!, anyVersion)) {
+            id = meta.Id;
+            typeId = meta.NodeTypeId;
+            return true;
+        }
+        id = typeId = Guid.Empty;
+        return false;
     }
     /// <summary>
     /// The owners of the address that can have the URL it gets under the chain (parent first) in the root: those hanging
@@ -494,12 +534,14 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
     /// every owner's URL cost its whole chain: slow once many nodes share an address, as copies of a
     /// branch do.
     /// </summary>
-    bool hasUrl(NodeMeta owner, string address, List<(Guid Id, string Address)> above, Guid root) {
+    /// <param name="sameCulture">Whether the owner is read in the culture the chain above was: only then is a node
+    /// of the chain met again the same URL from there up, as a node's address is its version's in a culture.</param>
+    bool hasUrl(NodeMeta owner, string address, List<(Guid Id, string Address)> above, Guid root, bool sameCulture) {
         if (isRoot(owner.Id)) return false; // served at "/"
         if (!string.Equals(owner.Address, address, StringComparison.Ordinal)) return false;
         var current = owner;
         for (var i = 0; ; i++) {
-            var parent = getParentMeta(current, i < above.Count ? above[i].Id : Guid.Empty, out var met);
+            var parent = getParentMeta(current, sameCulture && i < above.Count ? above[i].Id : Guid.Empty, out var met);
             if (met) return true; // the chain's own node: the rest of the URL is the same
             if (parent == null) return i == above.Count && root == Guid.Empty && !hasDomains; // top level, as is the other
             if (isRoot(parent.Id)) return i == above.Count && root == parent.Id;
@@ -702,13 +744,33 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
             }
         }
         var ctx = cultureId == Guid.Empty ? QueryContext.MasterAdmin : QueryContext.MasterAdmin.Culture(cultureId);
-        if (!_db.TryGetNodeMeta(key, out meta!, ctx)) return false;
+        if (checking) {
+            if (!_db.TryGetNodeMeta(key, out meta!, ctx.Unpublished())) return false;
+            // an editor's read of a node with no version in the culture answers one in another: no version of it here
+            if (meta.RevisionId != Guid.Empty && meta.CultureId != cultureId && meta.CultureId != Guid.Empty) return false;
+        } else if (!_db.TryGetNodeMeta(key, out meta!, ctx)) return false;
         if (b != null) {
             b.Guids[meta.InternalId] = meta.Id;
             if (!b.Metas.TryGetValue(meta.Id, out var byCulture)) b.Metas[meta.Id] = byCulture = [];
             byCulture[cultureId] = meta;
         }
         return true;
+    }
+    /// <summary>
+    /// A node read as the parent of another in a URL: as tryGetMeta reads it, and when readers read no version of it
+    /// (never published, unpublished again, not released yet, expired) by the version an editor reads: its draft, else
+    /// an archived one. So a published page under a page that is not has its URL already, the one it keeps when the
+    /// parent is published, and the one its address is checked for. The parent itself is found by no URL meanwhile:
+    /// the node a URL ends in is read as readers read it (matchByTree).
+    /// </summary>
+    bool tryGetParent(NodeKey key, Guid cultureId, out NodeMeta meta) {
+        if (tryGetMeta(key, cultureId, out meta)) return true;
+        if (checking) return false; // read with its drafts already
+        var ctx = cultureId == Guid.Empty ? QueryContext.MasterAdmin : QueryContext.MasterAdmin.Culture(cultureId);
+        if (matchingAt is { } at) ctx = ctx.Now(at);
+        if (!_db.TryGetNodeMeta(key, out meta!, ctx.Unpublished())) return false;
+        // an editor's read of a node with no version in the culture answers one in another: no version of it here
+        return meta.RevisionId == Guid.Empty || meta.CultureId == cultureId || meta.CultureId == Guid.Empty;
     }
     /// <summary>
     /// The parent of a node: the first configured relation that accepts the node's type and has a
@@ -719,37 +781,39 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
     NodeMeta? getParentMeta(NodeMeta meta) => getParentMeta(meta, Guid.Empty, out _);
     /// <param name="known">A node the caller has read in the same culture: when it is the parent, it is not
     /// read again, and the answer is null with <paramref name="isKnown"/> true.</param>
-    NodeMeta? getParentMeta(NodeMeta meta, Guid known, out bool isKnown) {
+    NodeMeta? getParentMeta(NodeMeta meta, Guid known, out bool isKnown) => getParentMeta(meta.Id, meta.NodeTypeId, meta.CultureId, known, out isKnown);
+    /// <summary>The parent of the node of the id and type, read in the culture: the node need have no version in it yet.</summary>
+    NodeMeta? getParentMeta(Guid nodeId, Guid nodeTypeId, Guid cultureId, Guid known, out bool isKnown) {
         isKnown = false;
         if (batch is { } b) {
-            if (!b.Parents.TryGetValue((meta.Id, meta.CultureId), out var parentId)) b.Parents[(meta.Id, meta.CultureId)] = parentId = findParentId(meta);
+            if (!b.Parents.TryGetValue((nodeId, cultureId), out var parentId)) b.Parents[(nodeId, cultureId)] = parentId = findParentId(nodeId, nodeTypeId, cultureId);
             if (parentId is not Guid id) return null;
             if (known != Guid.Empty && id == known) {
                 isKnown = true;
                 return null;
             }
-            return tryGetMeta(new NodeKey(id), meta.CultureId, out var parentMeta) ? parentMeta : null;
+            return tryGetParent(new NodeKey(id), cultureId, out var parentMeta) ? parentMeta : null;
         }
         foreach (var parent in _parents) {
-            if (!parent.ChildTypes.Contains(meta.NodeTypeId)) continue; // not a relation this node type can hang from
+            if (!parent.ChildTypes.Contains(nodeTypeId)) continue; // not a relation this node type can hang from
             // when the parent is the relation source, the node is the target and the walk goes target -> source
-            foreach (var parentId in _db.GetAllRelatedNodeIdsFromRelationId(parent.RelationId, meta.Id, parent.ParentIsSource)) {
+            foreach (var parentId in _db.GetAllRelatedNodeIdsFromRelationId(parent.RelationId, nodeId, parent.ParentIsSource)) {
                 if (known != Guid.Empty && parentId == known) {
                     isKnown = true;
                     return null;
                 }
-                if (tryGetMeta(new NodeKey(parentId), meta.CultureId, out var parentMeta)) return parentMeta;
+                if (tryGetParent(new NodeKey(parentId), cultureId, out var parentMeta)) return parentMeta;
                 break; // the relation has a parent, but it is not readable in this context
             }
         }
         return null;
     }
     /// <summary>The id of the parent getParentMeta finds: in a batch, looked for once for each node.</summary>
-    Guid? findParentId(NodeMeta meta) {
+    Guid? findParentId(Guid nodeId, Guid nodeTypeId, Guid cultureId) {
         foreach (var parent in _parents) {
-            if (!parent.ChildTypes.Contains(meta.NodeTypeId)) continue;
-            foreach (var parentId in _db.GetAllRelatedNodeIdsFromRelationId(parent.RelationId, meta.Id, parent.ParentIsSource)) {
-                if (tryGetMeta(new NodeKey(parentId), meta.CultureId, out _)) return parentId;
+            if (!parent.ChildTypes.Contains(nodeTypeId)) continue;
+            foreach (var parentId in _db.GetAllRelatedNodeIdsFromRelationId(parent.RelationId, nodeId, parent.ParentIsSource)) {
+                if (tryGetParent(new NodeKey(parentId), cultureId, out _)) return parentId;
                 break; // the relation has a parent, but it is not readable in this context
             }
         }
@@ -767,7 +831,16 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         public readonly Dictionary<int, Guid> Guids = [];
         public readonly Dictionary<(Guid Node, Guid Culture), Guid?> Parents = [];
         public readonly Dictionary<string, List<NodeKeyWithCulture>> Owners = new(StringComparer.Ordinal);
-        public readonly Dictionary<string, HashSet<(int Id, Guid Culture)>> Holders = new(StringComparer.Ordinal);
+        public readonly Dictionary<string, AddressHolders> Holders = new(StringComparer.Ordinal);
+    }
+    /// <summary>The nodes holding an address, by internal id and culture, and the cultures any of them holds it in.</summary>
+    sealed class AddressHolders {
+        public readonly HashSet<(int Id, Guid Culture)> Nodes = [];
+        public readonly HashSet<Guid> Cultures = [];
+        public void Add(int id, Guid culture) {
+            Nodes.Add((id, culture));
+            Cultures.Add(culture);
+        }
     }
     BatchReads? _batch;
     BatchReads? batch => _batch is { } b && b.Thread == Environment.CurrentManagedThreadId ? b : null;
@@ -780,11 +853,11 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         // kept up to date rather than read again: the next node of the batch holding the address finds them as they are
         if (oldAddress != null) {
             if (b.Owners.TryGetValue(oldAddress, out var owners)) owners.RemoveAll(o => o.IdKey.HasInt && o.IdKey.Int == internalId && o.CultureId == cultureId);
-            if (b.Holders.TryGetValue(oldAddress, out var holders)) holders.Remove((internalId, cultureId));
+            if (b.Holders.TryGetValue(oldAddress, out var holders)) holders.Nodes.Remove((internalId, cultureId));
         }
         if (newAddress != null) {
             if (b.Owners.TryGetValue(newAddress, out var owners)) owners.Add(new NodeKeyWithCulture(new NodeKey(internalId), cultureId));
-            if (b.Holders.TryGetValue(newAddress, out var holders)) holders.Add((internalId, cultureId));
+            if (b.Holders.TryGetValue(newAddress, out var holders)) holders.Add(internalId, cultureId);
         }
     }
     List<NodeKeyWithCulture> ownersOf(string address) {
@@ -793,22 +866,29 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         return owners;
     }
     /// <summary>The nodes holding the address, by internal id and culture: in a batch, gathered once for each address.</summary>
-    HashSet<(int Id, Guid Culture)> holdersOf(string address) {
+    AddressHolders holdersOf(string address) {
         var b = batch;
         if (b != null && b.Holders.TryGetValue(address, out var kept)) return kept;
-        var holders = new HashSet<(int Id, Guid Culture)>();
+        var holders = new AddressHolders();
         foreach (var owner in ownersOf(address)) {
-            if (owner.IdKey.HasInt) holders.Add((owner.IdKey.Int, owner.CultureId));
-            else if (tryGetMeta(owner.IdKey, owner.CultureId, out var meta)) holders.Add((meta.InternalId, owner.CultureId));
+            if (owner.IdKey.HasInt) holders.Add(owner.IdKey.Int, owner.CultureId);
+            else if (tryGetMeta(owner.IdKey, owner.CultureId, out var meta)) holders.Add(meta.InternalId, owner.CultureId);
         }
         if (b != null) b.Holders[address] = holders;
         return holders;
     }
     public bool TryGetUrlParent(NodeKey node, Guid cultureId, out Guid parentId) {
         parentId = Guid.Empty;
-        if (isFlat || !tryGetMeta(node, cultureId, out var meta) || isRoot(meta.Id) || getParentMeta(meta) is not { } parent) return false;
-        parentId = parent.Id;
-        return true;
+        if (isFlat) return false;
+        var was = checking;
+        checking = true; // asked for a check, and what it reads is kept for the batch's other checks
+        try {
+            if (!tryGetSelf(node, cultureId, out var id, out var typeId) || isRoot(id) || getParentMeta(id, typeId, cultureId, Guid.Empty, out _) is not { } parent) return false;
+            parentId = parent.Id;
+            return true;
+        } finally {
+            checking = was;
+        }
     }
     public bool WillAddressResultInUniqueUrlAmongSiblings(NodeKey node, Guid cultureId, string address, Guid parentId) {
         switch (_o.UrlFormat) {
@@ -820,20 +900,33 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
             case NodeUrlFormat.EncodedGuidAndAddress:
                 return true; // URLs resolve by id, so duplicate addresses never collide
         }
-        if (!tryGetMeta(node, cultureId, out var meta) || isRoot(meta.Id) || getParentMeta(meta) is not { } parent || parent.Id != parentId) {
-            return WillAddressResultInUniqueUrl(node, cultureId, address); // not under that parent after all: the whole check
-        }
-        if (!tryBuildChain(parent, out _, out _)) return true; // the parent has no URL, so neither has the node
-        var holders = holdersOf(address);
-        if (holders.Count == 0) return true;
-        foreach (var relation in _parents) { // the parent's children, through any relation a child can hang from it by
-            foreach (var siblingId in _db.GetAllRelatedNodeIdsFromRelationId(relation.RelationId, parentId, !relation.ParentIsSource)) {
-                if (siblingId == meta.Id || !tryGetMeta(new NodeKey(siblingId), cultureId, out var sibling)) continue;
-                if (!holders.Contains((sibling.InternalId, cultureId))) continue;
-                if (getParentMeta(sibling)?.Id == parentId) return false; // the same address under the same parent: the same URL
+        var was = checking;
+        checking = true;
+        try {
+            if (!tryGetSelf(node, cultureId, out var id, out var typeId) || isRoot(id) || getParentMeta(id, typeId, cultureId, Guid.Empty, out _) is not { } parent || parent.Id != parentId) {
+                return willBeUnique(node, cultureId, address); // not under that parent after all: the whole check
             }
+            if (!tryBuildChain(parent, out var above, out var root)) return true; // the parent has no URL, so neither has the node
+            var holders = holdersOf(address);
+            if (holders.Nodes.Count == 0) return true;
+            foreach (var relation in _parents) { // the parent's children, through any relation a child can hang from it by
+                foreach (var siblingId in _db.GetAllRelatedNodeIdsFromRelationId(relation.RelationId, parentId, !relation.ParentIsSource)) {
+                    if (siblingId == id) continue;
+                    var siblingInt = _db.GetId(siblingId);
+                    foreach (var culture in holders.Cultures) {
+                        if (!holders.Nodes.Contains((siblingInt, culture)) || !tryGetMeta(new NodeKey(siblingId), culture, out var sibling)) continue;
+                        if (culture == cultureId) {
+                            if (getParentMeta(sibling)?.Id == parentId) return false; // the same address under the same parent: the same URL
+                        } else if (hasUrl(sibling, address, above, root, false)) {
+                            return false; // in another language, where the parent's URL is the same
+                        }
+                    }
+                }
+            }
+            return true;
+        } finally {
+            checking = was;
         }
-        return true;
     }
     /// <summary>
     /// The relative segment path of the node: ancestor addresses joined from the domain root
