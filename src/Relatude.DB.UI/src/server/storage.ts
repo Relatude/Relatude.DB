@@ -460,6 +460,16 @@ export interface UnreferencedResult {
   totalBytesDeleted: number;
   totalFilesDeleted: number;
   totalFoldersDeleted: number;
+  // files kept: used by a current node
+  activeFiles: number;
+  activeBytes: number;
+  // whether the history in the log files was read; only then are history files kept and counted apart
+  historyExamined: boolean;
+  historyFiles: number;
+  historyBytes: number;
+  // unused, but kept as newer than 15 minutes
+  recentFiles: number;
+  recentBytes: number;
 }
 
 export interface MissingFileInfo {
@@ -580,10 +590,12 @@ export async function runFileScan(
   stores?: { fromStore?: string; toStore: string; hashAlgorithm?: string; sameHashSameFile?: boolean },
   /** unreferenced only: also the files written in the last 15 minutes */
   includeRecentFiles = false,
+  /** unreferenced only: reads the log files too, and keeps the files only older node versions use */
+  keepHistoryFiles = false,
 ): Promise<FileScanProgress> {
   const say = (text: string) => (phase ? phase + " — " + text : text);
   ctl.set({ label: say("Starting…"), total: 100, done: 0, meta: "0%" }); // the job reports percent, so the bar counts to 100
-  const { jobId } = await send<{ jobId: string }>("files.scanStart", { storeId, scan, countOnly, includeRecentFiles, taskId: ctl.taskId, ...stores });
+  const { jobId } = await send<{ jobId: string }>("files.scanStart", { storeId, scan, countOnly, includeRecentFiles, keepHistoryFiles, taskId: ctl.taskId, ...stores });
   const cancelJob = () => {
     void send("files.scanCancel", { jobId }).catch(() => {}); // a job that already finished is not an error worth showing
   };

@@ -104,7 +104,7 @@ public static class FileKeyUtility {
     // engine files below it the file name itself carries no prefix
     const string indexStoreFolderPattern = "indexes";
     static readonly string[] aiCacheFilePattern = [indexStoreFolderPattern, "ai.cache.bin"];
-    static readonly string[] aiCacheNativeFilePattern = [indexStoreFolderPattern, "native.ai.cache.bin"];
+    static readonly string[] aiCacheNativeFilePattern = [indexStoreFolderPattern, "native.embedding.cache.bin"];
 
     static readonly string[] mapperDllFilePattern = [StateFolderName, "mapper.*.dll"];
 
@@ -235,7 +235,7 @@ public static class FileKeyUtility {
         if (cacheProvider == null) return null;
         return cacheProvider.Value switch {
             AIProviderCacheType.None => null,
-            AIProviderCacheType.Native => owner == null ? aiCacheNativeFilePattern : [indexStoreFolderPattern, "native.ai." + owner + ".cache.bin"],
+            AIProviderCacheType.Native => owner == null ? aiCacheNativeFilePattern : [indexStoreFolderPattern, "native.embedding." + owner + ".cache.bin"],
             AIProviderCacheType.Memory => null,
             AIProviderCacheType.Sqlite => owner == null ? aiCacheFilePattern : [indexStoreFolderPattern, "ai." + owner + ".cache.bin"],
             _ => throw new NotImplementedException(),
@@ -448,6 +448,16 @@ public static class FileKeyUtility {
             _ => null,
         };
     }
+    /// <summary>
+    /// The key the ai cache had in the indexes folder before it was named for what it holds
+    /// (native.ai.cache.bin, now native.embedding.cache.bin), or null when its name has not changed.
+    /// </summary>
+    public static string[]? GetLegacyAiCacheFileKey(AIProviderCacheType? cacheProvider, string? owner = null) {
+        return cacheProvider switch {
+            AIProviderCacheType.Native => [indexStoreFolderPattern, "native.ai." + (owner == null ? "" : owner + ".") + "cache.bin"],
+            _ => null,
+        };
+    }
 
     #region Index engine storage (static: no prefix, they sit below IndexStoreFolderKey)
 
@@ -517,7 +527,8 @@ public static class FileKeyUtility {
         if (key.MatchesPattern(walFileBackupPattern)) return "Backup";
         if (key.MatchesPattern(aiCacheFilePattern) || key.MatchesPattern(aiCacheNativeFilePattern)) return "AI Cache";
         if (key.MatchesPattern([indexStoreFolderPattern, "ai.cache.bin*"])) return "AI Temp";
-        if (key.MatchesPattern([indexStoreFolderPattern, "native.ai.*.cache.bin"]) || key.MatchesPattern([indexStoreFolderPattern, "ai.*.cache.bin"])) return "AI Cache";
+        if (key.MatchesPattern([indexStoreFolderPattern, "native.embedding.*.cache.bin"]) || key.MatchesPattern([indexStoreFolderPattern, "ai.*.cache.bin"])) return "AI Cache";
+        if (key.MatchesPattern([indexStoreFolderPattern, "native.ai.cache.bin"]) || key.MatchesPattern([indexStoreFolderPattern, "native.ai.*.cache.bin"])) return "AI Cache";
         if (key.MatchesPattern([indexStoreFolderPattern, "native.*.cache.bin"])) return "Service answer cache";
         if (key.MatchesPattern(criticalErrorLogFilePattern)) return "Critical error log";
         if (key.MatchesPattern(autoRecoveryProcessRestartsFilePattern)) return "Auto-recovery process restarts";
@@ -539,7 +550,7 @@ public static class FileKeyUtility {
         if (name.EndsWith(indexEngineCorruptCopySuffix)) return "Corrupt index engine file, set aside";
         if (name == indexEngineSqliteFile) return "Sqlite index engine";
         if (name == indexEngineLuceneWalIdFile) return "Lucene index engine log file id";
-        if (name == "ai.cache.bin" || name == "native.ai.cache.bin") return "AI Cache";
+        if (name == "ai.cache.bin" || name == "native.embedding.cache.bin" || name == "native.ai.cache.bin") return "AI Cache";
         return "-";
     }
 

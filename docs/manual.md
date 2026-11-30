@@ -2597,7 +2597,9 @@ background while the database stays in use.
   left, including the rest of a cancelled run.
 - The old copies stay where they are, because older versions in a node's history still point at
   them. **Storage › Missing and redundant files** removes them; after that, those older versions have
-  no file.
+  no file. Tick *Include files in node history* there to have the files only older versions use
+  counted apart from the files nothing uses at all, and to choose which of the two to delete. That
+  check reads every log file, so it takes much longer.
 
 From code:
 

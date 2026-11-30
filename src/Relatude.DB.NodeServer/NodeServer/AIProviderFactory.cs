@@ -23,10 +23,19 @@ public static class AIProviderFactory {
                 // the cache file lives in the indexes folder; the cache stores do not create it themselves
                 var dir = Path.GetDirectoryName(filePath);
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                // a legacy file in a shared folder is not this database's to take
-                if (owner == null) {
+                // the newer of two old names first, so it is the one kept
+                if (FileKeyUtility.GetLegacyAiCacheFileKey(settings.CacheType, owner) is { } legacyKey) {
+                    var legacyPath = Path.Combine([dataFolder, .. legacyKey]);
                     try {
-                        moveLegacyCacheFileIfAny(dataFolder, FileKeyUtility.GetLegacyRootAiCacheFileName(settings.CacheType), filePath);
+                        moveLegacyCacheFileIfAny(legacyPath, filePath);
+                    } catch (Exception error) {
+                        warnings?.Add("The AI embedding cache could not be moved from " + legacyPath + " to " + filePath + ": " + error.Message);
+                    }
+                }
+                // a legacy file in a shared folder is not this database's to take
+                if (owner == null && FileKeyUtility.GetLegacyRootAiCacheFileName(settings.CacheType) is { } rootName) {
+                    try {
+                        moveLegacyCacheFileIfAny(Path.Combine(dataFolder, rootName), filePath);
                     } catch (Exception error) {
                         warnings?.Add("The AI embedding cache could not be moved from the root of " + dataFolder + " to " + filePath + ": " + error.Message);
                     }
@@ -67,13 +76,12 @@ public static class AIProviderFactory {
         }
     }
     /// <summary>
-    /// Before the folder layout the cache file lived in the root of its local disk folder; it is
-    /// moved to its new path once, sqlite sidecar files (-wal/-shm) included. It is only a cache,
-    /// so an inconsistent move at worst rebuilds it, but moving preserves the paid-for embeddings.
+    /// Before the folder layout the cache file lived in the root of its local disk folder, and in the
+    /// indexes folder it was native.ai.cache.bin before it was named for what it holds; it is moved to
+    /// its new path once, sqlite sidecar files (-wal/-shm) included. It is only a cache, so an
+    /// inconsistent move at worst rebuilds it, but moving preserves the paid-for embeddings.
     /// </summary>
-    static void moveLegacyCacheFileIfAny(string dataFolder, string? legacyFileName, string newFilePath) {
-        if (legacyFileName == null) return;
-        var legacyPath = Path.Combine(dataFolder, legacyFileName);
+    static void moveLegacyCacheFileIfAny(string legacyPath, string newFilePath) {
         if (!File.Exists(legacyPath) || File.Exists(newFilePath)) return;
         File.Move(legacyPath, newFilePath);
         foreach (var suffix in new[] { "-wal", "-shm" }) {

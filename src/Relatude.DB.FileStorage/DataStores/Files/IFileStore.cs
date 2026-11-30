@@ -75,6 +75,18 @@ public class DeleteUnReferenceResult(long totalBytesDeleted, int totalFilesDelet
     public long TotalBytesDeleted { get; } = totalBytesDeleted;
     public int TotalFilesDeleted { get; } = totalFilesDeleted;
     public int TotalFoldersDeleted { get; } = totalFoldersDeleted;
+    /// <summary>The files kept because a current node refers to them.</summary>
+    public int ActiveFiles { get; init; }
+    public long ActiveBytes { get; init; }
+    /// <summary>True when the references of older node versions were collected too: such files are then
+    /// kept and counted on their own, where they otherwise count as unreferenced.</summary>
+    public bool HistoryExamined { get; init; }
+    /// <summary>The files kept because only an older version of a node refers to them.</summary>
+    public int HistoryFiles { get; init; }
+    public long HistoryBytes { get; init; }
+    /// <summary>The files nothing refers to that were kept all the same, as too new to judge.</summary>
+    public int RecentFiles { get; init; }
+    public long RecentBytes { get; init; }
 }
 /// <summary>Optional file store capability: enumerating everything the store holds and deleting the
 /// files no longer referenced. A reference is the store's internal identity of a stored file — for
@@ -93,6 +105,7 @@ public interface IFileStoreDeleteUnreferenced : IFileStore {
     /// it runs, as a file inserted after the set was built is not in it and would be deleted as
     /// unreferenced. With <paramref name="countOnly"/> nothing is deleted and the result reports what
     /// a real run would have deleted. <paramref name="onProgress"/> is called as (processed, total)
-    /// file counts while the store is scanned.</summary>
-    Task<DeleteUnReferenceResult> DeleteUnreferenced(IReadOnlySet<string> validInternalReferences, bool countOnly = false, DateTime? keepFilesNewerThanUtc = null, Action<long, long>? onProgress = null, CancellationToken cancellationToken = default);
+    /// file counts while the store is scanned. Files in <paramref name="historyReferences"/> are kept too,
+    /// and counted apart from those in the valid set.</summary>
+    Task<DeleteUnReferenceResult> DeleteUnreferenced(IReadOnlySet<string> validInternalReferences, bool countOnly = false, DateTime? keepFilesNewerThanUtc = null, Action<long, long>? onProgress = null, CancellationToken cancellationToken = default, IReadOnlySet<string>? historyReferences = null);
 }

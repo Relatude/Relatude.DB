@@ -123,13 +123,16 @@ public sealed partial class DataStoreLocal : IDataStore {
         "Throws the change history's index away and builds it again from the log files the database keeps, in the background at the build speed set. Nothing in the log changes.");
 
         _jobs.AddBuiltIn("delete-unreferenced-files", async ctx => {
-            var countOnly = arguments(ctx, "count").Contains("count");
-            var result = await DeleteUnreferencedFilesAsync(countOnly, onProgress: (text, percentage) => ctx.Progress(percentage, text), cancellationToken: ctx.CancellationToken);
+            var words = arguments(ctx, "count", "keephistory");
+            var countOnly = words.Contains("count");
+            var keepHistory = words.Contains("keephistory");
+            var result = await DeleteUnreferencedFilesAsync(countOnly, onProgress: (text, percentage) => ctx.Progress(percentage, text), cancellationToken: ctx.CancellationToken, keepHistoryFiles: keepHistory);
             ctx.Report((countOnly ? "Found " : "Deleted ") + result.TotalFilesDeleted.To1000N() + " unreferenced file" + (result.TotalFilesDeleted == 1 ? "" : "s")
-                + ", " + result.TotalBytesDeleted.ToByteString() + (countOnly ? " (nothing deleted)." : "."));
+                + ", " + result.TotalBytesDeleted.ToByteString() + (countOnly ? " (nothing deleted)." : ".")
+                + (keepHistory ? " Kept " + result.HistoryFiles.To1000N() + " file" + (result.HistoryFiles == 1 ? "" : "s") + " of older versions, " + result.HistoryBytes.ToByteString() + "." : ""));
         },
-        "Deletes the files in the file stores that no node refers to any more - a file of an older version of a node counts as unreferenced. Files uploaded in the last 15 minutes are left alone.",
-        "count: only counts them, deleting nothing.");
+        "Deletes the files in the file stores that no node refers to any more - a file of an older version of a node counts as unreferenced unless keephistory is given. Files uploaded in the last 15 minutes are left alone.",
+        "count: only counts them, deleting nothing. keephistory: keeps the files older versions of a node refer to; reads every log file, so it takes much longer.");
     }
 
     /// <summary>The words of a built-in job's argument, lower case; throws for a word the job does not take,

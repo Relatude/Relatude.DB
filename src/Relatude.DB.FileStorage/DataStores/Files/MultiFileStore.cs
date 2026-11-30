@@ -262,13 +262,16 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
     }
 
     public Task<string> GetInternalReference(FileValue value) => Task.FromResult(getFullPath(value).AsKeyString());
-    public async Task<DeleteUnReferenceResult> DeleteUnreferenced(IReadOnlySet<string> validInternalReferences, bool countOnly = false, DateTime? keepFilesNewerThanUtc = null, Action<long, long>? onProgress = null, CancellationToken cancellationToken = default) {
+    public async Task<DeleteUnReferenceResult> DeleteUnreferenced(IReadOnlySet<string> validInternalReferences, bool countOnly = false, DateTime? keepFilesNewerThanUtc = null, Action<long, long>? onProgress = null, CancellationToken cancellationToken = default, IReadOnlySet<string>? historyReferences = null) {
         // rebuilt with the file key comparer, as the caller's set may compare ordinally
         var valid = new HashSet<string>(validInternalReferences, StringComparer.OrdinalIgnoreCase);
+        var history = historyReferences == null ? null : new HashSet<string>(historyReferences, StringComparer.OrdinalIgnoreCase);
         var root = await _ioProvider.GetFolderAsync(_basePath, true, true);
         long bytesDeleted = 0;
         int filesDeleted = 0;
         int foldersDeleted = 0;
+        long activeBytes = 0, historyBytes = 0, recentBytes = 0;
+        int activeFiles = 0, historyFiles = 0, recentFiles = 0;
         long totalFiles = 0;
         long processedFiles = 0;
         void countFiles(FolderMeta folder) {
@@ -302,13 +305,14 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
                 cancellationToken.ThrowIfCancellationRequested();
                 processedFiles++;
                 onProgress?.Invoke(processedFiles, totalFiles);
-                var keep = valid.Contains(file.Key) || (keepFilesNewerThanUtc.HasValue && file.CreationTimeUtc >= keepFilesNewerThanUtc.Value);
-                if (keep) { empty = false; continue; }
+                if (valid.Contains(file.Key)) { activeFiles++; activeBytes += file.Size; empty = false; continue; }
+                if (history != null && history.Contains(file.Key)) { historyFiles++; historyBytes += file.Size; empty = false; continue; }
+                if (keepFilesNewerThanUtc.HasValue && file.CreationTimeUtc >= keepFilesNewerThanUtc.Value) { recentFiles++; recentBytes += file.Size; empty = false; continue; }
                 if (hashState != null) {
                     // checked and deleted under the lock an upload takes to reuse the file, so the
                     // upload either finds it gone or is seen here as having been given it
                     lock (hashState.LockOf(file.Key)) {
-                        if (keepFilesNewerThanUtc.HasValue && hashState.HandedOut.TryGetValue(file.Key, out var handedOutUtc) && handedOutUtc >= keepFilesNewerThanUtc.Value) { empty = false; continue; }
+                        if (keepFilesNewerThanUtc.HasValue && hashState.HandedOut.TryGetValue(file.Key, out var handedOutUtc) && handedOutUtc >= keepFilesNewerThanUtc.Value) { recentFiles++; recentBytes += file.Size; empty = false; continue; }
                         if (!countOnly) _ioProvider.DeleteFileIfItExists(file.KeyOf());
                     }
                 } else if (!countOnly) {
@@ -320,7 +324,11 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
             return empty;
         }
         deleteIn(root, _basePath);
-        return new DeleteUnReferenceResult(bytesDeleted, filesDeleted, foldersDeleted);
+        return new DeleteUnReferenceResult(bytesDeleted, filesDeleted, foldersDeleted) {
+            ActiveFiles = activeFiles, ActiveBytes = activeBytes,
+            HistoryExamined = history != null, HistoryFiles = historyFiles, HistoryBytes = historyBytes,
+            RecentFiles = recentFiles, RecentBytes = recentBytes,
+        };
     }
 }
 

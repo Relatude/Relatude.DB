@@ -1780,7 +1780,7 @@ public sealed class UIServer {
             if (store.Datastore is not DataStoreLocal local) throw new Exception("Only supported for local databases. ");
             var job = p.Scan switch {
                 "unreferenced" => FileScanJobs.Start(p.StoreId, "unreferenced files", async j =>
-                    (object)await local.DeleteUnreferencedFilesAsync(p.CountOnly, p.IncludeRecentFiles, j.SetProgress, j.Cancellation.Token)),
+                    (object)await local.DeleteUnreferencedFilesAsync(p.CountOnly, p.IncludeRecentFiles, j.SetProgress, j.Cancellation.Token, p.KeepHistoryFiles)),
                 "missing" => FileScanJobs.Start(p.StoreId, "missing files", async j =>
                     (object)await local.FindMissingFilesAsync(j.SetProgress, j.Cancellation.Token)),
                 "duplicates" => FileScanJobs.Start(p.StoreId, "duplicate files", async j =>
@@ -1974,6 +1974,6 @@ sealed class FileStoreChoice {
 // ToStore without a FromStore: the files that belong in it, from wherever they are. HashAlgorithm and
 // SameHashSameFile, when given, become the target store's settings before it writes
 sealed record FileScanStartPayload(Guid StoreId, string Scan, bool CountOnly, Guid? FromStore = null, Guid? ToStore = null,
-    string? HashAlgorithm = null, bool? SameHashSameFile = null, bool IncludeRecentFiles = false);
+    string? HashAlgorithm = null, bool? SameHashSameFile = null, bool IncludeRecentFiles = false, bool KeepHistoryFiles = false);
 sealed record FileScanJobPayload(Guid JobId);
 sealed record ConversionCancelPayload(Guid StoreId, Guid Id, bool Permanently);

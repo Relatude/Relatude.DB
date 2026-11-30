@@ -4075,6 +4075,33 @@ a.action-button {
   margin-bottom: 12px;
 }
 
+.dialog.audit-dialog {
+  width: 560px;
+}
+
+.audit-list {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+
+.audit-options {
+  max-height: none;
+  margin-bottom: 12px;
+}
+
+.audit-option {
+  cursor: pointer;
+}
+
+.audit-option.chosen {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.audit-dialog .files-notice {
+  margin-bottom: 12px;
+}
+
 /* the target store's hash and one copy per content: its own settings, on one line under it */
 .rewrite-options-row {
   display: flex;

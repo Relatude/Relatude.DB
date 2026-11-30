@@ -3,8 +3,12 @@ using System.Runtime.CompilerServices;
 using Relatude.DB.Datamodels;
 using Relatude.DB.Datamodels.Properties;
 using Relatude.DB.DataStores.Files;
+using Relatude.DB.DataStores.History;
+using Relatude.DB.DataStores.Stores;
+using Relatude.DB.DataStores.Transactions;
 using Relatude.DB.FileConversion;
 using Relatude.DB.IO;
+using Relatude.DB.Serialization;
 using Relatude.DB.Transactions;
 namespace Relatude.DB.DataStores;
 
@@ -406,8 +410,11 @@ public sealed partial class DataStoreLocal : IDataStore {
     /// <paramref name="includeRecentFiles"/> the files of the grace period count too, which is only safe
     /// while nothing is being uploaded: an upload's file is written before a node points at it.
     /// <paramref name="onProgress"/> is called with a phase description and a 0-100 percentage.
+    /// With <paramref name="keepHistoryFiles"/> every log file is read as well, and a file only an older
+    /// version of a node refers to is kept and counted on its own (<see cref="DeleteUnReferenceResult.HistoryFiles"/>)
+    /// instead of counting as unreferenced: much slower, as the whole log is read.
     /// </summary>
-    public async Task<DeleteUnReferenceResult> DeleteUnreferencedFilesAsync(bool countOnly, bool includeRecentFiles = false, Action<string, int>? onProgress = null, CancellationToken cancellationToken = default) {
+    public async Task<DeleteUnReferenceResult> DeleteUnreferencedFilesAsync(bool countOnly, bool includeRecentFiles = false, Action<string, int>? onProgress = null, CancellationToken cancellationToken = default, bool keepHistoryFiles = false) {
         validateDatabaseState();
         var activityId = RegisterActvity(DataStoreActivityCategory.RunningTask, countOnly ? "Counting unreferenced files" : "Deleting unreferenced files");
         try {
@@ -424,8 +431,10 @@ public sealed partial class DataStoreLocal : IDataStore {
             }
             DateTime? cutoffUtc = includeRecentFiles ? null : DateTime.UtcNow - _unreferencedFileGracePeriod;
             var stores = _fileStores.Values.Append(_implicitFileStore).DistinctBy(s => s.Id).OfType<IFileStoreDeleteUnreferenced>().ToArray();
-            if (stores.Length == 0) return new DeleteUnReferenceResult(0, 0, 0);
+            if (stores.Length == 0) return new DeleteUnReferenceResult(0, 0, 0) { HistoryExamined = keepHistoryFiles };
             var cleanable = stores.ToDictionary(s => s.Id);
+            var nodesEnd = keepHistoryFiles ? 10 : 50;
+            var sweepStart = keepHistoryFiles ? 60 : 50;
             // One set for all stores: stores sharing a folder (see Location) must each keep the files the
             // others reference. A reference from a store elsewhere can only ever keep a file, never take one.
             var valid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -451,10 +460,21 @@ public sealed partial class DataStoreLocal : IDataStore {
                     _lock.ExitReadLock();
                 }
                 foreach (var fileValue in fileValues) await addReference(fileValue);
-                report("Collecting file references", (int)(end * 50L / ids.Length));
+                report("Collecting file references", (int)(end * (long)nodesEnd / ids.Length));
             }
             foreach (var fileValue in _uploads.GetActiveFileValues()) await addReference(fileValue);
+            HashSet<string>? history = null;
+            if (keepHistoryFiles) {
+                history = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var batch in fileValuesOfLogFiles(pct => report("Reading the history in the log files", nodesEnd + pct * (sweepStart - nodesEnd) / 100), cancellationToken)) {
+                    foreach (var fileValue in batch) {
+                        if (cleanable.TryGetValue(fileValue.StorageId, out var store)) history.Add(await store.GetInternalReference(fileValue));
+                    }
+                }
+            }
             long bytes = 0; int files = 0, folders = 0;
+            long activeBytes = 0, historyBytes = 0, recentBytes = 0;
+            int activeFiles = 0, historyFiles = 0, recentFiles = 0;
             // one sweep per folder: stores sharing one are walked once, so nothing is counted twice
             var locations = stores.DistinctBy(s => s.Location).ToArray();
             for (var i = 0; i < locations.Length; i++) {
@@ -463,17 +483,82 @@ public sealed partial class DataStoreLocal : IDataStore {
                 var storeNo = i; // captured by the progress callback below
                 var description = (countOnly ? "Scanning file store " : "Cleaning file store ") + (i + 1) + " of " + locations.Length;
                 var result = await store.DeleteUnreferenced(valid, countOnly, cutoffUtc,
-                    (processed, total) => report(description, 50 + (int)((storeNo + (total == 0 ? 1.0 : (double)processed / total)) * 50 / locations.Length)),
-                    cancellationToken);
+                    (processed, total) => report(description, sweepStart + (int)((storeNo + (total == 0 ? 1.0 : (double)processed / total)) * (100 - sweepStart) / locations.Length)),
+                    cancellationToken, history);
                 bytes += result.TotalBytesDeleted;
                 files += result.TotalFilesDeleted;
                 folders += result.TotalFoldersDeleted;
+                activeBytes += result.ActiveBytes; activeFiles += result.ActiveFiles;
+                historyBytes += result.HistoryBytes; historyFiles += result.HistoryFiles;
+                recentBytes += result.RecentBytes; recentFiles += result.RecentFiles;
             }
             report(countOnly ? "Count completed" : "Cleanup completed", 100);
-            return new DeleteUnReferenceResult(bytes, files, folders);
+            return new DeleteUnReferenceResult(bytes, files, folders) {
+                ActiveFiles = activeFiles, ActiveBytes = activeBytes,
+                HistoryExamined = keepHistoryFiles, HistoryFiles = historyFiles, HistoryBytes = historyBytes,
+                RecentFiles = recentFiles, RecentBytes = recentBytes,
+            };
         } finally {
             DeRegisterActivity(activityId);
         }
+    }
+    /// <summary>
+    /// The file values of every node version the log files hold - the numbered log files and the secondary
+    /// log, which is all a node's history can be read from - in batches. Every transaction is read and each
+    /// node of a type that may carry a file is decoded, so it takes as long as the logs are big.
+    /// </summary>
+    IEnumerable<List<FileValue>> fileValuesOfLogFiles(Action<int> onPercent, CancellationToken cancellationToken) {
+        var types = GetNodeTypeIdsThatMayContainFiles();
+        if (types.Count == 0) yield break;
+        if (_wal.GetQueueActionCount() > 0) FlushToDisk(false, 0);
+        var logs = new List<(IHistoryLogFile File, long Format, Guid FileId, long Length)>();
+        void add(IHistoryLogFile file) {
+            var length = file.Length();
+            if (length > 0 && LogTransactions.Header(file) is { } header) logs.Add((file, header.version, header.fileId, length));
+        }
+        foreach (var key in FileKeyUtility.WAL_GetAllFileKeys(_io)) {
+            add(key.IsSameKey(_wal.FileKey) ? new ActiveLogFile(() => _wal, false) : new ClosedLogFile(_io, key));
+        }
+        var secondaryKey = FileKeyUtility.WAL_GetSecondaryFileKey();
+        if (_wal.HasSecondaryStream) add(new ActiveLogFile(() => _wal, true));
+        else if (_ioLog2.Exists(secondaryKey)) add(new ClosedLogFile(_ioLog2, secondaryKey));
+        var total = Math.Max(1, logs.Sum(l => l.Length));
+        long done = 0;
+        var noProperties = new HashSet<Guid>();
+        var batch = new List<FileValue>();
+        foreach (var log in logs) {
+            var window = new LogWindow(log.File, log.Length);
+            var pos = LogFileScan.HeaderLength;
+            while (pos < log.Length) {
+                cancellationToken.ThrowIfCancellationRequested();
+                var result = LogTransactions.Read(window, pos, log.Format, noProperties, out var transaction, out var next);
+                if (result == ParseResult.Incomplete) break;
+                if (result == ParseResult.Damaged) {
+                    pos = Math.Max(next, pos + 1);
+                    continue;
+                }
+                // adds only: what a remove takes away was added earlier in the same file
+                foreach (var action in transaction!.Actions) {
+                    if (action is not LoggedNodeAction { Operation: PrimitiveOperation.Add } node || !types.Contains(node.Head.Type)) continue;
+                    if (!window.TryGet(node.Position, node.Length, out var bytes)) continue;
+                    try {
+                        collectFileValues(FromBytes.NodeData(Datamodel, new MemoryStream(bytes.ToArray(), false), null), batch);
+                    } catch (Exception error) when (error is not OperationCanceledException) {
+                        // a version the datamodel can no longer read: history cannot show it either
+                    }
+                }
+                pos = transaction.End;
+                if (batch.Count >= 1000) {
+                    yield return batch;
+                    batch = [];
+                }
+                onPercent((int)((done + Math.Min(pos, log.Length)) * 100 / total));
+            }
+            // a truncation or a revert under way swaps and cuts the log files: what was read is then not all of it
+            if (LogTransactions.Header(log.File)?.fileId != log.FileId) throw new Exception("The log files changed while they were read. Run the check again. ");
+            done += log.Length;
+        }
+        if (batch.Count > 0) yield return batch;
     }
     /// <summary>The file values of a node, each with the id of the revision holding it (null for a node without revisions),
     /// a published revision's first.</summary>

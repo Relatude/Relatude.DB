@@ -75,6 +75,7 @@ import type { DatabaseInfo } from "../server/serverInfo";
 import { TimeTravelDialog } from "./TimeTravelDialog";
 import { NodeSizesDialog } from "./NodeSizesDialog";
 import { describeFileStore, RewriteFilesDialog, type RewriteChoice } from "./RewriteFilesDialog";
+import { FileAuditDialog, type FileAuditChoice } from "./FileAuditDialog";
 import { useLive } from "../live";
 import { formatBytes, formatCount, formatDuration, formatTime } from "../format";
 
@@ -95,6 +96,7 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
   const [nodeSizes, setNodeSizes] = useState(false);
   // the file stores the rewrite dialog offers, while it is up
   const [rewriteStores, setRewriteStores] = useState<FileStoreChoice[] | null>(null);
+  const [auditOptions, setAuditOptions] = useState(false);
   const [benchmarkStorages, setBenchmarkStorages] = useState<IoInfo[] | null>(null);
   const [benchmark, setBenchmark] = useState<BenchmarkRun | null>(null);
   const [benchmarkOpen, setBenchmarkOpen] = useState(false);
@@ -330,84 +332,102 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
     load();
   }
 
-  // Scans the file stores for files no node references anymore, and offers to delete what it found.
-  // Counting first is the whole point: the deletion is then a confirmation of a known number rather
-  // than a blind sweep, which is why there is no way to start straight at the deletion.
   /**
-   * Both audits in one pass. They ask the same question from opposite ends - files the database
-   * points at that the store does not have, and files the store has that nothing points at - and
-   * neither answer means much without the other: a file that has gone missing and one that has been
-   * left behind look identical from a single side. Missing files are reported, redundant ones are
-   * offered for deletion, in that order: the problem before the tidying.
+   * Both checks in one pass: files the database expects that storage lacks, and files in storage the
+   * database does not use. Counted first, never deleted here: deleting is its own answer afterwards,
+   * behind its own confirmation. With the history included the log files are read too, and the files
+   * only older node versions use are counted apart, so they can be kept.
    */
-  async function onAuditFiles() {
-    const age = await showChoice(
-      `Missing and redundant files in ${db.name}`,
-      "Looks for file values whose file is gone, and for files in the stores that no node points at. Nothing is deleted without asking again. Which files may count as redundant?",
-      [
-        {
-          label: "Files older than 15 minutes",
-          hint: "An upload writes its file before its node points at it, so the newest files are left out while uploads may be linking them up.",
-        },
-        {
-          label: "All files, the newest too",
-          hint: "Only when nothing is being uploaded: a file whose node is not saved yet counts as redundant, and would be deleted.",
-        },
-      ],
-    );
-    if (age === null) return;
-    const includeRecent = age === 1;
-    // both scans walk every node on the server while the database stays open: minimizable, and what
-    // they found is reported in dialogs of its own, wherever in the UI the user is by then
+  async function auditFiles(choice: FileAuditChoice) {
+    setAuditOptions(false);
+    const { includeRecent, includeHistory } = choice;
+    const title = `Missing and redundant files in ${db.name}`;
+    // the scans run on the server while the database stays open: minimizable, and what they found
+    // is reported in dialogs of its own, wherever in the UI the user is by then
     const found = await runWithProgress(
-      `Missing and redundant files in ${db.name}`,
+      title,
       async (ctl) => {
         const missing = (await runFileScan(ctl, db.id, "missing", false, "Missing files")).missing;
-        // counted, never deleted here: deleting is its own answer, behind its own confirmation
-        const redundant = (await runFileScan(ctl, db.id, "unreferenced", true, "Redundant files", undefined, includeRecent)).unreferenced;
+        const redundant = (await runFileScan(ctl, db.id, "unreferenced", true, "Redundant files", undefined, includeRecent, includeHistory)).unreferenced;
         return { missing, redundant };
       },
       { minimizable: true, key: auditKey },
     );
     if (!found) return;
     const { missing, redundant } = found;
+    const files = (n: number, bytes: number) => `${formatCount(n)} file${n === 1 ? "" : "s"} (${formatBytes(bytes)})`;
     const missingCount = missing?.missingCount ?? 0;
-    const redundantCount = redundant?.totalFilesDeleted ?? 0;
-    const redundantBytes = redundant?.totalBytesDeleted ?? 0;
-    const checked = missing
-      ? `${formatCount(missing.nodesScanned)} node${missing.nodesScanned === 1 ? "" : "s"} scanned, ${formatCount(missing.filesChecked)} file${missing.filesChecked === 1 ? "" : "s"} checked`
-      : "Scanned";
-    setFilesMessage(
-      missingCount === 0 && redundantCount === 0
-        ? `${checked}, nothing missing or redundant.`
-        : `${checked}, ${formatCount(missingCount)} missing, ${formatCount(redundantCount)} redundant (${formatBytes(redundantBytes)}).`,
-    );
-    if (missingCount === 0 && redundantCount === 0) {
-      showInfo(
-        "Nothing missing or redundant",
-        `${checked}. Every file value has its file, and every file in the stores is pointed at by a node.` +
-          (includeRecent ? "" : " Files written in the last 15 minutes are not judged yet, as an upload may still be linking them up."),
-      );
-      return;
-    }
+    const unusedCount = redundant?.totalFilesDeleted ?? 0;
+    const unusedBytes = redundant?.totalBytesDeleted ?? 0;
+    const historyCount = redundant?.historyFiles ?? 0;
+    const historyBytes = redundant?.historyBytes ?? 0;
+    const withHistory = redundant?.historyExamined ?? false;
+
+    const summary = [`${formatCount(missingCount)} missing`];
+    if (withHistory) summary.push(`${files(historyCount, historyBytes)} only used by history`, `${files(unusedCount, unusedBytes)} not used at all`);
+    else summary.push(`${files(unusedCount, unusedBytes)} redundant`);
+    setFilesMessage(`Checked: ${summary.join(", ")}.`);
+
     if (missing && missingCount > 0) {
       const shown = missing.missing.slice(0, maxListedMissing);
       const details = shown.map((m) => `${m.nodeType.split(".").pop()}.${m.property} — ${m.fileName} (${formatBytes(m.size)}) — ${m.reason}`);
       if (missing.missing.length > shown.length) details.push(`…and ${formatCount(missing.missing.length - shown.length)} more`);
-      else if (missing.listTruncated) details.push("…the list was capped by the server; the counts above are complete");
+      else if (missing.listTruncated) details.push("…the list is cut short here; the count above is complete");
       await showError(
         "Missing files",
-        `${checked}. ${formatCount(missingCount)} file${missingCount === 1 ? " is" : "s are"} missing (${formatBytes(missing.missingBytes)}).`,
+        `${files(missingCount, missing.missingBytes)} ${missingCount === 1 ? "is" : "are"} missing: the database expects ${missingCount === 1 ? "it" : "them"}, but ${missingCount === 1 ? "it is" : "they are"} not in storage. Nothing here can bring ${missingCount === 1 ? "it" : "them"} back; restore ${missingCount === 1 ? "it" : "them"} from a backup, or upload ${missingCount === 1 ? "it" : "them"} again.`,
         details,
       );
     }
-    if (redundantCount === 0) return;
-    const choice = await showConfirm(
-      "Delete redundant files",
-      `${formatCount(redundantCount)} file${redundantCount === 1 ? "" : "s"} (${formatBytes(redundantBytes)}) in the file stores ${redundantCount === 1 ? "is" : "are"} not referenced by any node (${includeRecent ? "the newest files included" : "files written in the last 15 minutes are left out"}). A file only an older version in a node's history points at counts too: once deleted, that version can no longer give its file back. Delete them, and the folders left empty? Everything under a file store counts as this database's, so files put there by anything else go too. This cannot be undone.`,
+    if (!redundant) return;
+
+    const breakdown = [`In use: ${files(redundant.activeFiles, redundant.activeBytes)}. The current content uses these; they are never deleted.`];
+    if (withHistory) {
+      breakdown.push(`History only: ${files(historyCount, historyBytes)}. Only older versions of nodes use these.`);
+      breakdown.push(`Not used at all: ${files(unusedCount, unusedBytes)}. Nothing in the database uses these.`);
+    } else {
+      breakdown.push(`Redundant: ${files(unusedCount, unusedBytes)}. The current content does not use these. Files that only older versions of nodes use are counted here too.`);
+    }
+    if (redundant.recentFiles > 0) breakdown.push(`Too new to judge: ${files(redundant.recentFiles, redundant.recentBytes)}. Uploaded in the last 15 minutes and not linked to a node, so left alone.`);
+    const checkedMissing = missing ? `${formatCount(missing.filesChecked)} file${missing.filesChecked === 1 ? "" : "s"} the database expects ${missing.filesChecked === 1 ? "was" : "were"} looked up in storage${missingCount === 0 ? ", and none is missing" : ""}. ` : "";
+
+    if (unusedCount === 0 && historyCount === 0) {
+      await showInfo(missingCount === 0 ? "Nothing missing or redundant" : "No redundant files", `${checkedMissing}Every file in storage is in use, so there is nothing to delete.`, breakdown);
+      return;
+    }
+    const strayNote = " Any other file found in the file storage folders counts as unused too, whatever put it there.";
+    if (!withHistory) {
+      const answer = await showConfirm(
+        "Delete redundant files",
+        `${checkedMissing}${files(unusedCount, unusedBytes)} in storage ${unusedCount === 1 ? "is" : "are"} not used by the current content. Delete ${unusedCount === 1 ? "it" : "them"}? Files that only older versions of nodes use are deleted as well: those versions stay in the history, but their files can no longer be opened or restored. To keep them, cancel and run the check again with "Include files in node history".${strayNote} This cannot be undone.`,
+        { confirmLabel: "Delete", danger: true, details: breakdown },
+      );
+      if (answer.ok) await deleteUnreferenced(includeRecent, false);
+      return;
+    }
+    const options: { label: string; hint: string; history: boolean }[] = [];
+    if (unusedCount > 0) options.push({ label: "Delete the files not used at all", hint: `${files(unusedCount, unusedBytes)}. Node history keeps working as before.`, history: false });
+    if (historyCount > 0)
+      options.push({
+        label: unusedCount > 0 ? "Delete those and the history files too" : "Delete the history files",
+        hint: `${files(unusedCount + historyCount, unusedBytes + historyBytes)}. Older versions of nodes stay in the history, but their files can no longer be opened or restored.`,
+        history: true,
+      });
+    const picked = await showChoice("Redundant files", `${checkedMissing}This is how the files in storage are used. Choose what to delete, or cancel to keep everything.`, options, breakdown);
+    if (picked === null) return;
+    const deleteHistory = options[picked].history;
+    const count = deleteHistory ? unusedCount + historyCount : unusedCount;
+    const bytes = deleteHistory ? unusedBytes + historyBytes : unusedBytes;
+    const answer = await showConfirm(
+      deleteHistory ? "Delete unused and history files" : "Delete unused files",
+      `Delete ${files(count, bytes)} from storage? ` +
+        (deleteHistory
+          ? "This includes the files that only older versions of nodes use: those versions stay in the history, but their files can no longer be opened or restored."
+          : "The files that older versions of nodes use are kept, so node history keeps working. To know which those are, the log files are read once more, which takes about as long as the check did.") +
+        `${strayNote} This cannot be undone.`,
       { confirmLabel: "Delete", danger: true },
     );
-    if (choice.ok) await deleteUnreferenced(includeRecent);
+    if (answer.ok) await deleteUnreferenced(includeRecent, !deleteHistory);
   }
 
   // How much of the file stores holds the same content more than once, as the number to decide on
@@ -511,18 +531,22 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
     showInfo("Files rewritten", `${summary}${upToDate}${cleanup}`);
   }
 
-  async function deleteUnreferenced(includeRecent: boolean) {
+  async function deleteUnreferenced(includeRecent: boolean, keepHistory: boolean) {
     // under the audit's key: it is the second half of the same job, and the audit button stays off until it is done
-    const progress = await runWithProgress(`Delete redundant files in ${db.name}`, (ctl) => runFileScan(ctl, db.id, "unreferenced", false, undefined, undefined, includeRecent), {
-      minimizable: true,
-      key: auditKey,
-    });
+    const progress = await runWithProgress(
+      `Delete redundant files in ${db.name}`,
+      (ctl) => runFileScan(ctl, db.id, "unreferenced", false, undefined, undefined, includeRecent, keepHistory),
+      { minimizable: true, key: auditKey },
+    );
     const result: UnreferencedResult | null | undefined = progress?.unreferenced;
     if (!result) return;
-    const summary = `Deleted ${formatCount(result.totalFilesDeleted)} file${result.totalFilesDeleted === 1 ? "" : "s"} and ${formatCount(result.totalFoldersDeleted)} folder${result.totalFoldersDeleted === 1 ? "" : "s"}, freed ${formatBytes(result.totalBytesDeleted)}.`;
+    const summary =
+      `Deleted ${formatCount(result.totalFilesDeleted)} file${result.totalFilesDeleted === 1 ? "" : "s"} and ${formatCount(result.totalFoldersDeleted)} empty folder${result.totalFoldersDeleted === 1 ? "" : "s"}, freeing ${formatBytes(result.totalBytesDeleted)}.` +
+      (result.historyExamined ? ` Kept ${formatCount(result.historyFiles)} history file${result.historyFiles === 1 ? "" : "s"} (${formatBytes(result.historyBytes)}).` : "");
     setFilesMessage(summary);
     showInfo("Redundant files deleted", summary);
   }
+
 
   // Empties the converted file cache. Measured first, so the confirmation names a number and an
   // empty cache costs nothing but the measurement.
@@ -1097,7 +1121,7 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
         </div>
       <section className="panel">
         <div className="process-action">
-          <button className="action-button" onClick={onAuditFiles} disabled={db.state !== "Open" || auditRunning}>
+          <button className="action-button" onClick={() => setAuditOptions(true)} disabled={db.state !== "Open" || auditRunning}>
             <IconFileSearch size={14} stroke={1.8} /> Missing and redundant files
           </button>
           <span className="muted">
@@ -1105,7 +1129,7 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
               ? "the database must be open"
               : auditRunning
                 ? auditTask?.label || "scanning…"
-                : "checks every file value against its store, and the stores for files no node points at any more"}
+                : "finds files the database expects but storage lacks, and files in storage the database no longer uses"}
           </span>
         </div>
         <div className="process-action">
@@ -1281,6 +1305,7 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
         <BenchmarkSetupDialog dbId={db.id} storages={benchmarkStorages} onCancel={() => setBenchmarkStorages(null)} onRun={runBenchmark} />
       )}
       {benchmarkOpen && benchmark && <BenchmarkReportDialog run={benchmark} dbName={db.name} onClose={() => setBenchmarkOpen(false)} />}
+      {auditOptions && <FileAuditDialog dbName={db.name} onCancel={() => setAuditOptions(false)} onStart={auditFiles} />}
       {rewriteStores && (
         <RewriteFilesDialog stores={rewriteStores} onCancel={() => setRewriteStores(null)} onRewrite={(choice) => rewriteFiles(choice, rewriteStores)} />
       )}

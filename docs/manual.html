@@ -3630,7 +3630,9 @@ background while the database stays in use.</p>
   left, including the rest of a cancelled run.</li>
 <li>The old copies stay where they are, because older versions in a node's history still point at
   them. <strong>Storage › Missing and redundant files</strong> removes them; after that, those older versions have
-  no file.</li>
+  no file. Tick <em>Include files in node history</em> there to have the files only older versions use
+  counted apart from the files nothing uses at all, and to choose which of the two to delete. That
+  check reads every log file, so it takes much longer.</li>
 </ul>
 <p>From code:</p>
 <div class="codehilite"><pre><span></span><code><span class="kt">var</span><span class="w"> </span><span class="n">local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">DataStoreLocal</span><span class="p">)</span><span class="n">db</span><span class="p">.</span><span class="n">Datastore</span><span class="p">;</span>

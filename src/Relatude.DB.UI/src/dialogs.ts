@@ -93,6 +93,7 @@ export interface ChoiceState {
   kind: "choice";
   title: string;
   body: string;
+  details: string[];
   options: { label: string; hint: string | null }[];
 }
 
@@ -567,10 +568,10 @@ export function showConfirm(
 
 // A modal list to pick one entry from; resolves with its index, or null when closed.
 // Waits for a running task to finish first.
-export function showChoice(title: string, body: string, options: { label: string; hint?: string }[]): Promise<number | null> {
+export function showChoice(title: string, body: string, options: { label: string; hint?: string }[], details: string[] = []): Promise<number | null> {
   return new Promise((resolve) => {
     whenIdle(() => {
-      other = { kind: "choice", title, body, options: options.map((o) => ({ label: o.label, hint: o.hint ?? null })) };
+      other = { kind: "choice", title, body, details, options: options.map((o) => ({ label: o.label, hint: o.hint ?? null })) };
       choiceResolve = resolve;
       refresh();
     });

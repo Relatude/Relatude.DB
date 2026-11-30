@@ -139,7 +139,7 @@ export function RewriteFilesDialog(p: Props) {
         <div className="files-notice">
           <IconAlertTriangle size={15} stroke={1.8} />
           <span>
-            <b>The old copies stay where they are.</b> Older versions in a node's history still point at them. "Missing and redundant files" removes
+            <b>The old copies stay where they are.</b> Older versions in a node's history still use them. "Missing and redundant files" can delete
             them once you no longer need those versions' files. Where new uploads go is decided by the default file store, not by this.
           </span>
         </div>
