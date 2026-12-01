@@ -1,4 +1,5 @@
 ﻿using Relatude.DB.Datamodels;
+using Relatude.DB.DataStores.Definitions;
 using Relatude.DB.DataStores.Indexes.Meta;
 using Relatude.DB.DataStores.Relations;
 using Relatude.DB.DataStores.Indexes.Trie.TrieNet._Ukkonen;
@@ -271,12 +272,27 @@ internal class ActionConverter {
                         throw new Exception("Node with id " + idNode.Id + " does not exist, cannot change type. ");
                     } else {
                         if (idNode.NodeType != oldNode.NodeType) ensureCanBeNode(db, idNode.NodeType);
-                        var newNode = ((NodeData)oldNode).CopyAndChangeNodeType(idNode.NodeType);
+                        var oldType = db._definition.NodeTypes[oldNode.NodeType];
+                        var newType = db._definition.NodeTypes[idNode.NodeType];
+                        INodeDataInternal newNode;
+                        if (oldNode is NodeDataRevisions held) {
+                            var revisions = new NodeDataRevision[held.Revisions.Length];
+                            for (var i = 0; i < revisions.Length; i++) {
+                                var r = held.Revisions[i];
+                                revisions[i] = new NodeDataRevision(r.Id, r.__Id, newType.Id, r.CreatedUtc, r.ChangedUtc, new(r._values), r.Meta, r.RevisionId);
+                                retype(revisions[i], r, oldType, newType, transformValues);
+                            }
+                            newNode = new NodeDataRevisions(held.Id, held.__Id, newType.Id, revisions);
+                            Utils.QueueIndexing(db, uid, newType.Id, doNotRegenTheseProps, newTasks);
+                        } else {
+                            var plain = ((NodeData)oldNode).CopyAndChangeNodeType(newType.Id);
+                            if (plain.CreatedUtc == DateTime.MinValue) plain.CreatedUtc = oldNode.CreatedUtc;
+                            retype(plain, oldNode, oldType, newType, transformValues);
+                            Utils.EnsureOrQueueIndex(db, plain, doNotRegenTheseProps, newTasks);
+                            newNode = plain;
+                        }
                         if (!_lastResultingOperation.HasValue) _lastResultingOperation = ResultingOperation.UpdateNode;
                         yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, oldNode);
-                        if (newNode.CreatedUtc == DateTime.MinValue) newNode.CreatedUtc = oldNode.CreatedUtc;
-                        Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, newNode, oldNode, transformValues);
-                        Utils.EnsureOrQueueIndex(db, newNode, doNotRegenTheseProps, newTasks);
                         yield return new PrimitiveNodeAction(PrimitiveOperation.Add, newNode);
                     }
                 }
@@ -349,6 +365,15 @@ internal class ActionConverter {
             if (written.Meta is { } given && (given.CreatedBy != Guid.Empty || given.ChangedBy != Guid.Empty)) return;
             written.SetWriter(_writer, _writer);
         }
+    }
+    // values of properties the new type lacks are dropped, as the node's file would drop them anyway
+    void retype(NodeDataAbstract node, INodeData stored, NodeType oldType, NodeType newType, bool transformValues) {
+        foreach (var gone in node.Values.Where(v => oldType.AllProperties.ContainsKey(v.PropertyId) && !newType.AllProperties.ContainsKey(v.PropertyId)).Select(v => v.PropertyId).ToList()) {
+            node.RemoveIfPresent(gone);
+        }
+        node.SetChangedUtc(DateTime.UtcNow);
+        node.SetWriter(_writer, stored.Meta?.CreatedBy ?? Guid.Empty);
+        Utils.ForceTypeValidateValuesAndCopyMissing(newType, node, stored, transformValues);
     }
     /// <summary>
     /// Who made the version an update writes, as the store holds it: an update stores the meta its node carries, which a

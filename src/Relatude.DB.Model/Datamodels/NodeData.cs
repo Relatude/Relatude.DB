@@ -237,6 +237,7 @@ public class NodeDataOnlyTypeAndId : INodeDataExternal { // readonly node data w
     public int __Id { get => _id; set => throw new NA(); }
     Guid _nodeType;
     public Guid Id { get => throw new NA(); set => throw new NA(); }
+    public NodeKey IdKey => new(_id);
     public int RevisionKey => throw new NA();
     public RevisionType RevisionType => throw new NA();
     public Guid NodeType { get => _nodeType; set => throw new NA(); }
@@ -274,6 +275,7 @@ public class NodeDataOnlyTypeAndGuid : INodeDataExternal { // readonly node data
     public NodeDataRevision CopyAsReturnAsNodeDataRevision(Guid revisionId, RevisionType revisionType, IInnerNodeMeta meta) => throw new NA();
     Guid _nodeType;
     public Guid Id { get => _id; set => throw new NA(); }
+    public NodeKey IdKey => new(_id);
     public int RevisionKey => throw new NA();
     public RevisionType RevisionType => throw new NA();
     public Guid NodeType { get => _nodeType; set => throw new NA(); }
