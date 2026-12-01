@@ -3,6 +3,9 @@ namespace Relatude.DB.Datamodels.Properties;
 public class StringArrayPropertyModel : PropertyModel, IPropertyModelUniqueContraints {
     public override bool ExcludeFromTextIndex { get; set; } = false;
     public override PropertyType PropertyType { get => PropertyType.StringArray; }
+    /// <summary>The control an editing interface gives the values (<see cref="StringArrayControlType"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public StringArrayControlType ControlType { get; set; }
     public override string? GetDefaultDeclaration() => "[]";
     public override object GetDefaultValue() => Array.Empty<string>();
     public static string[] ForceValueType(object value, out bool changed) {

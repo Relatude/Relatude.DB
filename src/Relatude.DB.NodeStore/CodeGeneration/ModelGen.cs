@@ -457,6 +457,7 @@ public static class ModelGen {
                     if (s.Indexed) sb.Append(", " + nameof(StringArrayPropertyAttribute.Indexed) + " = true"); // the attribute member is a plain bool
                     if (s.NotFacet) sb.Append(", " + nameof(StringArrayPropertyAttribute.NotFacet) + " = true");
                     if (s.UniqueValues) sb.Append(", " + nameof(StringArrayPropertyAttribute.UniqueValues) + " = true");
+                    if (s.ControlType != StringArrayControlType.TagList) sb.Append(", " + nameof(StringArrayPropertyAttribute.ControlType) + " = " + typeof(StringArrayControlType).Namespace + "." + nameof(StringArrayControlType) + "." + s.ControlType);
                     sb.AppendLine(")]");
                 }
                 break;

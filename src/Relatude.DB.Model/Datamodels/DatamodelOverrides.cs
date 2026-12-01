@@ -300,6 +300,9 @@ public sealed class PropertyOverride {
     /// <summary>What a Guid or Guid[] property's ids are ids of, for an editing interface (<see cref="GuidPropertyModel.GuidType"/>).</summary>
     [OverrideScope(OverrideScope.WholeProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuidValueType? GuidType { get; set; }
+    /// <summary>The control an editing interface gives a string array property (<see cref="StringArrayPropertyModel.ControlType"/>).</summary>
+    [OverrideScope(OverrideScope.WholeProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StringArrayControlType? ControlType { get; set; }
     /// <summary>Whether no two nodes may hold the same value (<see cref="PropertyModel.UniqueValues"/>). Checked as values are written: values held already are left as they are.</summary>
     [OverrideScope(OverrideScope.WholeProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? UniqueValues { get; set; }

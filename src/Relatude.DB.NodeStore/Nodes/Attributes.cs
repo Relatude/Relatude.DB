@@ -357,6 +357,8 @@ public class StringArrayPropertyAttribute : PropertyAttribute, IAttrWithUniqueCo
     public bool Indexed { get; set; }
     public bool NotFacet { get; set; } // excluded from faceting even when indexed
     public bool UniqueValues { get; set; }
+    /// <summary>The control an editing interface gives the values (<see cref="StringArrayPropertyModel.ControlType"/>).</summary>
+    public StringArrayControlType ControlType { get; set; }
 }
 [AttributeUsage(AttributeTargets.Property)]
 public class GuidArrayPropertyAttribute : PropertyAttribute, IAttrWithUniqueContraints, IAttrWithNotFacet {

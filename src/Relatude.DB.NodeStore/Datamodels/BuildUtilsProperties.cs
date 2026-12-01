@@ -531,6 +531,7 @@ internal static class BuildUtilsProperties {
     static StringArrayPropertyModel getStringArrayPropertyModel(StringArrayPropertyAttribute a) {
         var p = new StringArrayPropertyModel();
         p.Indexed = a.Indexed;
+        p.ControlType = a.ControlType;
         return p;
     }
     static GuidArrayPropertyModel getGuidArrayPropertyModel(GuidArrayPropertyAttribute a) {

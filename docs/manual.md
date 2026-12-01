@@ -477,7 +477,7 @@ the ones every attribute shares (below).
 | `bool` | `[BooleanProperty]` | `DefaultValue`, `Indexed`, `NotFacet` |
 | `Guid` | `[GuidProperty]` | `DefaultValue` (a string), `Indexed`, `UniqueValues`, `GuidType` ([Ids](#ids-of-node-types-properties-and-relations)) |
 | `GeoCoordinate` | `[GeoCoordinateProperty]` | `Indexed` ([§5](#5-geo-coordinates)) |
-| `string[]` | `[StringArrayProperty]` | `Indexed`, `NotFacet`, `UniqueValues` |
+| `string[]` | `[StringArrayProperty]` | `Indexed`, `NotFacet`, `UniqueValues`, `ControlType` ([Lists of text](#lists-of-text)) |
 | `Guid[]` | `[GuidArrayProperty]` | `Indexed`, `NotFacet`, `UniqueValues`, `GuidType` |
 | `TEnum[]` | `[EnumArrayProperty]` | `Indexed`, `NotFacet`, `UniqueValues` ([Enums](#enums)) |
 | `byte[]`, `float[]` | `[ByteArrayProperty]`, `[FloatArrayProperty]` | None |
@@ -516,6 +516,7 @@ override, rebuilds no state and no index. They are:
 | `TextLines` | `[StringProperty]` | How many lines a text area or code editor shows; 0, the editor's own |
 | `StringType` (the plain-text kinds) | `[StringProperty]` | `SingleLineText`, `MultiLineText` and `Code` choose the editor ([Strings](#strings)) |
 | `GuidType` | `[GuidProperty]`, `[GuidArrayProperty]` | Offer ids of node types, properties or relations by name ([Ids](#ids-of-node-types-properties-and-relations)) |
+| `ControlType` | `[StringArrayProperty]` | Show the values as tags, a list or lines of text ([Lists of text](#lists-of-text)) |
 | `Display`, `AllowInlineEditing` | embedded, reference and relation attributes | How lists of nodes are shown ([§10](#how-an-editor-shows-them-display)) |
 
 The model has them as `PropertyModel.Title`, `Width`, `TitleLayout` (null for `Default`), `Unit` and
@@ -660,6 +661,25 @@ public Guid Tree { get; set; }
 `GuidValueType` is in `Relatude.DB.Datamodels.Properties`. The default, `AnyGuid`, means any id. The
 store does not check the ids or follow them, so an id can still name a type after that type has been
 removed. The datamodel editor shows `GuidType` as **Id of**, under the property's name.
+
+### Lists of text
+
+A `string[]` property is shown as tags by default. `ControlType` picks another control for an editing
+interface such as the CMS:
+
+```csharp
+[StringArrayProperty(ControlType = StringArrayControlType.ListBox)]
+public string[] Steps { get; set; } = [];
+
+[StringArrayProperty(ControlType = StringArrayControlType.TextField)]
+public string[] Keywords { get; set; } = [];
+```
+
+`TagList`, the default, shows the values as tags in one line. `ListBox` shows them one under the
+other, and each opens in a dialog where it may have several lines. `TextField` is a text area with one
+value a line. `StringArrayControlType` is in `Relatude.DB.Datamodels.Properties`. The values are
+stored the same whatever the control, so changing it rebuilds nothing. A database can override it,
+and the datamodel editor shows it as **Control**.
 
 ### Enums
 

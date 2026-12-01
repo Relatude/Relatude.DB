@@ -222,6 +222,17 @@ public Guid[] NodeTypes { get; set; } = [];
 
 It only affects how the ids are shown. The store does not check or follow them, and changing `GuidType` rebuilds nothing. A database can override it, and the datamodel editor shows it as **Id of**.
 
+### Lists of text
+
+`ControlType` on `[StringArrayProperty]` picks the control an editing interface such as the CMS gives the values:
+
+```csharp
+[StringArrayProperty(ControlType = StringArrayControlType.ListBox)]   // also TextField; TagList is the default
+public string[] Steps { get; set; } = [];
+```
+
+`TagList` shows tags in one line, `ListBox` a list whose values open in a dialog (several lines allowed), `TextField` a text area with one value a line. It only affects how the values are shown: changing it rebuilds nothing. A database can override it, and the datamodel editor shows it as **Control**.
+
 ### Enums
 
 Declare the property as your enum type and use `[IntegerProperty]`. The engine stores it as an integer and auto-populates the enum metadata (`FullEnumTypeName`, `LegalValues`, `LegalValueNames`) so the admin UI and facets show names rather than numbers:

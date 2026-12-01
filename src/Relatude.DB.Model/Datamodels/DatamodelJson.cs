@@ -34,9 +34,10 @@ public static class DatamodelJson {
     /// the <see cref="RelationPropertyModel.Display"/> and <see cref="RelationPropertyModel.AllowInlineEditing"/> of the
     /// properties holding other nodes, every property's <see cref="PropertyModel.TitleLayout"/>, <see cref="PropertyModel.Unit"/>,
     /// <see cref="PropertyModel.Height"/>, <see cref="PropertyModel.Width"/> and <see cref="PropertyModel.Title"/>, a string's
-    /// <see cref="StringPropertyModel.TextLines"/>, a Guid's or Guid[]'s <see cref="GuidPropertyModel.GuidType"/>, and their
+    /// <see cref="StringPropertyModel.TextLines"/>, a Guid's or Guid[]'s <see cref="GuidPropertyModel.GuidType"/>, a string array's
+    /// <see cref="StringArrayPropertyModel.ControlType"/>, and their
     /// overrides), so choosing an icon, a title, a display mode, a title layout, a unit, a size, a number
-    /// of lines or what ids are ids of does not rebuild the state and every index. A string's <see cref="StringPropertyModel.StringType"/> is written as AnyString when it is
+    /// of lines, what ids are ids of or a list's control does not rebuild the state and every index. A string's <see cref="StringPropertyModel.StringType"/> is written as AnyString when it is
     /// <see cref="StringValueType.SingleLineText"/>, <see cref="StringValueType.MultiLineText"/> or
     /// <see cref="StringValueType.Code"/>, which the store keeps and indexes as it does AnyString: moving between the four
     /// says how the text is edited, not what is stored. The
@@ -78,6 +79,8 @@ public static class DatamodelJson {
         }
         if (typeInfo.Type == typeof(GuidPropertyModel) || typeInfo.Type == typeof(GuidArrayPropertyModel)) {
             removeProperty(typeInfo, nameof(GuidPropertyModel.GuidType));
+        } else if (typeInfo.Type == typeof(StringArrayPropertyModel)) {
+            removeProperty(typeInfo, nameof(StringArrayPropertyModel.ControlType));
         } else if (typeInfo.Type == typeof(StringPropertyModel)) {
             // how many lines a text area shows; and one line or several of plain text is stored as any text is
             removeProperty(typeInfo, nameof(StringPropertyModel.TextLines));
@@ -120,7 +123,7 @@ public static class DatamodelJson {
     // overridden: the types and properties with nothing else overridden are left out. A string kind of plain text is
     // left out too: the property itself says what is stored, with one line or several read as any text
     static bool hasPresentation(PropertyOverride p) => p.Display != null || p.AllowInlineEditing != null || p.MaxCount != null || p.TitleLayout != null || p.Unit != null
-        || p.Height != null || p.Width != null || p.Title != null || p.TextLines != null || p.GuidType != null || p.StringType is StringValueType.SingleLineText or StringValueType.MultiLineText or StringValueType.Code;
+        || p.Height != null || p.Width != null || p.Title != null || p.TextLines != null || p.GuidType != null || p.ControlType != null || p.StringType is StringValueType.SingleLineText or StringValueType.MultiLineText or StringValueType.Code;
     static DatamodelOverrides? withoutPresentation(DatamodelOverrides? overrides) {
         if (overrides == null || !overrides.NodeTypes.Values.Any(t => t.Icon != null || t.Title != null || t.Description != null || t.History != null
             || t.IsAbstract != null || t.IsInnerNode != null || t.Properties?.Values.Any(hasPresentation) == true)) return overrides;
@@ -134,7 +137,7 @@ public static class DatamodelJson {
             c.IsAbstract = null; // what may be made, which the state does not hold
             c.IsInnerNode = null;
             if (c.Properties != null) foreach (var p in c.Properties.Values) {
-                    p.Display = null; p.AllowInlineEditing = null; p.MaxCount = null; p.TitleLayout = null; p.Unit = null; p.Height = null; p.Width = null; p.Title = null; p.TextLines = null; p.GuidType = null;
+                    p.Display = null; p.AllowInlineEditing = null; p.MaxCount = null; p.TitleLayout = null; p.Unit = null; p.Height = null; p.Width = null; p.Title = null; p.TextLines = null; p.GuidType = null; p.ControlType = null;
                     if (p.StringType is StringValueType.SingleLineText or StringValueType.MultiLineText or StringValueType.Code) p.StringType = null;
                 }
             copy.NodeTypes[id] = c;
