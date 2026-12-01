@@ -63,6 +63,11 @@ public static class IImageExt {
             img = Step(img.Resize(adj.Width, adj.Height, cropMode, hints));
         }
 
+        // 4. A zoom below 100%: what is made so far drawn smaller in the middle of the same canvas, see-through around it,
+        //    which the background (step 7) fills, as it fills Fit's padding
+        if (InsetRect(img.Width, img.Height, adj, out var insetX, out var insetY, out var insetW, out var insetH))
+            img = Step(img.Inset(insetX, insetY, insetW, insetH));
+
         // 5. Light/dark adaptation — before the fine-grained colour adjustments below, so that those
         //    apply to the final look rather than to the image as it happened to be stored
         var invert = adj.InvertLuminance == true;
@@ -126,6 +131,21 @@ public static class IImageExt {
         if (s.Length == 6) v = (v << 8) | 0xff;
         (r, g, b, a) = ((byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v);
         return true;
+    }
+
+    /// <summary>
+    /// Where a zoom below 100% puts the picture in a canvas of these dimensions, which it keeps: the zoom's share of each
+    /// side, about the middle (the left and top rounded down). False for no zoom below 100%, or one too near it to shrink
+    /// the picture by a pixel.
+    /// </summary>
+    public static bool InsetRect(int width, int height, FileAdjustmentImage adj, out int x, out int y, out int w, out int h) {
+        x = y = w = h = 0;
+        if (adj.Zoom is not double zoom || zoom >= 100 || zoom <= 0 || width <= 0 || height <= 0) return false;
+        w = Math.Clamp((int)Math.Round(width * zoom / 100), 1, width);
+        h = Math.Clamp((int)Math.Round(height * zoom / 100), 1, height);
+        x = (width - w) / 2;
+        y = (height - h) / 2;
+        return w != width || h != height;
     }
 
     /// <summary>
@@ -210,6 +230,13 @@ public interface IImage : IDisposable {
 
     /// <summary>Resize the canvas to the given dimensions.</summary>
     IImage Resize(int? width, int? height, ImageCropMode cropMode = ImageCropMode.Fill, CropHints hints = default);
+
+    /// <summary>
+    /// The image scaled to <paramref name="width"/> × <paramref name="height"/> and drawn at (<paramref name="x"/>,
+    /// <paramref name="y"/>) on a see-through canvas of its own size: a zoom below 100% (<see cref="IImageExt.InsetRect"/>).
+    /// </summary>
+    IImage Inset(int x, int y, int width, int height) =>
+        throw new NotSupportedException(GetType().Name + " cannot draw a picture smaller than its canvas (a zoom below 100%).");
 
     /// <summary>Rotate the image by the given number of degrees.</summary>
     IImage Rotate(double degrees);

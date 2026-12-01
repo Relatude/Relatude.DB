@@ -4456,7 +4456,7 @@ clamped, and two requests that ask for the same thing, however written, share on
 | Group | Options |
 |---|---|
 | Canvas | `Width`, `Height` (1…10,000), `CropMode` (below), `BackgroundColor` (`#RRGGBB` or `#RRGGBBAA`), `AutoBackgroundColor` (the colour of the picture's edges) |
-| Framing | `SourceX`, `SourceY`, `SourceWidth`, `SourceHeight`: the rectangle of the original to work from, in its pixels; `Zoom` (percent; above 100 zooms in about the focus); `FocusX` / `FocusY` (in the original's pixels); `OffsetX` / `OffsetY`; `Rotation` (degrees) |
+| Framing | `SourceX`, `SourceY`, `SourceWidth`, `SourceHeight`: the rectangle of the original to work from, in its pixels; `Zoom` (percent; above 100 zooms in about the focus; below 100 draws what is made smaller in the middle of the same canvas, the background round it); `FocusX` / `FocusY` (in the original's pixels); `OffsetX` / `OffsetY`; `Rotation` (degrees) |
 | Tone | `Brightness`, `Contrast`, `Saturation` (−100…100), `HueShift` (−180…180), `Sharpness` (−100…100; below 0 blurs) |
 | Light/dark | `InvertLuminance`, `AutoLightDarkMode` ([Light and dark mode](#light-and-dark-mode)) |
 | Output | `RequestedFormat` (adaptive by default, [below](#image-variants-adapt-by-default)), `Quality` (0…100, lossy formats only) |
@@ -4546,7 +4546,8 @@ not say:
 - **Crop mode.** A request with a `Width` and a `Height` and no `CropMode` uses the picture's. With
   none, it is `Fit`.
 - **Background.** A request with no `BackgroundColor` uses the picture's: `#RRGGBB`, or `#RRGGBBAA`
-  with the alpha last. It shows where the picture is see-through and in the padding `Fit` leaves.
+  with the alpha last. It shows where the picture is see-through, in the padding `Fit` leaves and
+  round a picture a `Zoom` below 100 makes smaller.
   With none, both stay see-through where the format can be. A JPEG at its own size is served as it
   is, since nothing in it is see-through.
 - **Focus point.** A request with no `FocusX` and `FocusY` uses the picture's, in its pixels from the

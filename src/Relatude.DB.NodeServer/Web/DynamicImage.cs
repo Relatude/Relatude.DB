@@ -145,6 +145,9 @@ internal static partial class DynamicImage {
         var request = work;
         if (cropped) (request.SourceX, request.SourceY, request.SourceWidth, request.SourceHeight, request.Zoom) = (rx, ry, rw, rh, null);
         else (request.SourceX, request.SourceY, request.SourceWidth, request.SourceHeight, request.Zoom) = (null, null, null, null, null);
+        // a zoom below 100% is made in the file: the picture smaller in the middle of its own canvas, which the box then lays out
+        var zoomedOut = asked.Zoom is double zoom && zoom < 100;
+        if (zoomedOut) request.Zoom = asked.Zoom;
         int fileWidth = 0, fileHeight = 0;
         if (width > 0 && height > 0) {
             var scale = 1.0;
@@ -157,7 +160,7 @@ internal static partial class DynamicImage {
         // The background goes under the whole box in the browser, the picture's see-through parts included. A background
         // that shows through nothing is left alone; an opaque one may as well be under the picture in the file too, which
         // then needs no transparency; one partly see-through must not be laid on twice, so the picture's default is held off.
-        var mayShowThrough = file.Format != FileFormat.Jpeg || !quarterTurn;
+        var mayShowThrough = file.Format != FileFormat.Jpeg || !quarterTurn || zoomedOut;
         if (!mayShowThrough) request.BackgroundColor = null;
         else if (opaque) request.BackgroundColor = background;
         else request.BackgroundColor = pictureHasBackground ? "#00000000" : null;

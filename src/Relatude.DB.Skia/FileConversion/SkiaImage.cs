@@ -337,6 +337,17 @@ internal sealed class SkiaImage : IImage {
         : string.IsNullOrWhiteSpace(hex) ? SKColors.Transparent
         : SKColor.TryParse(hex, out var c) ? c : SKColors.Transparent;
 
+    public IImage Inset(int x, int y, int width, int height) {
+        int w = Math.Clamp(width, 1, Width), h = Math.Clamp(height, 1, Height);
+        int left = Math.Clamp(x, 0, Width - w), top = Math.Clamp(y, 0, Height - h);
+        using var scaled = ResizeBitmap(_bitmap, w, h);
+        var canvas = new SKBitmap(Width, Height);
+        using var c = new SKCanvas(canvas);
+        c.Clear(SKColors.Transparent);
+        c.DrawBitmap(scaled, left, top);
+        return new SkiaImage(canvas);
+    }
+
     public IImage Underlay(string color) {
         var background = ParseColor(color);
         var result = new SKBitmap(_bitmap.Width, _bitmap.Height);

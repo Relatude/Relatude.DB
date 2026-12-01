@@ -111,6 +111,8 @@ public class FileAdjustmentImage : FileAdjustmentBase {
         RequestedFormat = FileFormat.Image; // adaptive: resolved against the original file and the store defaults, see ResolveAdaptiveFormat
     }
     public override FileAdjustmentType GetAdjustmentType() => FileAdjustmentType.Image;
+    /// <summary>The least <see cref="Zoom"/>, in percent: the picture a hundredth of its canvas across.</summary>
+    public const double MinZoom = 1;
     public int? Width { get; set; } // canvas width
     public int? Height { get; set; } // canvas height
     // The rectangle of the original to work from, in its own pixels; everything else applies to it.
@@ -119,7 +121,7 @@ public class FileAdjustmentImage : FileAdjustmentBase {
     public int? SourceY { get; set; }
     public int? SourceWidth { get; set; }
     public int? SourceHeight { get; set; }
-    public double? Zoom { get; set; } = null; // in percentage, 100 or below meaning the whole picture; above it, the window about the focus point that fills the canvas
+    public double? Zoom { get; set; } = null; // in percentage, 100 the whole picture; above it, the window about the focus point that fills the canvas; below it, the picture made smaller in the middle of its canvas, the background around it (IImageExt.InsetRect)
     public int? FocusX { get; set; } // in reference to the original image
     public int? FocusY { get; set; } // in reference to the original image
     public int? OffsetX { get; set; } // in reference to the original image
@@ -249,7 +251,7 @@ public class FileAdjustmentImage : FileAdjustmentBase {
         base.BasicSanitization();
         if (Width.HasValue) Width = Width <= 0 ? null : Math.Clamp(Width.Value, 1, 10_000);
         if (Height.HasValue) Height = Height <= 0 ? null : Math.Clamp(Height.Value, 1, 10_000);
-        if (Zoom.HasValue) Zoom = Zoom <= 100 ? null : Math.Min(Zoom.Value, 1_000_000);
+        if (Zoom.HasValue) Zoom = Zoom == 100 || Zoom <= 0 || double.IsNaN(Zoom.Value) ? null : Math.Clamp(Zoom.Value, MinZoom, 1_000_000);
         if (SourceX.HasValue) SourceX = Math.Max(0, SourceX.Value);
         if (SourceY.HasValue) SourceY = Math.Max(0, SourceY.Value);
         if (SourceWidth.HasValue) SourceWidth = SourceWidth <= 0 ? null : SourceWidth;

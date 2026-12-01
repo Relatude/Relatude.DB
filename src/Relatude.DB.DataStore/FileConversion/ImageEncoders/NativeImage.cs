@@ -131,6 +131,13 @@ public sealed class NativeImage : IImage {
         };
     }
 
+    public IImage Inset(int x, int y, int width, int height) {
+        int w = Math.Clamp(width, 1, Width), h = Math.Clamp(height, 1, Height);
+        int left = Math.Clamp(x, 0, Width - w), top = Math.Clamp(y, 0, Height - h);
+        int canvasW = Width, canvasH = Height;
+        return Map(f => f.Resize(w, h).Pad(canvasW, canvasH, left, top, new ColorRgba(0, 0, 0, 0)));
+    }
+
     // ── Colour adjustments ──────────────────────────────────────────────────
     // PureImage ranges: brightness amount → offset = amount*255; contrast factor = Max(0, 1+amount);
     // IImage ranges: -100..100.  Divide by 100 to bridge them.

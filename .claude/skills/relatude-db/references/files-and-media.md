@@ -280,7 +280,7 @@ var thumb = new FileAdjustmentImage {
 |---|---|---|
 | `Width`, `Height` | 1–10 000 | Canvas size. |
 | `CropMode` | `Fill`, `Fit`, `Stretch`, `Auto` | `Fill` crops to fill, `Fit` letterboxes, `Stretch` distorts, `Auto` picks between Fill and Fit from image content. None, with a `Width` and a `Height`: the picture's own (`ImageFileMeta.CropMode`), else `Fit`. |
-| `Zoom` | 0.1–10 000 | Percent. 100 = 1:1, 200 = 2× in. |
+| `Zoom` | 1–1 000 000 | Percent. 100 = the whole picture (none); 200 = 2× in, the window about the focus; 50 = what is made drawn at half size in the middle of the same canvas, see-through round it, the background filling that (`IImageExt.InsetRect`). |
 | `FocusX`, `FocusY` | ±10 000 | Focal point, in the pixels of the picture after any `Rotation`. None, where it places a crop (a Fill or Auto that cuts, a zoom's window; not with a source rectangle): the picture's own (`ImageFileMeta.FocusPoint`, turned with the picture), else the middle. |
 | `OffsetX`, `OffsetY` | ±10 000 | Pan, in original-image coordinates. |
 | `Rotation` | ±360 | Degrees. |

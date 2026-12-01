@@ -57,7 +57,7 @@ public sealed partial class DataStoreLocal : IDataStore {
     /// The picture's own defaults (<see cref="ImageFileMeta.CropMode"/>, <see cref="ImageFileMeta.BackgroundColor"/>,
     /// <see cref="ImageFileMeta.FocusPoint"/>) put into an adjustment that names none, where they change what is made: the
     /// crop mode only for a size of two sides, the background only where the picture may be see-through (a format that
-    /// holds transparency) or the canvas may be larger than it (Fit, Auto, or a turn that is no quarter), the focus point
+    /// holds transparency) or the canvas may be larger than it (Fit, Auto, a turn that is no quarter, or a zoom below 100%), the focus point
     /// only where it places a crop (<see cref="usesFocus"/>), turned with the picture, as the engine reads a focus on the
     /// turned canvas. Part of the key, so a changed default makes new pictures, and part of the URL's version
     /// (<see cref="pictureDefaultsKey"/>), so browsers fetch them. The caller's instance is never changed: this is the
@@ -104,7 +104,8 @@ public sealed partial class DataStoreLocal : IDataStore {
         fileValue.Format != FileFormat.Svg // a drawing the browser draws: a background would have it converted
         && (fileValue.Format != FileFormat.Jpeg // every other picture format can hold transparency
         || adj.Width != null && adj.Height != null && adj.CropMode is null or ImageCropMode.Fit or ImageCropMode.Auto
-        || adj.Rotation is double turn && turn % 90 != 0);
+        || adj.Rotation is double turn && turn % 90 != 0
+        || adj.Zoom is double zoom && zoom < 100); // the picture smaller than its canvas (IImageExt.InsetRect)
     /// <summary>The meta of a picture that has defaults of its own; the JSON is looked at before it is read, as most have none.</summary>
     static ImageFileMeta? pictureDefaultsOf(FileValue fileValue) {
         if (fileValue.IsEmpty || fileValue.FileType != FileType.Image) return null;
