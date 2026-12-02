@@ -410,8 +410,9 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
             // exists and reports its own activities (see OpeningStep)
             server.RemoveRedundantOverrides(this);
             _openingStep = "Loading the datamodel";
-            Datamodel = loadDatamodel();
-            server.RaiseEventDatamodelInit(Datamodel, settings);
+            var datamodel = loadDatamodel();
+            server.RaiseEventDatamodelInit(datamodel, settings);
+            Datamodel = datamodel;
             DatamodelAsLoadedJson = DatamodelJson.Serialize(Datamodel);
             var ioDatabase = server.GetOrNullIO(settings.IoDatabase);
             var ioIndexes = server.GetOrNullIO(settings.IoIndexes);

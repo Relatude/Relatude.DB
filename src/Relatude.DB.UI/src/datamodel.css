@@ -189,6 +189,10 @@
   padding: 6px;
 }
 
+.dm-filter-menu.is-wide {
+  min-width: min(480px, calc(100vw - 32px));
+}
+
 .dm-filter-actions {
   display: flex;
   gap: 12px;

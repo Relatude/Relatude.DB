@@ -118,7 +118,9 @@ function FilterMenu({
   onToggle,
   onShowAll,
   onHideAll,
+  wide,
 }: {
+  wide?: boolean;
   label: string;
   icon: typeof IconList;
   title: string;
@@ -142,7 +144,7 @@ function FilterMenu({
       {open && (
         <>
           <div className="dm-menu-backdrop" onClick={() => setOpen(false)} />
-          <div className="dm-menu dm-filter-menu">
+          <div className={"dm-menu dm-filter-menu" + (wide ? " is-wide" : "")}>
             <div className="dm-filter-actions">
               <button className="link-button" onClick={onShowAll} disabled={!filtering}>
                 Show all
@@ -1195,6 +1197,7 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
             />
             <FilterMenu
               label="Namespaces"
+              wide
               icon={IconFolders}
               title="Which namespaces' types are shown"
               items={namespaces}

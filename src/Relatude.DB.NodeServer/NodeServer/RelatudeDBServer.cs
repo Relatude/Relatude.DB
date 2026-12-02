@@ -585,20 +585,23 @@ public partial class RelatudeDBServer {
         }
     }
     IDatamodelInitializer[] _datamodelInitializers = [];
+    // A failure stops the open: a model left half built failed later on what it lacked, never saying why.
     internal void RaiseEventDatamodelInit(Datamodel datamodel, NodeStoreContainerSettingsBase containerSettings) {
         try {
             Options?.OnDatamodelInit?.Invoke(datamodel, containerSettings);
         } catch (Exception err) {
-            Log("Error occurred during OnDatamodelInit event: " + err.Message);
+            throw datamodelInitFailed("OnDatamodelInit", err);
         }
         foreach (var initializer in _datamodelInitializers) {
             try {
                 initializer.Initialize(datamodel, containerSettings);
             } catch (Exception err) {
-                Log("Error occurred in the datamodel initializer " + initializer.GetType().FullName + ": " + err.Message);
+                throw datamodelInitFailed("the datamodel initializer " + initializer.GetType().FullName, err);
             }
         }
     }
+    static Exception datamodelInitFailed(string where, Exception err)
+        => new("The datamodel could not be built: " + where + " failed. " + err.Message, err);
     IStoreInitializer[] _storeInitializers = [];
     internal void RaiseEventStoreInit(NodeStoreContainer nodeStoreContainer, NodeStore store) {
         try {
