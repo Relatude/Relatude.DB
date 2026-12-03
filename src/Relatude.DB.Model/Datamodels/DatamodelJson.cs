@@ -59,14 +59,23 @@ public static class DatamodelJson {
         options.Converters.Add(new PropertyModelJsonConverter());
         options.Converters.Add(new BrowserSafeInt64Converter());
         options.Converters.Add(new BrowserSafeDecimalConverter());
-        if (stripProvenance || stripDerived || stripPresentation) {
-            var resolver = new DefaultJsonTypeInfoResolver();
-            if (stripProvenance) resolver.Modifiers.Add(stripProvenanceProperties);
-            if (stripDerived) resolver.Modifiers.Add(stripDerivedProperties);
-            if (stripPresentation) resolver.Modifiers.Add(stripPresentationProperties);
-            options.TypeInfoResolver = resolver;
-        }
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(writeDisplayWhenSaid);
+        if (stripProvenance) resolver.Modifiers.Add(stripProvenanceProperties);
+        if (stripDerived) resolver.Modifiers.Add(stripDerivedProperties);
+        if (stripPresentation) resolver.Modifiers.Add(stripPresentationProperties);
+        options.TypeInfoResolver = resolver;
         return options;
+    }
+    // An embedded property's Display is Inline when nothing is said, which is not the enum's own default (List), so
+    // "left out while it is the default" cannot be said with an attribute: left out while Inline, written otherwise,
+    // List too. A model that says nothing then writes what it wrote before Inline was the default, and reads as Inline.
+    static void writeDisplayWhenSaid(JsonTypeInfo typeInfo) {
+        if (typeInfo.Type != typeof(EmbeddedPropertyModel)) return;
+        foreach (var p in typeInfo.Properties) {
+            if (!p.Name.Equals(nameof(EmbeddedPropertyModel.Display), StringComparison.OrdinalIgnoreCase)) continue;
+            p.ShouldSerialize = (_, value) => value is DisplayMode display && display != EmbeddedPropertyModel.DefaultDisplay;
+        }
     }
     static void stripPresentationProperties(JsonTypeInfo typeInfo) {
         // every kind of property: where an editor puts its title, the unit beside its control and the control's height

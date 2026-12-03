@@ -21,9 +21,15 @@ public class EmbeddedPropertyModel : PropertyModel {
     public List<Guid> InnerNodeTypes { get; set; } = [];
     public List<string>? InnerNodeTypesNames { get; set; }
     public IncludeTypeOptions IncludeTypes { get; set; } = IncludeTypeOptions.ThisTypeAndDescending;
-    /// <summary>How an editing interface shows the inner nodes; see <see cref="RelationPropertyModel.Display"/>.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public DisplayMode Display { get; set; }
+    /// <summary>
+    /// How an editing interface shows the inner nodes; see <see cref="RelationPropertyModel.Display"/>. Inline when
+    /// nothing is said, unlike the properties that hold nodes kept elsewhere: inner nodes are the node's own values,
+    /// edited where they are. The model's JSON holds it only when it is not Inline (<see cref="DatamodelJson"/>), so
+    /// a model that says nothing reads and compares as before.
+    /// </summary>
+    public DisplayMode Display { get; set; } = DefaultDisplay;
+    /// <summary>What <see cref="Display"/> is when nothing is said.</summary>
+    public const DisplayMode DefaultDisplay = DisplayMode.Inline;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int MaxCount { get; set; }
 

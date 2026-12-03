@@ -2728,7 +2728,7 @@ and <code>[EmbeddedMapProperty]</code>:</p>
 <span class="na">[ReferencesProperty(Indexed = true, Display = DisplayMode.Cards)]</span>
 <span class="n">References</span><span class="o">&lt;</span><span class="n">IOrganizer</span><span class="o">&gt;</span><span class="w"> </span><span class="n">Sponsors</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 
-<span class="na">[EmbeddedMapProperty(KeyProperty = nameof(OpeningHours.DayCode), Display = DisplayMode.Inline)]</span>
+<span class="na">[EmbeddedMapProperty(KeyProperty = nameof(OpeningHours.DayCode), Display = DisplayMode.Table)]</span>
 <span class="n">EmbeddedMap</span><span class="o">&lt;</span><span class="kt">string</span><span class="p">,</span><span class="w"> </span><span class="n">OpeningHours</span><span class="o">&gt;</span><span class="w"> </span><span class="n">Hours</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
 
@@ -2742,7 +2742,7 @@ and <code>[EmbeddedMapProperty]</code>:</p>
 <tbody>
 <tr>
 <td><code>List</code></td>
-<td>a list of the nodes; the default</td>
+<td>a list of the nodes; the default for a relation, a reference and references</td>
 </tr>
 <tr>
 <td><code>Table</code></td>
@@ -2750,7 +2750,7 @@ and <code>[EmbeddedMapProperty]</code>:</p>
 </tr>
 <tr>
 <td><code>Inline</code></td>
-<td>each node as its own form, opened in place</td>
+<td>each node as its own form, opened in place; the default for an embedded property</td>
 </tr>
 <tr>
 <td><code>Cards</code></td>
@@ -2773,7 +2773,9 @@ and <code>[EmbeddedMapProperty]</code>:</p>
 <p>Nodes of their own, those of a relation, reference or references property, are shown <code>Inline</code> only
 when the property says <code>AllowInlineEditing = true</code>; without it they are edited in editors of their own,
 and an editor does not offer <code>Inline</code>. Embedded nodes are the node's own values, so they can always be
-shown inline.</p>
+shown inline, and they are when the property says nothing: <code>[EmbeddedProperty]</code> and
+<code>[EmbeddedMapProperty]</code> have <code>Display = DisplayMode.Inline</code> unless given another, where the other
+attributes have <code>List</code>. Say <code>Display = DisplayMode.List</code> for embedded nodes shown as a list.</p>
 <div class="codehilite"><pre><span></span><code><span class="na">[ReferencesProperty(Display = DisplayMode.Inline, AllowInlineEditing = true)]</span>
 <span class="n">References</span><span class="o">&lt;</span><span class="n">IArticle</span><span class="o">&gt;</span><span class="w"> </span><span class="n">Featured</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>

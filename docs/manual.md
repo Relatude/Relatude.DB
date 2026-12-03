@@ -1960,15 +1960,15 @@ EventsAtVenue.Events Events { get; }
 [ReferencesProperty(Indexed = true, Display = DisplayMode.Cards)]
 References<IOrganizer> Sponsors { get; }
 
-[EmbeddedMapProperty(KeyProperty = nameof(OpeningHours.DayCode), Display = DisplayMode.Inline)]
+[EmbeddedMapProperty(KeyProperty = nameof(OpeningHours.DayCode), Display = DisplayMode.Table)]
 EmbeddedMap<string, OpeningHours> Hours { get; }
 ```
 
 | Value | Shown as |
 |---|---|
-| `List` | a list of the nodes; the default |
+| `List` | a list of the nodes; the default for a relation, a reference and references |
 | `Table` | rows with columns, paged |
-| `Inline` | each node as its own form, opened in place |
+| `Inline` | each node as its own form, opened in place; the default for an embedded property |
 | `Cards` | a card for each node |
 | `Thumbnail` | the type's icon and the node's first picture |
 | `Pills` | a pill with each node's name |
@@ -1977,7 +1977,9 @@ EmbeddedMap<string, OpeningHours> Hours { get; }
 Nodes of their own, those of a relation, reference or references property, are shown `Inline` only
 when the property says `AllowInlineEditing = true`; without it they are edited in editors of their own,
 and an editor does not offer `Inline`. Embedded nodes are the node's own values, so they can always be
-shown inline.
+shown inline, and they are when the property says nothing: `[EmbeddedProperty]` and
+`[EmbeddedMapProperty]` have `Display = DisplayMode.Inline` unless given another, where the other
+attributes have `List`. Say `Display = DisplayMode.List` for embedded nodes shown as a list.
 
 ```csharp
 [ReferencesProperty(Display = DisplayMode.Inline, AllowInlineEditing = true)]

@@ -296,14 +296,15 @@ public static class SchemaView {
                 break;
         }
         if (p.ExcludeFromTextIndex && p is StringPropertyModel) notes.Add("excluded from text index");
-        var display = p switch {
-            RelationPropertyModel r => r.Display,
-            ReferencePropertyModel r => r.Display,
-            ReferencesPropertyModel r => r.Display,
-            EmbeddedPropertyModel e => e.Display,
-            _ => DisplayMode.List,
+        // said only when it is not the kind's own: a list, or for embedded nodes forms in place
+        var (display, unsaid) = p switch {
+            RelationPropertyModel r => (r.Display, DisplayMode.List),
+            ReferencePropertyModel r => (r.Display, DisplayMode.List),
+            ReferencesPropertyModel r => (r.Display, DisplayMode.List),
+            EmbeddedPropertyModel e => (e.Display, EmbeddedPropertyModel.DefaultDisplay),
+            _ => (DisplayMode.List, DisplayMode.List),
         };
-        if (display != DisplayMode.List) notes.Add("shown as " + display.ToString().ToLowerInvariant());
+        if (display != unsaid) notes.Add("shown as " + display.ToString().ToLowerInvariant());
         return [.. notes];
     }
     static IEnumerable<string> typeNotes(NodeTypeModel t, Datamodel dm) {

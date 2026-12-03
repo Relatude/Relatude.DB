@@ -415,7 +415,7 @@ public class PasswordPropertyAttribute : PropertyAttribute {
 public class EmbeddedPropertyAttribute : PropertyAttribute {
     public IncludeTypeOptions IncludeTypes { get; set; } = IncludeTypeOptions.ThisTypeAndDescending;
     public string[]? InnerTypeIds { get; set; }
-    public DisplayMode Display { get; set; } // how an editing interface shows the inner nodes
+    public DisplayMode Display { get; set; } = EmbeddedPropertyModel.DefaultDisplay; // how an editing interface shows the inner nodes: as forms in place (Inline) unless said
     public int MaxCount { get; set; }
 }
 public enum KeyPropertyType {
@@ -461,7 +461,7 @@ public class RelationPropertyAttribute : PropertyAttribute {
     /// <summary>
     /// How an editing interface, such as a CMS, shows the related nodes: a list (the default), a table, each
     /// node as a form in place, cards or thumbnails. It says nothing to the store. Reference, references and
-    /// embedded properties take it too.
+    /// embedded properties take it too; an embedded property's default is forms in place (Inline).
     /// </summary>
     public DisplayMode Display { get; set; }
     /// <summary>

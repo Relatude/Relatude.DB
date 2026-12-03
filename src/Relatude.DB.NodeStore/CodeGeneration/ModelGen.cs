@@ -559,7 +559,7 @@ public static class ModelGen {
                             sb.Append(", " + nameof(EmbeddedMapPropertyAttribute.KeyProperty) + " = \"" + e.KeyProperty + "\"");
                         }
                     }
-                    appendDisplay(e.Display, sb);
+                    appendDisplay(e.Display, sb, EmbeddedPropertyModel.DefaultDisplay);
                     appendMaxCount(e.MaxCount, sb);
                     sb.AppendLine(")]");
                 }
@@ -599,9 +599,10 @@ public static class ModelGen {
         }
 
     }
-    // the attributes of every property holding other nodes name it the same
-    static void appendDisplay(DisplayMode display, StringBuilder sb) {
-        if (display != DisplayMode.List) sb.Append(", " + nameof(RelationPropertyAttribute.Display) + " = " + typeof(DisplayMode).Namespace + "." + nameof(DisplayMode) + "." + display);
+    // the attributes of every property holding other nodes name it the same; written only when it is not what the
+    // attribute says by itself (a list, or for an embedded property forms in place)
+    static void appendDisplay(DisplayMode display, StringBuilder sb, DisplayMode unsaid = DisplayMode.List) {
+        if (display != unsaid) sb.Append(", " + nameof(RelationPropertyAttribute.Display) + " = " + typeof(DisplayMode).Namespace + "." + nameof(DisplayMode) + "." + display);
     }
     static void appendGuidType(GuidValueType kind, StringBuilder sb) {
         if (kind != GuidValueType.AnyGuid) sb.Append(", " + nameof(GuidPropertyAttribute.GuidType) + " = " + typeof(GuidValueType).Namespace + "." + nameof(GuidValueType) + "." + kind);
