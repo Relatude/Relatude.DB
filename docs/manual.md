@@ -71,6 +71,20 @@ each concept builds on the last.
 
 36. [Background tasks and the scheduler](#36-background-tasks-and-the-scheduler) · [36.1 jobs](#361-jobs) · [36.2 schedules](#362-schedules) · [36.3 the Scheduler page](#363-the-scheduler-page) · [36.4 tasks of your own](#364-tasks-of-your-own)
 
+**Part VII — Websites**
+
+37. [What Relatude.DB.Web is](#37-what-relatudedbweb-is)
+38. [Setting up a site](#38-setting-up-a-site) · [who the visitor is](#who-the-visitor-is) · [the request's stores](#the-requests-stores)
+39. [The page model](#39-the-page-model) · [users and groups](#users-and-groups) · [templates](#templates)
+40. [Pages, addresses and URLs](#40-pages-addresses-and-urls) · [the home page](#the-home-page)
+41. [Answering a request](#41-answering-a-request) · [stored files](#stored-files) · [finding content another way](#finding-content-another-way)
+42. [What renders a page](#42-what-renders-a-page) · [code defaults](#code-decides-code-defaults) · [templates](#the-page-decides-templates) · [selectors](#deciding-per-request-selectors)
+43. [MVC views, controllers and Razor Pages](#43-mvc-views-controllers-and-razor-pages)
+44. [Any IResult: Blazor, JSON and the rest](#44-any-iresult-blazor-json-and-the-rest)
+45. [Reading the content](#45-reading-the-content)
+46. [Field marks](#46-field-marks)
+47. [HTML utilities](#47-html-utilities)
+
 ---
 ---
 
@@ -5103,8 +5117,10 @@ Optional overrides:
 
 ### The middleware that serves it
 
-Nothing maps an endpoint for these URLs: you add a middleware. It is about thirty lines around
-`TryParseUrlForContent` and `FileHandler.HandleFileAsync`:
+A site on Relatude.DB.Web needs none of this: `MapRelatudeWeb()` serves its pages and files
+([chapter 41](#41-answering-a-request)). Without it, nothing maps an endpoint for these URLs: you
+add a middleware. It is about thirty lines around `TryParseUrlForContent` and
+`FileHandler.HandleFileAsync`:
 
 ```csharp
 public class RelatudeDBMiddleware(RequestDelegate next) {
@@ -6809,7 +6825,7 @@ nothing. `--projecttype` picks the kind of application:
 | Type | What it writes | Suited for |
 |---|---|---|
 | `csharp_web_react_ts` (default) | `Backend/`, an ASP.NET Core minimal API on Relatude.DB, and `Client/`, a React + TypeScript + Vite app that calls it under `/api` | Interactive web applications where a browser client talks to an API |
-| `csharp_web_mvc` | One ASP.NET Core MVC project: controllers and Razor views rendered on the server, with a title and description per page | Content websites with page navigation and SEO, and no JavaScript build step |
+| `csharp_web_mvc` | One ASP.NET Core MVC project on Relatude.DB.Web ([Part VII](#part-vii-websites)): pages in a tree with URLs, each rendered on the server by a Razor view chosen by its type, with a title and description per page, and a sign-in | Content websites with page navigation and SEO, and no JavaScript build step |
 
 Both need the .NET 11 SDK, and the React type also needs Node.js 20 or newer.
 `relatude new --list-types` prints the same list, and `--json` makes it machine readable.
@@ -9127,6 +9143,1744 @@ db.EnqueueTask(new ThumbnailTask { NodeId = pictureId });
 - `GetTaskLogId` and `DescribeTask` name a task in the Tasks log and among the database's activities.
 
 ---
+---
+
+# Part VII — Websites
+
+## 37. What Relatude.DB.Web is
+
+Relatude.DB.Web is the web layer for a site on Relatude.DB. Pages are nodes in a tree, every URL is a
+page or a stored file, and each page renders on the server by its type or its template: an MVC view,
+a controller, a Razor Page or any `IResult`. It is a class library with no entry point: your ASP.NET
+Core application hosts it.
+
+It is MIT licensed and ships as the NuGet package `Relatude.DB.Web`, on the same version as
+Relatude.DB: it depends on the `Relatude.DB.Server` package of its own version.
+
+| Part | What it gives you | Namespace | Chapter |
+| --- | --- | --- | --- |
+| Setup | `AddRelatudeWeb()`, `UseRelatudeWeb()`, `MapRelatudeWeb()`, `AddWebModel()` | global | [38](#38-setting-up-a-site) |
+| The page model | `IItem`, `IPage` and the page tree `RTree`, `ISite`, `ITemplate` and its kinds, users and groups | `Relatude.DB.Web.Models` | [39](#39-the-page-model) |
+| URLs | the page tree as the site's URLs, the home page, addresses | `Relatude.DB.Web` | [40](#40-pages-addresses-and-urls) |
+| The request | `RelatudeRequest`: the visitor, the culture, what the URL addresses, the stores to read with | `Relatude.DB.Web` | [41](#41-answering-a-request) |
+| Rendering | a URL to a page, rendered by a view, a controller, a Razor Page or an `IResult` | `Relatude.DB.Web.Rendering` | [42](#42-what-renders-a-page)–[45](#45-reading-the-content) |
+| Field marks | `relatude-for` and `RelatudeField`: where a page shows each field | `Relatude.DB.Web` | [46](#46-field-marks) |
+| HTML utilities | a fast HTML reader and rewriter | `Relatude.DB.Web.Html` | [47](#47-html-utilities) |
+
+Content types are C# interfaces, relations are small marker classes, and every read and write goes
+through a `NodeStore`, as in the rest of this manual. This part assumes Parts I to III.
+
+`relatude new MySite --projecttype csharp_web_mvc` makes a site on the package
+([chapter 31](#31-the-command-line-tool)): page types, a home page seeded at the first start, URLs
+from the page tree, a view per type and a cookie sign-in.
+
+[Relatude.CMS](https://cms.relatude.com) is built on Relatude.DB.Web. It adds the interface editors
+work in, with drafts, previews and editing in place. A site on Relatude.DB.Web takes it by adding
+its package and changing a few calls, and its database, types, views and URLs stay as they are. The
+CMS manual's [Upgrading a site on Relatude.DB.Web](https://cms.relatude.com/manual.html#upgrading-a-site-on-relatudedbweb)
+says which calls.
+
+## 38. Setting up a site
+
+### The smallest setup
+
+Six lines in `Program.cs` make a working site:
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+builder.AddRelatudeWeb().AddMvcRendering();
+
+var app = builder.Build();
+app.UseRelatudeWeb();
+app.MapRelatudeWeb();
+app.Run();
+```
+
+| Call | What it does |
+| --- | --- |
+| `AddRelatudeWeb()` | adds Relatude.DB, the request context `RelatudeRequest`, content routing, which turns a URL into a page or a stored file, and the request timer ([Timing a page](#timing-a-page)) |
+| `.AddMvcRendering()` | renders pages with MVC views and controllers; `.AddRazorPagesRendering()` adds Razor Pages |
+| `UseRelatudeWeb()` | starts the database and its admin UI (`UseRelatudeDB()`) |
+| `MapRelatudeWeb()` | answers every URL the database knows: it renders the page or sends the file |
+
+The calls are in the global namespace, so they need no `using`. `MapRelatudeWeb()` throws if
+`AddRelatudeWeb()` was not called.
+
+### What the defaults give you
+
+With this setup the site:
+
+- keeps its database in `relatude.data/` and its settings in `relatude.settings/relatude.db.json`,
+  both in the project folder, and creates them on the first start
+  ([chapter 12](#12-registering-the-model--the-admin-ui));
+- serves the admin UI at `/relatude.db`;
+- gives a page with the address `spring-service` the URL `/spring-service`, and serves nothing at `/`
+  until it has a home page ([chapter 40](#40-pages-addresses-and-urls));
+- sends stored files, such as images and video, at the URLs `db.GetUrl(file)` makes;
+- leaves every URL the database does not know to the rest of the application, which ends in a 404.
+
+### A first page
+
+A page needs three more pieces: a content type, its registration, and something to render it.
+
+```csharp
+// Models/IArticle.cs: a content type is an interface; Relatude.DB writes the class
+using Relatude.DB.Nodes;
+using Relatude.DB.Web.Models;
+
+namespace BikeShop.Models;
+
+public interface IArticle : IPage {
+    [HtmlProperty] string Body { get; set; }
+}
+```
+
+```csharp
+// Program.cs
+using BikeShop.Models;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.AddRelatudeDB(o => o.OnDatamodelInit = (dm, _) => {
+    dm.AddWebModel();       // IItem, IPage, the templates and what they build on
+    dm.Add<IArticle>();     // the site's own types
+});
+builder.AddRelatudeWeb()
+    .AddMvcRendering()
+    .AddRendering(o => o.RenderRazorView<IArticle>());   // articles render with the view "Article"
+
+var app = builder.Build();
+app.UseRelatudeWeb();
+app.MapRelatudeWeb();
+app.Run();
+```
+
+```cshtml
+@* Views/Shared/Article.cshtml *@
+@using BikeShop.Models
+@model IArticle
+<h1>@Model.Name</h1>
+@Html.Raw(Model.Body)
+```
+
+An article needs an address to have a URL. This creates one on the first start:
+
+```csharp
+builder.AddRelatudeDB(o => o.OnStoreOpenBackground = db => {
+    if (db.Query<IArticle>().Count() > 0) return;
+    var article = db.CreateAndInsert<IArticle>(a => {
+        a.Name = "Spring service";
+        a.Body = "<p>Bring your bike in before the season starts.</p>";
+    });
+    db.UpdateAddress(article.Id, "spring-service");
+});
+```
+
+`GET /spring-service` now renders `Views/Shared/Article.cshtml` with the article as its model.
+Calling `AddRelatudeDB` twice is fine: every call configures the same options.
+
+### The options
+
+Each option below adds to the smallest setup, in any order.
+
+#### Configuring the database
+
+`AddRelatudeWeb()` adds Relatude.DB with its defaults. To configure it, call `AddRelatudeDB(o => …)`
+yourself, before or after, as often as you like. A site uses these most:
+
+| Option | Use it to | Example |
+| --- | --- | --- |
+| `OnDatamodelInit` | register content types in code | `(dm, _) => dm.AddWebModel()` |
+| `CreateUrlManager` | shape the URLs: a home page, a page tree, domains ([chapter 40](#40-pages-addresses-and-urls)) | `_ => new DefaultUrlManager(new() { FallbackRootId = homeId })` |
+| `OnStoreInit` | register transaction plugins and task runners before the store opens | `db => db.RegisterTransactionPlugin(new PageAddressPlugin())` |
+| `OnStoreOpenBackground` | seed content and warm caches after the store opens, off the request path | `db => Seeder.SeedIfEmpty(db)` |
+| `DefaultDataFolderPath` | keep `relatude.data/` and `relatude.settings/` outside the project folder | `"D:/sites/bikeshop"` |
+
+[Options and events in Program.cs](#options-and-events-in-programcs) lists the rest, and
+[A library hooks in with services, not callbacks](#a-library-hooks-in-with-services-not-callbacks)
+says how a library adds its own types, plugins and seeds without them.
+
+#### Registering content types
+
+Register content types in code, as above, or as *datamodel sources* in the admin UI. The two add up:
+the sources load first, then `OnDatamodelInit` runs.
+
+In code:
+
+- `dm.AddWebModel()` adds the page model:
+  - `IItem`, `IPage`, `IBlocks`, `ISite`, the page tree `RTree`, `ITemplate` and its three kinds;
+  - the users and groups, `IWebUser` and `IWebUserGroup`;
+  - the Relatude.DB types all of these build on, `Relatude.DB.Native.Models` (`IId`, `IName`,
+    users, groups, collections, cultures).
+- `dm.AddNamespace<IArticle>()` adds every type in the namespace of `IArticle`. `dm.Add<IArticle>()`
+  adds that type and the types it refers to.
+
+A datamodel source takes the node types of one namespace in one assembly, so the page model and the
+Relatude.DB types it builds on each need a source of their own:
+
+```json
+"DatamodelSources": [
+  { "Id": "<unique guid>", "Name": "Native",    "Namespace": "Relatude.DB.Native.Models", "Type": "CompiledTypes", "Reference": "Relatude.DB.NodeStore" },
+  { "Id": "<unique guid>", "Name": "Web",       "Namespace": "Relatude.DB.Web.Models",    "Type": "CompiledTypes", "Reference": "Relatude.DB.Web" },
+  { "Id": "<unique guid>", "Name": "Bike shop", "Namespace": "BikeShop.Models",           "Type": "CompiledTypes", "Reference": null }
+]
+```
+
+[Two ways to register a datamodel](#two-ways-to-register-a-datamodel) has the rules: every source
+needs a unique `Id`, and every base interface of a type must be in the datamodel, or the store does
+not start.
+
+#### Choosing how pages render
+
+Add the rendering systems the site uses, one call each:
+
+| Call | Adds | Needed for |
+| --- | --- | --- |
+| `AddMvcRendering()` | MVC controllers and views (`AddControllersWithViews()`) | pages rendered by a view or a controller |
+| `AddRazorPagesRendering()` | Razor Pages (`AddRazorPages()`) | pages rendered by a Razor Page |
+| `AddRendering(o => …)` | code defaults per type, selectors and template kinds ([chapter 42](#42-what-renders-a-page)) | deciding in code |
+
+With none of them, stored files, `IResult` targets and `GetContent<T>()` still work. Your own
+`AddControllersWithViews(o => …)` or `AddRazorPages()` works beside these calls. They configure the
+same MVC, so its filters and options apply to content requests too.
+
+#### The request pipeline
+
+The smallest setup leaves the middleware order to ASP.NET Core. A real site adds static files, its
+own routes and a fallback. This order works:
+
+```csharp
+var app = builder.Build();
+
+app.UseRelatudeWeb();                        // first: while the database opens, requests get a progress page
+app.UseStaticFiles();                        // before routing, so a static file never looks for content
+app.UseRouting();
+app.UseAuthentication();                     // middleware after UseRouting runs for content requests too
+app.UseAuthorization();
+
+app.MapGet("/api/status", () => "ok");       // explicit routes win over content
+app.MapRelatudeWeb();                        // pages and stored files
+app.MapFallback(() => Results.NotFound());   // what neither answers
+
+app.Run();
+```
+
+`UseRelatudeWeb()` calls `UseRelatudeDB()`. If you call both, the database still starts once.
+
+#### Who the visitor is
+
+Authentication is ASP.NET Core's: cookies, Identity, OpenID Connect or whatever the site uses. The
+site needs to know one thing: which user node the visitor is. The store then reads as that user, so
+the read access set on content, by group, applies ([Read access](#read-access)).
+
+Users are `IWebUser` nodes and groups are `IWebUserGroup` nodes ([Users and
+groups](#users-and-groups)). `dm.AddWebModel()` adds both types.
+
+Sign a user in with `RelatudePrincipal.For` (namespace `Relatude.DB.Web`). It writes the user's id,
+name and email as claims, and the names of the groups the user is a direct member of as roles. Here
+the site's own controller checks the user name or email and the password stored on the user. The
+store lower-cases a `Username` when it is written and keeps an `Email` as it was written, so look an
+email up lower-cased and then as typed:
+
+```csharp
+// Program.cs
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o => o.LoginPath = "/login");
+// …
+app.UseAuthentication();
+app.MapControllers();                        // the site's own routes, such as POST /login
+app.MapRelatudeWeb();
+```
+
+```csharp
+// Controllers/AccountController.cs (SignInAsync is in Microsoft.AspNetCore.Authentication)
+public class AccountController(RelatudeRequest current) : Controller {
+    [HttpPost("/login")]
+    public async Task<IActionResult> Login(string login, string password) {
+        var typed = login.Trim();
+        var lower = typed.ToLowerInvariant();
+        var db = current.AdminDB;   // a sign-in reads users whatever their read access
+        var user = db.Query<IWebUser>().Where(u => u.Username == lower).Execute().FirstOrDefault()
+            ?? db.Query<IWebUser>().Where(u => u.Email == lower).Execute().FirstOrDefault()
+            ?? db.Query<IWebUser>().Where(u => u.Email == typed).Execute().FirstOrDefault();
+        if (user == null || !user.Password.Verify(password)) return Unauthorized();
+        await HttpContext.SignInAsync(RelatudePrincipal.For(user, CookieAuthenticationDefaults.AuthenticationScheme));
+        return Redirect("/");
+    }
+}
+```
+
+`[Authorize(Roles = "Mechanics")]` then works on the site's own controllers. A sign-in for a user node
+the store does not have counts as anonymous.
+
+A page or file the visitor may not read sends an anonymous visitor to sign in, and refuses a
+signed-in one with 403 or the scheme's access-denied page ([chapter 41](#41-answering-a-request)).
+Without an authentication scheme, it answers as if it did not exist.
+
+`AddRelatudeWeb(o => …)` changes how a request is read:
+
+| Option | Default | Change it to |
+| --- | --- | --- |
+| `UserId` | the `NameIdentifier` claim as the node id, else the user whose email is in the `Email` claim | find the user another way, such as from a header a gateway sets |
+| `CultureCode` | the URL's culture. For a URL that names none, such as `/`, the page's own: the user's preferred culture when the page has a version in it, none when it has one in no culture, else the first culture it has one in. For a URL that is no page, the user's preferred culture, else none | choose the culture by host name or cookie |
+| `LoginRedirect` | `true` | `false`: content the visitor may not read answers as if it did not exist |
+
+```csharp
+builder.AddRelatudeWeb(o => {
+    o.CultureCode = current => current.Http.Request.Host.Host.EndsWith(".no") ? "nb-NO" : "en-GB";
+    o.UserId = (http, relatude) => Guid.TryParse(http.Request.Headers["X-User-Id"], out var id) ? id : null;
+});
+```
+
+`UserId` is asked before the request knows its visitor, so it gets the `HttpContext` and the
+application's `IRelatudeDB`. `CultureCode` gets the request, and may read its `User`, `Url` and
+`CultureOfPage`. The request's stores read in the culture, so they throw until it is chosen.
+
+### The request's stores
+
+`NodeStore` (namespace `Relatude.DB.Nodes`) is the whole data API. A store always reads as someone,
+and its name says who. In a request, inject `RelatudeRequest` (namespace `Relatude.DB.Web`). Code
+with no request injects `IRelatudeDB` (namespace `Relatude.DB.NodeServer`,
+[chapter 12](#12-registering-the-model--the-admin-ui)).
+
+| Store | Reads as | Use it in |
+| --- | --- | --- |
+| `RelatudeRequest.VisitorDB` | the visitor: their read access, the request's culture, published content only | controllers, views and services in a request |
+| `RelatudeRequest.AdminDB` | the same request with access checks off: its culture first, then what is in no culture or only in another | trusted code in a request, such as a sign-in; never to render content for the visitor |
+| `IRelatudeDB.AdminDB` | the master admin: no access checks, published content, no culture | hosted services, jobs and other code with no request |
+| `IRelatudeDB.AsUser(id, culture)`, `AsAnonymous(culture)` | a user, or a visitor who is not signed in | emails, feeds and caches made for visitors outside a request |
+| `RelatudeDBRuntime.AdminDB` | the master admin | places without dependency injection |
+
+```csharp
+public class NewsController(RelatudeRequest current) : Controller {
+    public IActionResult Index() => View(current.VisitorDB.Query<IArticle>().Page(0, 10).Execute());
+}
+
+public class Warmup(IRelatudeDB relatude) : BackgroundService {
+    protected override async Task ExecuteAsync(CancellationToken stop) {
+        while (!relatude.IsOpen) await Task.Delay(500, stop);       // false until the database has opened
+        var published = relatude.AdminDB.Query<IArticle>().Count(); // as the master admin
+    }
+}
+```
+
+A store in a culture reads only what is in that culture, unless it is made with
+`CultureFallbacks()` ([chapter 29](#29-cultures-visibility-and-scoped-stores)). So on a site with
+languages, `VisitorDB` does not read what is in no culture, such as the users, and
+`IRelatudeDB.AdminDB`, which reads in none, does not read the pages. The request's `AdminDB` reads
+both.
+
+There is one `RelatudeRequest` per request, and each member is worked out the first time you use
+it:
+
+| Member | What it is |
+| --- | --- |
+| `VisitorDB`, `AdminDB` | the store as the visitor, and the same with access checks off |
+| `FileDB` | the store to read the stored file the URL addresses with, the visitor's. Null when the URL is no file or the visitor may not read it |
+| `User`, `UserId`, `IsAuthenticated` | the signed-in visitor's `IWebUser` node, or null. A sign-in naming a user the store does not have gives null |
+| `AuthenticateAsync()` | reads the visitor's identity now, as the authentication middleware would. Call it first in code that runs during routing, before that middleware ([Which route wins](#which-route-wins)) |
+| `CultureCode` | the culture the request reads in |
+| `CultureOfPage(preferred)` | the culture the URL's page is read in: the URL's, else the page's own, with `preferred` first |
+| `Url`, `Node` | what the URL addresses, and that node read as the visitor |
+| `ParseUrl(context)` | the URL taken apart as another context reads it |
+| `AccessDenied`, `CanRead(key)` | whether the URL's page or file exists but the visitor may not read it, and whether the visitor may read a node |
+| `Content`, `Render` | the page with its template, and what renders it ([chapter 45](#45-reading-the-content)) |
+| `GetUrl(node)`, `GetUrl(file)`, `GetUrl(file, adjustment)` | URLs for links and pictures, read through `VisitorDB`; each takes `absolute: true` |
+| `GetDynamicImageHtml(file, …)` | a picture cropped to whatever size the page shows it at ([Pictures cropped in the browser](#pictures-cropped-in-the-browser)) |
+| `Preview`, `PreviewVersions`, `PreviewTime`, `PreviewNodes`, `PreviewTemplates` | what an editing system above previews in this request ([An editing system on top](#an-editing-system-on-top)); null on a site alone |
+| `Http`, `IsOpen` | the `HttpContext`, and whether the database is open yet |
+
+A read by id (`Get`, `TryGet`) applies the visitor's read access, as queries and relation ends do: a
+node the visitor may not read is not found. Unlike a query, it still finds a node marked deleted.
+
+### What AddRelatudeWeb registers
+
+Besides `RelatudeRequest` (scoped) and `IRelatudeDB` (singleton), three singletons are worth
+knowing: `ContentResolver`, which you subclass to find content another way
+([chapter 41](#finding-content-another-way)), and the two options instances, `RelatudeRequestOptions`
+and `ContentRenderingOptions`, which every setup call configures. To replace a service, register your
+own before or after `AddRelatudeWeb()`.
+
+### Everything together
+
+A bike shop with a page tree, its home page at `/`, a code default for every page type and a
+selector. Its page types are `IHomePage : ISite` (a site, at the top of its page tree), and
+`ISectionPage`, `IProductPage` (with a `bool InStock`) and `ILandingPage`, each an `IPage`.
+
+```csharp
+using BikeShop.Models;
+using Relatude.DB.Web;
+using Relatude.DB.Web.Models;
+using Relatude.DB.Web.Rendering;
+
+var homeId = new Guid("6f0c2a9e-3b7d-4e51-8a26-d94c1f0b7e35");   // the home page has a fixed id
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.AddRelatudeDB(o => {
+    o.OnDatamodelInit = (dm, _) => {
+        dm.AddWebModel();                            // pages, their tree (RTree) and templates
+        dm.AddNamespace<IHomePage>();                // the site's page types
+    };
+    o.CreateUrlManager = _ => new DefaultUrlManager(new DefaultUrlManagerOptions {
+        Parents = [new UrlParentRelation { ParentRelationName = nameof(RTree) }],   // /products/bikes/trail-one
+        FallbackRootId = homeId,                                                       // the home page at "/"
+    });
+    o.OnStoreOpenBackground = db => {                // the home page, on the first start
+        if (!db.TryGet<IHomePage>(homeId, out _)) db.CreateAndInsert<IHomePage>(h => h.Name = "Home", homeId);
+    };
+});
+
+builder.AddRelatudeWeb()
+    .AddMvcRendering().AddRazorPagesRendering()
+    .AddRendering(o => o
+        .Select((http, m) => http.Request.Query["format"] == "json"       // ?format=json: any page as JSON
+            ? new ResultTarget((_, c) => Results.Json(new { c.Content.Id, c.Content.Name }))
+            : null)
+        .RenderRazorView<IHomePage>("Home")
+        .RenderMvcController<ISectionPage>("Section")
+        .RenderRazorView<IProductPage>(p => p.InStock ? "Product" : "ProductSoldOut")
+        .RenderRazorPage<ILandingPage>("Landing")
+        .RenderRazorView<IPage>("Default"));        // any other page
+
+var app = builder.Build();
+
+app.UseRelatudeWeb();
+app.UseStaticFiles();
+app.UseRouting();
+app.MapRelatudeWeb();
+app.MapFallback(() => Results.NotFound("No page here."));
+
+app.Run();
+```
+
+Once the tree below the home page is built:
+
+```text
+/                                        the home page, with the view Home
+/products                                a section page, with SectionController.Index
+/products/bikes/trail-one                a product, with the view Product, or ProductSoldOut
+/products/bikes/trail-one?format=json    the selector: the page's id and name as JSON
+```
+
+A template a page names wins over its code default ([Templates](#templates)).
+
+## 39. The page model
+
+### Content types
+
+Content types build on `IItem`. Routable content is an `IPage`. Both are in the namespace
+`Relatude.DB.Web.Models`:
+
+```csharp
+[Node(Id = "…", Abstract = true)]
+public interface IItem : IId, IName { }          // from Relatude.DB: Guid Id, and an indexed string Name
+
+[Node(Id = "…", Abstract = true)]
+public interface IPage : IItem {
+    string MetaTitle { get; set; }
+    string MetaDescription { get; set; }
+    bool ShowInMenu { get; set; }                   // true by default, indexed
+    bool ShowInTree { get; set; }                   // true by default, indexed
+    Reference<ITemplate> Template { get; set; }     // the page's template, or none
+    RTree.Parent Parent { get; }                    // the page above it in the page tree
+    RTree.Children Children { get; }                // the pages below it
+    Embedded<EmbeddedFile> PageFiles { get; }       // files kept with the page
+}
+
+[Relation(Id = "…", DisallowCircularReferences = true)]
+public class RTree : OneToMany<IPage, IPage> {    // the page tree
+    public class Parent : One { }
+    public class Children : Many { }
+}
+```
+
+`IItem` and `IPage` are *abstract*: no node is of either type itself, only of a type built on them.
+`ShowInMenu` is yours to read when you build menus, and `ShowInTree` is for an editor's view of the
+tree: Relatude.CMS leaves a page and its branch out of its content tree when it is off.
+
+A node's name is its `Name`, from Relatude.DB's `IName` ([Node names](#node-names-iname)). Every
+type with a name inherits that one property: content through `IItem`, and users, groups, cultures
+and sites too. So one query sorts or searches them all by name.
+
+A site declares its own content types on top of them:
+
+```csharp
+using Relatude.DB.Nodes;
+using Relatude.DB.Web.Models;
+
+namespace BikeShop.Models;
+
+public interface IArticle : IPage {
+    string Intro { get; set; }
+    [HtmlProperty] string Body { get; set; }
+}
+
+public interface INewsList : IPage {
+    int PageSize { get; set; }
+}
+```
+
+Creating, reading and changing them is plain Relatude.DB:
+
+```csharp
+var article = db.Create<IArticle>();     // not stored yet
+article.Name = "Spring service";
+article.Intro = "Bring your bike in before the season.";
+db.Insert(article);
+db.AddRelation<IPage>(newsListId, p => p.Children, article.Id);   // below the news list in the page tree
+
+var loaded = db.Get<IArticle>(article.Id);
+loaded.Intro = "Changed.";
+db.Update(loaded);                       // a changed node is stored only by Update
+
+var latest = db.Query<IArticle>().OrderByMetaDescending(m => m.CreatedUtc).Take(10).Execute();
+```
+
+- `Template` is a `Reference<ITemplate>`. Read it with `.TryGet(out var template)` or `.IsSet()`, and
+  set it with `.Set(id)` before you save the page.
+- Relation ends, such as `Parent` and `Children`, are objects, not collections. Change them with
+  `db.SetRelation`, `AddRelation` and `RemoveRelation`, never by assignment
+  ([chapter 14](#14-relating-nodes)).
+
+Every page has its place in one tree, `RTree`: `Parent` is the page above it and `Children` the pages
+below. The URL manager builds URLs from it when it is listed among the URL parents
+([chapter 40](#40-pages-addresses-and-urls)). Do not declare another `Parent` or `Children` on a page
+type: the datamodel refuses a property declared twice in a type's hierarchy ("declared by more than
+one interface"), and the store does not start. For another tree, such as documents in folders, make
+a relation of your own and give its ends other names. `RTree` refuses circles: a page cannot be moved
+below itself.
+
+What may be made of your own types is said on `[Node]`. `Abstract = true` makes a base type that no
+node is of itself, such as a shared base for the site's pages. `InnerNode = true` makes a type whose
+nodes live only inside another node, in an embedded property, such as a page's blocks. The database
+refuses a node of either kind where it is not allowed
+([Abstract types and inner node types](#optional-abstract-types-and-inner-node-types)).
+
+```csharp
+using Relatude.DB.Datamodels.Properties;
+using Relatude.DB.Nodes;
+using Relatude.DB.Web.Models;
+
+[Node(Id = "0c6f6f4e-5d1a-4c55-9f4b-2b9c1a7e4d10", Abstract = true)]
+public interface IShopPage : IPage { }               // every page of the shop is one of its kinds
+
+[Node(Id = "a8e2d4b1-77c3-4e0a-b6f5-3d91c2e8f047")]
+public interface ILandingPage : IShopPage {
+    [EmbeddedProperty(IncludeTypes = IncludeTypeOptions.DescendingTypesOnly)]
+    Embedded<PageBlock> Blocks { get; }               // blocks of any type built on PageBlock
+}
+
+public abstract class PageBlock {                     // an abstract class is abstract without saying so
+    public Guid Id { get; set; }
+}
+
+[Node(Id = "5b17e0c9-2f84-4d6a-a3e1-8c40f9d2b765", Title = "Text", InnerNode = true)]
+public class TextBlock : PageBlock {
+    public string Heading { get; set; } = "";
+    public string Text { get; set; } = "";
+}
+```
+
+**Give every type a fixed id.** A type without `[Node(Id = "…")]` gets its id from its full name, and
+its properties get theirs from the type's. Rename the type or move it to another namespace, and the
+stored nodes are left with a type the datamodel no longer has: their values are gone from the site,
+and templates that name the type point at nothing ([Templates](#templates)). Pin a new Guid on each
+type from the start, as above, and never change it. The page model's own types all have fixed ids.
+
+### The other base types
+
+| Type | Extends | Members | Use |
+| --- | --- | --- | --- |
+| `ISite` | `ISystemCollection`, `IPage` | `Cultures`, and those of a page | a site: a collection of content with its cultures, and the page at the top of its tree |
+| `IBlocks` | `IItem` | none | an empty abstract base for content that is not a page, such as shared blocks |
+| `IWebUser` | `ISystemUser` | `Name`, `Email`, `Username`, `Password`, `AllowCloudSignIn`, `Forename`, `Surname`, `Company`, `JobTitle`, `Mobile`, `CultureCode`, `Meta` | a person who signs in |
+| `IWebUserGroup` | `ISystemUserGroup` | `Name`, and from Relatude.DB `UserMembers`, `GroupMembers`, `GroupMemberships` | a group of users |
+
+A site is both a collection and a page. Let your home page type extend `ISite`, as in
+[Everything together](#everything-together), and each home page is a site at the top of its own
+tree. A node belongs to one collection or none, and a site's `Cultures` names the cultures it is in
+(none means any). A site never limits what code reads: shared content, such as templates, is in no
+site and is read from every one.
+
+### Users and groups
+
+On `IWebUser`, `Email`, `Username` and `Mobile` are unique when not empty. `Username` is trimmed and
+lower-cased when written, so compare it in lower case; `Email` is kept as written. `CultureCode` is
+the user's preferred culture, such as `nb-NO`, which the request's default culture follows
+([Who the visitor is](#who-the-visitor-is)). `Name` is Relatude.DB's indexed `IName.Name`, so you
+can query and sort users by name. A user's groups are `Memberships`, from Relatude.DB's
+`ISystemUser`. `AllowCloudSignIn` is read by Relatude.CMS, which can sign a user in with Relatude
+Cloud.
+
+`Password` is Relatude.DB's `PasswordValue` ([Passwords](#passwords)). The store hashes it
+(Argon2id) when the user is written, refuses one shorter than 8 characters, and never sends it out of
+the server.
+
+```csharp
+user.Password.SetPassword(typed);                 // hashed when the user is written
+db.Update(user);
+var ok = db.Get<IWebUser>(id).Password.Verify(typed);
+```
+
+Groups are what read access names ([Read access](#read-access)). A page whose read access is a
+group of riders is there for the riders alone, and the store reads a request as its visitor, so the
+site needs no code for it:
+
+```csharp
+db.UpdateMeta(clubPage.Id, nameof(IInnerNodeMeta.ReadAccess), ridersGroup.Id);
+```
+
+### Templates
+
+A template is a layout chosen for a page. If every page of a type looks the same, you need no
+template: code says what renders the type ([chapter 42](#42-what-renders-a-page)). If there is a
+choice, say between a standard and a wide article layout, each choice is a template, and the page
+points at the one it uses:
+
+```text
+the page                        the template                      the code
+"Spring service", an IArticle   "Article, wide"
+  Template ──────────────────►    ViewName  = "ArticleWide" ────►  Views/Shared/ArticleWide.cshtml,
+                                  NodeTypes = [IArticle]            rendered with the page as its model
+```
+
+Templates are nodes, created like other content. Each template has:
+
+| Field | What it is |
+| --- | --- |
+| `NodeTypes` | the ids of the page types it is for. A type includes the types derived from it, so `IPage` means every page. Empty means any type, as the last choice. |
+| its kind | what renders it: the template's own node type, one of those below |
+
+| Kind | Renders with | Its fields |
+| --- | --- | --- |
+| `IRazorViewTemplate` | a Razor view, with the page as its model | `ViewName`: a view name found the MVC way, or a path such as `~/Views/Pages/Article.cshtml` |
+| `IMvcControllerTemplate` | an action of one of the site's conventionally routed controllers | `Controller` (without the `Controller` suffix), and `Action` (`Index` when blank) |
+| `IRazorPageTemplate` | a Razor Page | `PagePath`, the page's path below the pages root, such as `/Landing` |
+| `ITemplate`, a plain template | only a selector in `Program.cs` ([Deciding per request: selectors](#deciding-per-request-selectors)) | |
+
+All are in `Relatude.DB.Web.Models`, and `AddWebModel()` adds them. A template of a kind of your own
+is a node type built on `ITemplate` ([A template kind of your own](#a-template-kind-of-your-own)).
+
+A page uses the template it points at. That template must list the page's type, or one it is built
+on, in `NodeTypes` (or list none); a page pointing at a template that does not fit it fails when it is
+requested. A page that points at none is rendered by the template whose `NodeTypes` lists its type
+most closely, or by its code default ([chapter 42](#42-what-renders-a-page)).
+
+In code, a template is created like any other node:
+
+```csharp
+Guid typeOf<T>() => db.Datastore.Datamodel.NodeTypesByFullName[typeof(T).FullName!].Id;
+
+var wide = db.CreateAndInsert<IRazorViewTemplate>(t => {
+    t.Name = "Article, wide";
+    t.ViewName = "ArticleWide";
+    t.NodeTypes = [typeOf<IArticle>()];
+});
+
+var article = db.CreateAndInsert<IArticle>(p => {
+    p.Name = "Spring service";
+    p.Template.Set(wide.Id);
+});
+```
+
+Two things to know:
+
+- **A view name in a template ties content to code.** Rename `ArticleWide.cshtml` and every template
+  that names it breaks. A check logs every name that no longer exists when the database opens and
+  whenever templates change ([Mistakes are caught early](#mistakes-are-caught-early)).
+- **`NodeTypes` holds type ids.** If `IArticle` has no fixed id and you rename or move it, the
+  templates that list it point at nothing. Pin your types' ids ([Content types](#content-types)).
+
+## 40. Pages, addresses and URLs
+
+A URL is never stored. A page has an **address**, one path segment such as `spring-service`, and the
+store's URL manager builds the URL from it. The same manager turns a requested URL back into the
+page, so the two directions always agree. [Chapter 18](#18-urls-and-the-url-manager) describes the
+URL manager and every option it has; this chapter is about the URLs of a site of pages.
+
+### One address, one URL
+
+```csharp
+var article = db.CreateAndInsert<IArticle>(a => a.Name = "Spring service");
+db.UpdateAddress(article.Id, "spring-service");
+
+db.GetUrl(article);                    // "/spring-service"
+```
+
+A request for `/spring-service` now reaches the article ([chapter 41](#41-answering-a-request)). With
+nothing configured:
+
+- every page answers at `/{address}`;
+- an address is unique across the site, so a second `spring-service` is saved as `spring-service-2`;
+- a page without an address has no readable URL, and `GetUrl` gives it an id-based one under
+  `/assets/`;
+- `/` addresses nothing until the site has a home page ([below](#the-home-page)).
+
+### The page tree as the site's URLs
+
+`Parents` names the relation that leads from a page to its parent. For pages that is `RTree`, the
+page tree every `IPage` has ([chapter 39](#39-the-page-model)). A page's URL is then the addresses of
+its ancestors followed by its own, below the root:
+
+```csharp
+using Relatude.DB.Web;
+using Relatude.DB.Web.Models;
+
+builder.AddRelatudeDB(o => o.CreateUrlManager = _ => new DefaultUrlManager(new DefaultUrlManagerOptions {
+    FallbackRootId = HomeId,
+    Parents = [new UrlParentRelation { ParentRelationName = nameof(RTree) }],   // IPage's Parent and Children
+}));
+```
+
+```text
+Home (the root)            /
+├─ Products                /products
+│  └─ Bikes                /products/bikes
+│     └─ Trail One         /products/bikes/trail-one
+└─ News                    /news
+   └─ Bikes                /news/bikes
+```
+
+- **An address only has to be unique among its siblings.** Both `bikes` pages above are fine.
+- **The path is not stored.** Moving a page, or renaming a section, changes every URL below it at
+  once.
+- **The root's own address is not part of the URLs:** `/products`, not `/home/products`.
+- **Several relations** can lead to a parent, such as pages under pages and documents under pages.
+  List them all in `Parents`, in priority order.
+
+The same options can be set in the database's settings, in the admin UI or in `relatude.db.json`
+under `LocalSettings.UrlOptions`. A URL manager made by `CreateUrlManager` replaces them entirely:
+
+```json
+"UrlOptions": {
+  "FallbackRootId": "7e1a0001-5eed-4c0d-9a11-000000000001",
+  "Parents": [ { "ParentRelationName": "RTree" } ]
+}
+```
+
+Add the relation before you set the child's address, so the store checks the address against the
+right siblings:
+
+```csharp
+db.AddRelation<IPage>(products.Id, p => p.Children, bikes.Id);
+db.UpdateAddress(bikes.Id, "bikes");
+```
+
+### The home page
+
+`FallbackRootId` makes a page the root of the site. The root answers `/`, so it is the home page.
+The root is chosen by id, so create the home page with a fixed one:
+
+```csharp
+public static readonly Guid HomeId = new("7e1a0001-5eed-4c0d-9a11-000000000001");
+
+new DefaultUrlManagerOptions { FallbackRootId = HomeId }
+db.CreateAndInsert<IHomePage>(p => p.Name = "Home", HomeId);
+```
+
+```text
+/                  the home page
+/spring-service    the article, as before
+```
+
+Let the home page's type extend `ISite`, so the home page is the site as well as the top of its
+tree ([The other base types](#the-other-base-types)).
+
+#### Several sites, one per domain
+
+`Domains` gives each host a root, its own home page. A host serves the pages below its root, and the
+root answers `/`:
+
+```csharp
+new DefaultUrlManagerOptions {
+    Parents = [new UrlParentRelation { ParentRelationName = nameof(RTree) }],
+    Domains = [
+        new UrlDomain { Host = "www.bikes.no", RootId = bikesHome },
+        new UrlDomain { Host = "www.skis.no", RootId = skisHome },
+    ],
+    FallbackRootId = bikesHome,   // localhost, staging and any other host
+}
+```
+
+```text
+https://www.bikes.no/products   the products page below bikesHome
+https://www.skis.no/products    the products page below skisHome
+http://localhost:5000/products  the fallback root's: bikesHome
+```
+
+Pages store nothing about their domain, so the same database runs locally unchanged. With domains,
+`db.GetUrl(page, absolute: true)` gives `https://www.skis.no/products`. Without them there is no
+host to add, and the URL stays relative.
+
+### Good addresses
+
+**Slugs.** An address holds plain ASCII only: of what it is given, the store keeps `a`–`z`, `0`–`9`,
+`-`, `_` and `/`, in lower case ([Address uniqueness](#address-uniqueness)). `UrlUtil.ToSlug`
+(namespace `Relatude.DB.Web`) makes a readable one from a name. It lower-cases the name, spells `æ`,
+`ø`, `å` and letters with accents in `a`–`z`, and turns everything else into single dashes:
+
+```csharp
+UrlUtil.ToSlug("Blåbær og Øl");   // "blabaer-og-ol"
+UrlUtil.ToSlug("Café Crème!");    // "cafe-creme"
+UrlUtil.ToSlug("!!!");            // "", as nothing is left
+```
+
+**Collisions** are the store's job. A URL is one page's: when an address would give two pages the
+same URL, the store adds `-2`, or another number if that is taken. Code that sets an address never
+checks for collisions; read the address back if you need it. Languages, drafts and a parent that is
+not published follow the same rule ([Where the path comes from](#where-the-path-comes-from)): two
+pages never share a URL, one page's own language versions may, and a draft's address leaves the
+published page's URL alone until it is published.
+
+**Moves.** A move changes where a page is, and so its URL, but changes only a relation, which checks
+nothing. Check the moved page again where it lands:
+
+```csharp
+db.RemoveRelation<IPage>(oldParent.Id, p => p.Children, page.Id);
+db.AddRelation<IPage>(newParent.Id, p => p.Children, page.Id);
+var td = new TransactionData();
+td.CheckAddresses([page.Id]);     // of a branch moved whole, its top is enough
+db.Execute(td);
+```
+
+Changing a page's address changes its URL, and links to the old URL of a published page stop
+working. In code, use `db.UpdateAddress`. To read the address as a property, declare a getter-only
+member marked `[AddressProperty]`:
+
+```csharp
+public interface IArticle : IPage {
+    [AddressProperty] string Slug { get; }      // the page's address, read-only
+    [HtmlProperty] string Body { get; set; }
+}
+```
+
+#### Addresses kept in step with the name
+
+A page can have its address made from its name and kept in step with it. The mark is Relatude.DB's
+(`AutoAddress`), and the store follows it whoever writes the name
+([An address that follows the name](#an-address-that-follows-the-name)):
+
+```csharp
+db.UpdateAutoAddress(page, true);      // made from the name now, and kept in step with it
+db.UpdateAutoAddress(page, false);     // set by hand from now on
+```
+
+A page with drafts loses the mark when it is first published, so the URL people have linked to stays
+when it is renamed later. A page without revisions is published from the start and keeps the mark
+until you take it off.
+
+#### An address for every new page
+
+A transaction plugin can give every new page an address made from its name, once:
+
+```csharp
+using Relatude.DB.Common;
+using Relatude.DB.Nodes;
+using Relatude.DB.Transactions;
+using Relatude.DB.Web;
+using Relatude.DB.Web.Models;
+
+public class PageAddressPlugin : NodeTransactionPlugin<IPage> {
+    public override void OnBeforeNodeAction(NodeKey key, NodeOperation operation, Transaction transaction, NodeHelper<IPage> helper) {
+        if (operation is NodeOperation.InsertOrFail or NodeOperation.InsertIfNotExists
+            && helper.GetProperty(p => p.Name) is string { Length: > 0 } name) {
+            transaction.UpdateAddress(key, UrlUtil.ToSlug(name));
+        }
+        base.OnBeforeNodeAction(key, operation, transaction, helper);
+    }
+}
+
+// Program.cs
+builder.AddRelatudeDB(o => o.OnStoreInit = db => db.RegisterTransactionPlugin(new PageAddressPlugin()));
+```
+
+The plugin acts on inserts only, so renaming a page does not move it, and links to it keep working.
+It reads the name from the insert, so set the name before you call `db.Insert`. `CreateAndInsert`
+inserts the page empty and sets its values in a separate update, which this plugin ignores.
+
+### Making URLs
+
+Make every URL when the page is rendered, never store one. In a request, `RelatudeRequest` makes them
+as the visitor's store does:
+
+```cshtml
+@inject RelatudeRequest Current
+@foreach (var child in Model.Children) {
+    <a href="@Current.GetUrl(child)">@child.Name</a>
+}
+<img src="@Current.GetUrl(Model.Picture, new FileAdjustmentImage { Width = 400 })" alt="">
+```
+
+A link in an `[HtmlProperty]` survives when the page it points to is renamed or moved. The store
+keeps the link by the page's id and writes the current URL into every read
+([Links inside HTML and Markdown](#182-links-inside-html-and-markdown)).
+
+The other options, a base path, trailing slashes, URLs that carry the page's id, and where file URLs
+live and how they look, are the URL manager's ([chapter 18](#18-urls-and-the-url-manager)).
+
+## 41. Answering a request
+
+### The default
+
+`app.MapRelatudeWeb()` is all it takes. For a request that no other route answers, it asks the URL
+manager once what the URL addresses, and answers by what it finds:
+
+```text
+GET /products/bikes/trail-one
+       │
+       ▼
+  the URL manager: what does this URL address?
+       │
+       ├── a page ──────────────────────►  rendered; a page nothing renders falls through
+       ├── a stored file ───────────────►  sent, with range requests and caching
+       ├── a page or file the visitor ──►  a login redirect, or 403 once signed in
+       │   may not read
+       └── nothing ─────────────────────►  the request goes on: other routes, MapFallback, or a 404
+```
+
+[Chapter 42](#42-what-renders-a-page) covers how a page is rendered, and [Stored files](#stored-files)
+how a file is sent.
+
+With the article from [chapter 40](#40-pages-addresses-and-urls):
+
+```text
+GET /spring-service               Views/Shared/Article.cshtml, with the article as its model
+GET /assets/{token}/photo.jpg     the photo
+GET /no-such-page                 MapFallback, or a 404
+```
+
+#### Who reads the page
+
+Content is read as the visitor: anonymous, or the signed-in user
+([Who the visitor is](#who-the-visitor-is)). The visitor must be an `IWebUser` node of the database. A
+sign-in cookie that names a user the database does not have, such as one from before the database was
+made again, reads as anonymous.
+
+The URL is taken apart as the master admin, so a page that exists is told apart from one the
+visitor may not read:
+
+| The page or file is | The answer |
+| --- | --- |
+| published, and the visitor may read it | the page, or the file |
+| unpublished, or marked deleted | as if it did not exist: the request goes on |
+| one the visitor may not read, the visitor anonymous | a challenge: the login page of the default authentication scheme |
+| one the visitor may not read, the visitor signed in | forbidden: 403, or the scheme's access-denied page |
+
+With `RelatudeRequestOptions.LoginRedirect` set to `false`, or with no authentication scheme to
+challenge with, a page the visitor may not read is answered as if it did not exist. A stored file
+gets the answer its page gets.
+
+Read the page in your own code through the request's stores, `RelatudeRequest.VisitorDB` for what
+the visitor sees ([The request's stores](#the-requests-stores)). A read by id (`Get`, `TryGet`)
+applies read access, as queries and relation ends do, so a node the visitor named by id, in a query
+string for example, is found only if the visitor may read it.
+
+#### Pages in languages
+
+On a site with languages a page's version in each culture can have an address of its own, so its URL
+names the culture, and the request reads in it. A URL that names none, such as `/`, reads the page in
+its own culture: the signed-in user's preferred one when the page has a version in it, none when it
+has a version in no culture, else the first culture it has a version in.
+`RelatudeRequestOptions.CultureCode` replaces that rule
+([Who the visitor is](#who-the-visitor-is)), and `RelatudeRequest.CultureCode` says what was chosen.
+
+### Which route wins
+
+- **Explicit routes win.** The content routes are catch-alls on `{**url}`, the lowest precedence, so
+  `app.MapGet("/search", …)` answers `/search` even when a page has the address `search`.
+- **Static files come first** when `UseStaticFiles()` runs before `UseRouting()`. A request for
+  `/css/site.css` then never asks the database.
+- **Everything else falls through** to the host's other routes, `MapFallback`, or a 404.
+- **While the database opens**, Relatude.DB answers every request with a progress page.
+
+`MapRelatudeWeb()` maps one route for each rendering system you added (`AddMvcRendering()`,
+`AddRazorPagesRendering()`), and one more for stored files and `ResultTarget`s. Each route answers
+only the URLs whose target it renders, so they never compete. It throws when `AddRelatudeWeb()` was
+not called.
+
+The URL is resolved during routing, the first time a route asks, and the answer is kept for the
+rest of the request. Routing runs before the authentication middleware, so the routes read the
+sign-in themselves first. Do not resolve content in a middleware of your own placed before
+`UseRouting()`.
+
+### Stored files
+
+Images, video and downloads are served by the same routes as pages. Make their URLs with `GetUrl`:
+
+```cshtml
+@inject RelatudeRequest Current
+<img src="@Current.GetUrl(Model.Picture)" alt="">
+<img src="@Current.GetUrl(Model.Picture, new FileAdjustmentImage { Width = 400 })" alt="">
+<video src="@Current.GetUrl(Model.Film)" controls></video>
+```
+
+- **Variants**, such as a resized image or a converted video, are made the first time they are
+  requested ([Asset URLs](#181-asset-urls-files-variants-and-deeplinks)). One that takes a while,
+  such as a frame of a video, answers a placeholder picture until it is made. The placeholder is not
+  cached.
+- **A picture of a video** is a frame: `GetUrl(Model.Film, new FileAdjustmentImage { Width = 800 })`
+  gives the video's poster frame, else the frame a tenth of the way in.
+- **Range requests** get `206 Partial Content`, which video and audio players need to seek. This
+  works for files on local disk. A file on blob storage is sent whole.
+- **Caching.** A file or a finished variant may be cached for 30 days. Its URL changes when the file
+  does.
+- **Read access.** A file of a page the visitor may not read gets the same answer as the page.
+
+`RelatudeRequest.GetDynamicImageHtml(file, maxWidth, maxHeight, options)` writes a picture the browser
+crops to whatever size the page shows it at, read as the visitor
+([Pictures cropped in the browser](#pictures-cropped-in-the-browser)):
+
+```cshtml
+<div class="card-picture">
+    @Current.GetDynamicImageHtml(Model.Picture, 1200, 1200)
+</div>
+```
+
+### Options
+
+#### A part of the site only
+
+`MapRelatudeWeb` takes a route pattern. Combine it with a base path for the URLs, and the database
+answers below `/site` while the rest of the application keeps every other path:
+
+```csharp
+builder.AddRelatudeDB(o => o.CreateUrlManager = _ => new DefaultUrlManager(new DefaultUrlManagerOptions { PrimaryBaseAddress = "/site" }));
+
+app.MapRelatudeWeb("site/{**url}");
+```
+
+#### Finding content another way
+
+`ContentResolver.Resolve` is the one place where a URL becomes content. Override it to find content
+another way, such as an older URL scheme or links of your own. `base.Resolve` keeps the default,
+and `Match(node)` gives any node its template or code default, as a URL would:
+
+```csharp
+using Relatude.DB.NodeServer;
+using Relatude.DB.Web.Models;
+using Relatude.DB.Web.Rendering;
+
+// ?page=<page id> shows any published page to the shop's staff; everything else resolves by URL
+public sealed class PageByIdResolver(IRelatudeDB relatude, ContentRenderingOptions options)
+    : ContentResolver(relatude, options) {
+
+    protected override ContentMatch? Resolve(HttpRequest request) {
+        if (request.HttpContext.User.IsInRole("Staff")
+            && Guid.TryParse(request.Query["page"].ToString(), out var id)
+            && RequestOf(request.HttpContext).AdminDB.TryGet<IPage>(id, out var page)) {
+            return Match(page);
+        }
+        return base.Resolve(request);
+    }
+}
+
+// Program.cs, before or after AddRelatudeWeb()
+builder.Services.AddSingleton<ContentResolver, PageByIdResolver>();
+```
+
+`ContentResolver` is a singleton, so an override keeps no state of its own. The protected
+`RequestOf(http)` gives the request's `RelatudeRequest`, with the URL taken apart (`Url`), the node
+read as the visitor (`Node`) and the request's stores. `Match` throws for a page whose template is
+not made for its type, or when two templates or code defaults fit it equally
+([Mistakes are caught early](#mistakes-are-caught-early)). The file a URL addresses is not resolved
+here, so files are always found by URL.
+
+#### Another router beside it
+
+A site that also routes an older system maps its own transformer beside `MapRelatudeWeb()`. Let it
+answer only URLs the database does not address. Then content, files included, always comes first,
+and the two never answer the same URL:
+
+```csharp
+using Microsoft.AspNetCore.Mvc.Routing;
+using Relatude.DB.Web;
+using Relatude.DB.Web.Rendering;
+
+// LegacyRouter is your own router for the older URLs
+public sealed class LegacyRouting(RelatudeRequest current, ContentResolver content, LegacyRouter legacy) : DynamicRouteValueTransformer {
+    public override async ValueTask<RouteValueDictionary> TransformAsync(HttpContext http, RouteValueDictionary values) {
+        await current.AuthenticateAsync();   // routing runs before the authentication middleware
+        var ours = content.GetContent(http) != null || content.GetFile(http) != null || content.IsDenied(http);
+        return !ours && legacy.TryRoute(http, values) ? values : null!;   // null: no match
+    }
+}
+
+// Program.cs
+builder.AddRelatudeWeb().AddMvcRendering();
+builder.Services.AddScoped<LegacyRouting>();
+app.MapRelatudeWeb();
+app.MapDynamicControllerRoute<LegacyRouting>("{**url}");
+```
+
+Call `AuthenticateAsync()` before you ask the resolver. Its answer is kept for the whole request, so
+asking before the visitor is known would read every page as an anonymous visitor.
+
+For a host that builds its routing from scratch, `MvcContentRouteTransformer.TrySetRouteValues` sets
+the route values for MVC targets.
+
+### An editing system on top
+
+A site works as it is. An editing system on top, such as Relatude.CMS, changes what some requests
+read by registering services the site layer asks for. Each is optional, and none is registered on a
+site alone:
+
+| Service | What it changes |
+| --- | --- |
+| `IRequestPreviews` | what a request previews (`RequestPreview`): unpublished versions read in place of the published ones, the time the site is read at, older versions of nodes. `VisitorDB` and `AdminDB` read so, and `RelatudeRequest.Preview` and the other `Preview…` members say what |
+| `IRequestFileReader` | a user who may read the request's stored files besides its visitor, such as an editor's browser asking for a draft's picture. `FileDB` reads as that user then |
+| `IFieldMarks` | which pages mark the fields they show ([chapter 46](#46-field-marks)) |
+| `ITemplateCheck` | problems of template nodes the rendering checks do not know of, such as a template kind of the editing system's own |
+
+A page that reads through the request's stores needs no code of its own for a preview. Code that
+reads through `IRelatudeDB` does not see one.
+
+### Timing a page
+
+Add `?rdebug=timer` to a page's URL to see what it costs. A panel at the page's top left shows the
+time the request took, the store's queries, the nodes retrieved and the nodes not found in the
+cache. Links on the page to the same site keep the parameter, so you can click on through the
+site.
+
+- It works for any GET answered with HTML, for any visitor, with nothing to configure:
+  `AddRelatudeWeb()` adds it.
+- The counts are the whole store's while the request runs. Two timed requests at once both show
+  zeros, so time one page at a time.
+
+## 42. What renders a page
+
+Two things can say what renders a page: **code**, once per page type, or a **template** the page
+names ([Templates](#templates)). A site can use either or both. Code is the simplest: one line per
+type, and nothing in the database. Templates are for pages that choose between layouts.
+
+For each request, the first of these that gives an answer renders the page:
+
+1. **A selector.** Selectors see every request, in the order you add them
+   ([below](#deciding-per-request-selectors)).
+2. **The page's own template**, when it names one. It must be made for the page's type.
+3. **The closest template or code default** for the page's type, with two rules for ties
+   ([below](#both-together)).
+4. **The view named after the type**, when `ViewPerType()` is on.
+5. **Nothing.** The page is not rendered, and the request goes on to `MapFallback` or a 404.
+
+The page's template is checked before the selectors run. A page whose own template is not made for
+its type, or whose type two templates fit equally, fails the request even when a selector would
+have rendered it ([Mistakes are caught early](#mistakes-are-caught-early)).
+
+All of this is configured in `AddRendering(o => …)`, on one `ContentRenderingOptions` for the whole
+application (namespace `Relatude.DB.Web.Rendering`). `AddRendering` may be called more than once,
+and each call adds to the same options.
+
+### Code decides: code defaults
+
+A code default says what renders every page of a type that has no template:
+
+```csharp
+builder.AddRelatudeWeb()
+    .AddMvcRendering().AddRazorPagesRendering()
+    .AddRendering(o => o
+        .RenderRazorView<IHomePage>("Home")             // Views/Shared/Home.cshtml
+        .RenderRazorView<IArticle>()                    // no name: the type's, so Views/Shared/Article.cshtml
+        .RenderMvcController<ISectionPage>("Section")   // SectionController.Index
+        .RenderRazorPage<ILandingPage>("Landing")       // Pages/Landing.cshtml
+        .RenderRazorView<IPage>("Default"));            // every other page
+```
+
+| Call | Renders the type with |
+| --- | --- |
+| `RenderRazorView<IArticle>()` | the view `Article`: the type's name without its `I` |
+| `RenderRazorView<IArticle>("ArticleWide")` | the view `ArticleWide` |
+| `RenderRazorView<IProductPage>(p => p.InStock ? "Product" : "SoldOut")` | a view chosen per page, or none for `null` |
+| `RenderMvcController<INewsList>("News")` | `NewsController.Index`; `("News", "List")` for another action |
+| `RenderRazorPage<ILandingPage>("Landing")` | `Pages/Landing.cshtml` |
+| `RenderResult<IFeedPage>((http, feed) => Results.Text(…))` | any `IResult`: JSON, a Blazor component, a file ([chapter 44](#44-any-iresult-blazor-json-and-the-rest)) |
+| `Render<ICampaign>(c => c.Live ? new RazorViewTarget("Live") : new RazorViewTarget("Teaser"))` | any target, chosen per page |
+
+A default covers its type and every type derived from it. The closest type wins:
+
+```text
+IPage ◄── IArticle ◄── INews        RenderRazorView<IPage>("Default")
+                                    RenderRazorView<IArticle>()
+
+an INews         → "Article"     IArticle is one step up, IPage two
+an IProductPage  → "Default"     only the IPage default covers it
+```
+
+A second default for the same type replaces the first. A default that decides per page and returns
+`null` leaves that page unrendered. Code defaults work for any content type with an address, not
+only pages; templates are for pages alone.
+
+`ViewPerType()` suits sites where every type has a view named after it. Content that nothing else
+renders gets that view, so an `IFaqPage` renders with `FaqPage`. It is off by default, and needs
+`AddMvcRendering()`.
+
+### The page decides: templates
+
+Templates need no code. A template renders by its kind: a view template renders its view, a
+controller template its action, and a Razor Page template its page ([Templates](#templates)). A
+kind of your own renders as you say ([below](#a-template-kind-of-your-own)). A page without a
+template gets the template made for its type: the one whose `NodeTypes` is closest to the page's
+type, chosen the same way as code defaults.
+
+So when every page of a type looks the same, one template for the type is enough. To let a page
+choose, make more than one template for the type. A page must then choose, since neither template is
+closer than the other:
+
+```text
+templates "article" and "article-wide", both for IArticle
+
+an IArticle with Template = "article-wide"   → ArticleWide.cshtml
+an IArticle with Template = "article"        → Article.cshtml
+an IArticle with no template                 → error: both fit equally, so the page has to choose
+```
+
+The store refuses to save such a page without a template, so whoever saves it sees the problem, not
+visitors. The check applies when a page is updated, not when it is inserted, so code that inserts
+pages should set their template in the insert.
+
+### Both together
+
+A page without a template of its own gets the closest template or code default. Two rules settle
+ties:
+
+- **A template wins over a code default that is just as close.** A type can be taken over by making
+  a template for it, with no change to the code.
+- **A template made for no types comes last**, after every code default. It is the layout for
+  whatever nothing else covers.
+
+```text
+IPage ◄── IArticle ◄── INews        code:       RenderRazorView<IArticle>()      for IArticle
+                                    templates:  "news"                           for INews
+                                                "fallback"                       for no type
+
+an INews         → template "news"        the closest
+an IArticle      → RenderRazorView        the only one for IArticle itself
+an IProductPage  → template "fallback"    nothing closer; a template for no type is last
+                                          (with RenderRazorView<IPage>("Default") added: "Default")
+```
+
+### Deciding per request: selectors
+
+A selector looks at the request before anything else, for every page. The first selector that
+returns a target wins. Return `null` to pass the page on:
+
+```csharp
+.AddRendering(o => o
+    .Select((http, m) => http.Request.Query["view"] == "print" && m.Content is IArticle ? new RazorViewTarget("ArticlePrint") : null)
+    .Select((http, m) => http.Request.Query["format"] == "json" ? new ResultTarget((_, c) => Results.Json(new { c.Content.Name })) : null))
+```
+
+Print views, A/B tests and a theme per site all start here. A selector that needs a service takes it
+from `http.RequestServices`.
+
+A selector is also how code overrides a template, and the only way a plain `ITemplate` renders. It
+tells templates apart by name or id:
+
+```csharp
+.AddRendering(o => o
+    // every page with the template "Campaign": a Blazor component
+    .Select((http, m) => m.Template?.Name == "Campaign"
+        ? new ResultTarget((_, c) => new RazorComponentResult<CampaignPage>(new { Content = c.Content }))
+        : null)
+    // per page: a long article gets another view; null leaves the page to its template
+    .Select((http, m) => m.Template?.Name == "Article" && m.Content is IArticle { Body.Length: > 20_000 } ? new RazorViewTarget("ArticleLong") : null))
+```
+
+A template's name is data and may change. For a template that always renders the same way, a kind of
+its own is sturdier.
+
+### A template kind of your own
+
+A site adds a kind of template by deriving from `ITemplate` and saying what renders it. Register the
+interface with the site's other content types, and templates of the new kind are created like the
+built-in ones:
+
+```csharp
+public interface IJsonTemplate : ITemplate {
+    string Fields { get; set; }
+}
+
+.AddRendering(o => o.TemplateKind<IJsonTemplate>(t =>
+    new ResultTarget((http, m) => Results.Json(new { m.Content.Id, m.Content.Name, fields = t.Fields }))))
+```
+
+Kinds of your own are asked in the order you add them, before the built-in view, controller and
+Razor Page kinds, so a kind derived from one of those renders as you say.
+
+### Mistakes are caught early
+
+A wrong setup shows up before a visitor sees it: when a page is saved, and in the log when the site
+starts or a template changes.
+
+| Problem | Saving the page | The log at start | A request |
+| --- | --- | --- | --- |
+| a page's template is not made for its type | refused | | error |
+| a page has no template, and two templates fit its type equally | refused | a note | error |
+| two code defaults fit a type equally (a type with two base types) | refused | error | error |
+| a plain template, and no selector to render it | | error, when there are no selectors | error |
+| a template or code default names a view, action or Razor Page that does not exist | | error | the framework's error |
+| a template lists a type that is not in the datamodel | | warning | |
+| a code default is for a type that is not in the datamodel | | warning | |
+
+The log also reports a target whose rendering system was not added, and a controller action with
+attribute routing ([chapter 43](#43-mvc-views-controllers-and-razor-pages)). A code default that
+decides per page names nothing in advance, so the log cannot check it. The check runs when the
+database opens and again whenever a template is saved; its entries come from the logger category
+`Relatude.DB.Web.Rendering.TemplateCheckService`. `TemplateCheck.Run(store, options, services)`
+runs it on demand, for a health check or a test.
+
+### The targets
+
+Every decision above ends in a target, which names the code that renders the page:
+
+| Target | Needs | What renders |
+| --- | --- | --- |
+| `RazorViewTarget("Article")` | `AddMvcRendering()` | the view, with the page as its model and no controller of your own |
+| `MvcControllerTarget("News", "Index")` | `AddMvcRendering()` | the action, which gets the page through `[FromContent]` |
+| `RazorPageTarget("/Landing")` | `AddRazorPagesRendering()` | the Razor Page, which gets the page through `[FromContent]` |
+| `ResultTarget((http, match) => IResult)` | nothing more | the `IResult` the code returns |
+
+The `Render…` shorthands and the template kinds make targets for you. A selector returns one itself.
+A target whose rendering system was not added is not rendered.
+
+## 43. MVC views, controllers and Razor Pages
+
+### Views
+
+A view renders the page directly, with the page as its model and no controller of your own. MVC
+finds it by name in `Views/Shared`, or by a full path such as `~/Views/Pages/Article.cshtml`. The
+model is the page as the visitor reads it, typed as its own interface, so `@model IArticle` fits
+every page rendered as an `IArticle`, a derived `INews` too. Other services come with `@inject`,
+such as `@inject RelatudeRequest Current` for the visitor's store.
+
+```cshtml
+@* Views/Shared/Article.cshtml, from RenderRazorView<IArticle>() or a view template *@
+@using BikeShop.Models
+@model IArticle
+
+<article>
+    <h1>@Model.Name</h1>
+    <p class="intro">@Model.Intro</p>
+    @Html.Raw(Model.Body)
+</article>
+```
+
+Put the namespaces the views share in `Views/_ViewImports.cshtml`:
+
+```cshtml
+@using BikeShop.Models
+@using Relatude.DB.Web
+@using Relatude.DB.Web.Models
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@addTagHelper *, Relatude.DB.Web
+```
+
+### Controllers
+
+Use a controller when a page needs more than a view: query parameters, a model built from several
+queries, a form. The action gets the page through `[FromContent]`, and other parameters bind as
+usual.
+
+```csharp
+using Microsoft.AspNetCore.Mvc;
+using BikeShop.Models;
+using Relatude.DB.Web;
+using Relatude.DB.Web.Rendering;
+
+// from RenderMvcController<INewsList>("News") or a controller template
+public class NewsController(RelatudeRequest current) : Controller {
+    public IActionResult Index([FromContent] INewsList list, int page = 0) {
+        var articles = current.VisitorDB.Query<IArticle>().Page(page, list.PageSize).Execute();
+        return View(new NewsListModel(list, [.. articles], articles.TotalCount));
+    }
+}
+
+public record NewsListModel(INewsList List, IArticle[] Articles, int TotalCount);
+```
+
+The controller is reached through the page's URL, not a route of its own. Leave out `[Route]` and
+`[ApiController]`: an action with attribute routing cannot be reached this way.
+
+`[FromContent]` (namespace `Relatude.DB.Web.Rendering`) binds the request's page. A parameter of type
+`ContentMatch` gets the page with its template and culture ([chapter 45](#45-reading-the-content)).
+The parameter is `null` when the page is not of the parameter's type. MVC does not validate what it
+binds, as validation would follow every relation of the page. Model validation of the action's other
+parameters works as usual.
+
+### Razor Pages
+
+A Razor Page is named by its path below `Pages/`. Its handler gets the page through `[FromContent]`
+([Controllers](#controllers)), and the `@page` directive needs no route of its own.
+
+```csharp
+// Pages/Landing.cshtml.cs, from RenderRazorPage<ILandingPage>("Landing") or a Razor Page template
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using BikeShop.Models;
+using Relatude.DB.Web.Rendering;
+
+public class LandingModel : PageModel {
+    public ILandingPage? Landing { get; private set; }
+
+    public void OnGet([FromContent] ILandingPage? page) => Landing = page;
+}
+```
+
+```cshtml
+@* Pages/Landing.cshtml *@
+@page
+@model LandingModel
+
+<h1>@Model.Landing?.Headline</h1>
+```
+
+`RenderRazorPage<ILandingPage>("Landing")` and `"/Landing"` both name `Pages/Landing.cshtml`. The
+page also keeps the route Razor Pages gives it, `/Landing`. Requested there it gets whatever
+content that URL addresses, usually none, so `[FromContent]` binds `null`. Handle that case, as
+above, or answer `NotFound()` from the handler.
+
+## 44. Any IResult: Blazor, JSON and the rest
+
+A `ResultTarget` returns any `IResult`, so it needs neither MVC nor Razor Pages. Use it for JSON to
+a headless client, a file, a template engine of your own, or a Blazor component rendered on the
+server.
+
+```csharp
+builder.AddRelatudeWeb()
+    .AddRendering(o => o
+        // JSON for a headless client: a projection, never the node itself
+        .RenderResult<IApiPage>((http, page) => Results.Json(new { page.Id, page.Name }))
+        // RSS, through a class of the site's own
+        .RenderResult<IFeedPage>((http, feed) => Results.Text(FeedWriter.Rss(feed), "application/rss+xml")));
+```
+
+Serialize a projection, never the node itself. A node's relations are enumerable, so a serializer
+handed the node would walk into every related node, and on through theirs.
+
+### Blazor
+
+A Blazor component renders a page through `RazorComponentResult`. The component is a plain one,
+with no `@page`, and gets the page through a parameter named `Content`:
+
+```razor
+@* Components/ArticlePage.razor *@
+@using BikeShop.Models
+<PageTitle>@Content.Name</PageTitle>
+<h1>@Content.Name</h1>
+@((MarkupString)Content.Body)
+<LikeButton ArticleId="@Content.Id" @rendermode="InteractiveServer" />
+
+@code {
+    [Parameter] public IArticle Content { get; set; } = default!;
+}
+```
+
+```csharp
+using Microsoft.AspNetCore.Http.HttpResults;   // RazorComponentResult
+
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+
+builder.AddRelatudeWeb()
+    .AddRendering(o => o
+        .RenderResult<IArticle>((http, article) => new RazorComponentResult<ArticlePage>(new { Content = article })));
+
+app.UseAntiforgery();                           // MapRazorComponents needs it, even for static pages
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+app.MapRelatudeWeb();
+```
+
+Two rules keep this working:
+
+- **Render content pages statically, with interactive islands inside them.** The page is found from
+  the request, which exists only while the component renders on the server. Put interactive parts in
+  child components with their own `@rendermode`, like `LikeButton` above.
+- **Never pass a node into an interactive component.** Its parameters are serialized to the browser
+  or the circuit, and a node's relations would pull in every related node. Pass an id or a small
+  projection. Once the component runs interactively there is no request, so it reads what it needs
+  through `IRelatudeDB` or a service of its own, not through `RelatudeRequest`.
+
+`RazorComponentResult` renders the component as a whole document, outside the host's `App.razor`,
+`Routes.razor` and layout. The component, or a layout component it wraps itself in, must produce
+the `<html>` and `<head>` it needs, and the Blazor script when it has interactive parts.
+
+A `@page "/"` in the host's own Blazor pages hides the site's home page, since a literal route beats
+the content routes' catch-all. So does any `@page` whose route matches the URL of a page.
+
+## 45. Reading the content
+
+The page is found once per request and shared with everything that asks for it:
+
+| Where | How |
+| --- | --- |
+| an action or a page handler | a `[FromContent] IArticle article` parameter, or `[FromContent] ContentMatch match` for the template and culture too |
+| a view, a layout, a tag helper: anywhere with an `HttpContext` | `Context.GetContent<IArticle>()`, or `Context.GetContentMatch()` (namespace `Relatude.DB.Web.Rendering`) |
+| a service | inject `RelatudeRequest` and read `Content`, or `Render` for the target too |
+
+All of them give `null` when the request has no page. `[FromContent]` and `GetContent<T>()` also
+give `null` for a page of another type. The page is read as the visitor, so it is `null` too for a
+page the visitor may not read.
+
+The first of them to ask resolves the URL, and the answer is kept for the request. Ask after the
+visitor is known: in a middleware, place it after `UseAuthentication()`, or call
+`await current.AuthenticateAsync()` on the `RelatudeRequest` first. Asked earlier, the page is read
+as an anonymous visitor for the rest of the request.
+
+A shared layout reads the page for its title, whichever view renders the body:
+
+```cshtml
+@* Views/Shared/_Layout.cshtml *@
+@using Relatude.DB.Web.Models
+@using Relatude.DB.Web.Rendering
+@{
+    var page = Context.GetContent<IPage>();
+    var title = page?.MetaTitle is { Length: > 0 } metaTitle ? metaTitle : page?.Name;
+}
+<title>@(title ?? "Bike shop")</title>
+<meta name="description" content="@page?.MetaDescription">
+```
+
+| `ContentMatch` | Holds |
+| --- | --- |
+| `Content` | the page, as `IItem` |
+| `Template` | its template, the one it names or one found by its type; `null` when it has none |
+| `TemplateByType` | `true` when the template was found by type rather than named by the page |
+| `TypeDefault` | the target its code default gave, or the view `ViewPerType()` names, when it has no template; else `null` |
+| `CultureId`, `CultureCode` | the culture the URL named, such as `nb-NO`; empty for a URL that names none |
+
+A URL that names no culture, such as `/`, is still read in a culture: the page's own
+([Pages in languages](#pages-in-languages)). `RelatudeRequest.CultureCode` is the culture the request
+reads in, whichever way it was chosen.
+
+`ContentMatch` says what renders the page by default. What actually renders it, after the
+selectors, is `RelatudeRequest.Render`: a `ContentRender` of the match and its `Target`.
+
+MVC does not validate a page bound with `[FromContent]`, since validation would follow every
+relation of the page and read every related node.
+
+Read everything else the page shows through the request's stores, as the visitor
+([The request's stores](#the-requests-stores)): relation ends of the page are read as the visitor
+already, and `current.VisitorDB` queries apply the visitor's read access and culture.
+
+## 46. Field marks
+
+A view can say where it shows each field. The element that shows a field's value gets the attribute
+`data-relatude-field`, which names the node and the property. A marked element is that field
+whatever its text, so a formatted price or date, a value with no text of its own, or two fields with
+the same value are told apart surely. An editing system's preview reads the marks to find the field
+a click lands on: Relatude.CMS's opens that field in its editor.
+
+On Relatude.DB.Web alone nothing is written. A page is marked only when a layer above asks for the
+marks for that request (`IFieldMarks`, [An editing system on top](#an-editing-system-on-top)), so
+visitors get the HTML as it would be without them, and marking costs a site nothing until then.
+
+### Marking fields in views
+
+Register the tag helper (`@addTagHelper *, Relatude.DB.Web`) and mark the elements:
+
+```cshtml
+<h1 relatude-for="() => Model.Name">@Model.Name</h1>
+<p class="price" relatude-for="() => Model.Price">@Model.Price.ToString("N0") kr</p>
+<span class="badge" relatude-for="() => Model.InStock">Sold out</span>
+
+@foreach (var article in articles) {
+    <a href="@Current.GetUrl(article)" relatude-for="() => article.Name">@article.Name</a>
+}
+@foreach (var spec in Model.Specifications) {
+    <dd relatude-for="() => spec.Value" relatude-in="Model.Specifications">@spec.Value</dd>
+}
+<a href="@item.Url" relatude-node="item.Id" relatude-property="Name">@item.Name</a>
+```
+
+Inner nodes can hold inner nodes. Mark a field of one with the `Embedded<T>` it is read from, which
+knows the inner nodes down to it, and mark a list's container with the list itself, so there is
+something to point at and add to even when the list is empty:
+
+```cshtml
+<div class="blocks" relatude-node="Model" relatude-property="Blocks">
+    @foreach (var block in Model.Blocks.OfType<ColumnsBlock>()) {
+        <h2 relatude-for="() => block.Heading" relatude-in="Model.Blocks">@block.Heading</h2>
+        <div class="columns" relatude-for="() => block.Columns" relatude-in="Model.Blocks">
+            @foreach (var column in block.Columns) {
+                <p relatude-for="() => column.Text" relatude-in="block.Columns">@column.Text</p>
+            }
+        </div>
+    }
+</div>
+```
+
+| Attribute | What it says |
+|---|---|
+| `relatude-for` | The property the element shows, as an expression. The node is whatever the property is read from: the view's model, a loop variable, or a node reached from either. A view naming a property that is gone does not compile. An embedded property marks the list itself. |
+| `relatude-in` | With `relatude-for`, for a property of an inner node: the `Embedded<T>` the inner node is from, the holder's, or an inner node's for one it holds. |
+| `relatude-node`, `relatude-property` | A node, as itself or its id, and the name of its property, for a view model that holds only the id. |
+
+The tag helper writes `data-relatude-field` only on the pages whose marks are asked for. A
+`relatude-for` expression that reads no property, such as `() => Model`, throws on every page, so
+the mistake shows at once. `RelatudeField.IsShown(Context)` tells a view whether the page is marked.
+A picture written with `RelatudeRequest.GetDynamicImageHtml` is marked as the field it shows.
+
+Code that writes HTML itself marks with `RelatudeField.Attribute` (namespace `Relatude.DB.Web`),
+which gives the attribute with a space before it, or an empty string on a page that is not marked.
+`RelatudeField.ValueOf` gives the value alone, or null:
+
+```csharp
+html.Append("<h3").Append(RelatudeField.Attribute(http, () => article.Name)).Append('>');
+html.Append("<a").Append(RelatudeField.Attribute(http, page.Id, "Name")).Append('>');
+```
+
+### The marks' values
+
+A site built another way, such as a page rendered by a script, writes the attribute itself. Its value
+names the field:
+
+| Value | The field |
+|---|---|
+| `Headline` | A property of the page's own node |
+| `7e1a0001-5eed-4c0d-9a11-000000000001/Name` | A property of another node, by its id |
+| `7e1a0001-…/Specifications/d2f0…/Value` | A property of an inner node: the holder, the embedded property, the inner node's id |
+| `7e1a0001-…/Blocks/9c41…/Columns/03be…/Text` | A property of an inner node's inner node: each step down an embedded property and an inner node in it |
+| `7e1a0001-…/Specifications` | An embedded list, marked whole |
+
+A value of an odd number of parts leaves the node out and is the page's own node's (`Headline`,
+`Specifications/d2f0…/Value`); an even number names the node first. Ids are Guids and properties
+are code names. A field is named at most eight inner nodes deep (`RelatudeField.MaxDepth`). A page
+rendered in the browser that moves to another page without loading says which node it shows now with
+`data-relatude-page` on any element (`""` for a page of no node).
+
+### Marks and the rest of the page
+
+**Lists.** Mark a list whole on the element holding its items. Where a list is empty, show something
+to point at on marked pages alone:
+
+```cshtml
+@if (Model.Specifications.Any() || RelatudeField.IsShown(Context)) {
+    <dl class="specs" relatude-for="() => Model.Specifications">
+        @foreach (var spec in Model.Specifications) { … }
+        @if (!Model.Specifications.Any()) {
+            <dd class="empty-note">No specifications yet</dd>
+        }
+    </dl>
+}
+```
+
+**Values shown twice.** A value shown in several places, such as a page's name in the breadcrumbs and
+its heading, is several marks of one field. Mark each place.
+
+**Caches.** A cache that keeps parts of a page must tell marked pages apart, or a part made for a
+marked page reaches visitors with its marks:
+
+```cshtml
+<cache vary-by="@RelatudeField.IsShown(Context)">
+    <partial name="_Menu" />
+</cache>
+```
+
+## 47. HTML utilities
+
+`Relatude.DB.Web.Html` has a forward-only HTML scanner and a rewriter built on it. Neither builds a
+DOM or allocates per token, so both are cheap enough to run on every response. The rewriter copies
+the document through unchanged apart from what a handler replaces, so hand-tuned markup such as an
+email's keeps its casing, odd attributes and conditional comments.
+
+### Reading
+
+```csharp
+using Relatude.DB.Web.Html;
+
+var images = 0;
+var reader = new HtmlReader(html);
+while (reader.Read()) {
+    if (reader.Kind == HtmlTokenKind.StartTag && reader.Name.Equals("img", StringComparison.OrdinalIgnoreCase)) images++;
+}
+```
+
+`HtmlReader` is a `ref struct` over a `ReadOnlySpan<char>`. Each call to `Read()` moves to the next
+token, which has:
+
+- a `Kind`: `Text`, `StartTag`, `EndTag`, `Comment`, `Doctype`, `CData` or `ProcessingInstruction`;
+- its `Name`, its source text `Raw`, its `Start` and `End` offsets, `IsSelfClosing` and
+  `CommentData`;
+- for a start tag, `Attributes`, which `foreach` lists with their `Name`, `Value` (still
+  entity-encoded) and `Quote`.
+
+The bodies of `script`, `style`, `textarea` and `title` are read as text.
+
+### Rewriting
+
+`HtmlRewriter.Rewrite` copies HTML through and splices in only what a handler changes. A handler can
+rewrite attribute values, insert markup before a tag, and replace text. `Rewrite` is generic over
+the handler, so a handler written as a `struct` costs no virtual calls; a class works too.
+
+```csharp
+// adds a campaign to every external link in an article body
+sealed class CampaignLinks(string campaign) : IHtmlRewriteHandler {
+    public string? RewriteAttribute(ReadOnlySpan<char> tag, ReadOnlySpan<char> attribute, ReadOnlySpan<char> value) =>
+        tag.Equals("a", StringComparison.OrdinalIgnoreCase)
+        && attribute.Equals("href", StringComparison.OrdinalIgnoreCase)
+        && value.StartsWith("https://")
+            ? string.Concat(value, value.Contains('?') ? "&amp;" : "?", "utm_campaign=", campaign)
+            : null;                                    // null leaves the value as it is
+
+    public string? InsertBefore(ReadOnlySpan<char> tag, bool isEndTag) => null;
+}
+
+var html = HtmlRewriter.Rewrite(article.Body, new CampaignLinks("spring"));
+```
+
+| Member | Does |
+| --- | --- |
+| `IHtmlRewriteHandler.RewriteAttribute` | a new value for an attribute, or `null` |
+| `IHtmlRewriteHandler.TryWriteAttribute` | the same, written into an `HtmlValueWriter` without allocating (optional) |
+| `IHtmlRewriteHandler.InsertBefore` | markup to insert before a start or end tag, or `null` |
+| `IHtmlRewriteHandler.OnText`, `RewriteText` | see or replace text, still entity-encoded, outside `script`, `style`, `textarea` and `title` (optional) |
+| `HtmlRewriteOptions` | `RewriteInsideConditionalComments` (on) and `MaxConditionalDepth` (4), for Outlook's conditional comments in email |
+| `HtmlRewriter.ToText(html)` | the visible text: tags stripped, the bodies of `script`, `style`, `textarea` and `title` dropped, whitespace collapsed, entities decoded |
+| `HtmlEntities.Encode`, `Decode` | escape the five HTML special characters; decode numeric and common named entities, leaving unknown ones as written |
+
+A new attribute value is HTML source, as the value it replaces was: the writer escapes only what
+would end the attribute (a quote, or for an unquoted value whitespace and `>`), so write `&` as
+`&amp;`, as the example does. Markup from `InsertBefore` and text from `RewriteText` are written
+exactly as given, so encode anything a user supplied with `HtmlEntities.Encode` first.
+
+`HtmlRewriter.ToText` suits search snippets and meta descriptions:
+
+```csharp
+var text = HtmlRewriter.ToText(article.Body);
+article.MetaDescription = text.Length > 160 ? text[..157] + "…" : text;
+```
+
+### Adding markup to a page
+
+`HtmlInjector.InsertBeforeLastBodyEnd(html, markup)` (namespace `Relatude.DB.Web`) puts markup just
+before a page's last `</body>`, as the reader sees the page, so a `</body>` in a script or a comment
+does not count. It answers `null` for a page with none.
+
+`HtmlInjectionStream` does the same to a response as it is written. Wrapped round the response body
+in a middleware, it holds a 200 page that is HTML in UTF-8 and not compressed, up to 16 MB, and
+writes it out with the markup in it and a `Content-Length` to match. Anything else, an image, JSON,
+a redirect, a compressed or a very large page, goes through untouched. With `everyPage: true` a 404
+or an error page gets the markup too. The markup is asked for as the page is written, so it can say
+what the request found out. The request timer ([Timing a page](#timing-a-page)) adds its panel this
+way:
+
+```csharp
+using Microsoft.AspNetCore.Http.Features;
+using Relatude.DB.Web;
+
+app.Use(async (http, next) => {
+    var body = http.Features.Get<IHttpResponseBodyFeature>()!;
+    var injecting = new HtmlInjectionStream(body.Stream, http.Response, "<script src=\"/js/chat.js\" async></script>");
+    var feature = new StreamResponseBodyFeature(injecting, body);
+    http.Features.Set<IHttpResponseBodyFeature>(feature);
+    try {
+        await next(http);
+        await feature.CompleteAsync();
+        await injecting.CompleteAsync(http.RequestAborted);   // writes the held page
+    } finally {
+        http.Features.Set(body);
+    }
+});
+```
+
+---
 
 ## Where to look when this manual runs out
 
@@ -9147,6 +10901,7 @@ answer a question, or does not match your build, start with these files in the
 | GraphQL endpoints | `src/Relatude.DB.GraphQL/` |
 | AI and Relatude Services | The interfaces in `src/Relatude.DB.DataStore/` (`AI/`, `Imaging/`, `FileToText/`, `Translation/`, `IPLookup/`, `SMS/`, `Email/`); the hosted services' clients in `src/Relatude.DB.Providers/` |
 | Tasks, jobs and the scheduler | The task queue and `TaskRunner<T>` in `src/Relatude.DB.DataStore/Tasks/`; jobs and schedules in `Tasks/Scheduling/`; the built-in jobs in `src/Relatude.DB.DataStoreLocal/DataStores/DataStoreLocal.Jobs.cs` |
+| Websites (Relatude.DB.Web) | `src/Relatude.DB.Web/`: the setup calls in `WebExtensions.cs` and `Rendering/RenderingExtensions.cs`, the page model in `Models/`, the request in `RelatudeRequest.cs`, rendering in `Rendering/` |
 
 For measured performance, see the [vector index benchmarks](vector-matrix.html): the three vector
 engines compared by corpus size and cache budget, with throughput, recall, restart cost and memory.

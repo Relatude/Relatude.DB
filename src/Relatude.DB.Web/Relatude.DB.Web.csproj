@@ -27,7 +27,7 @@
 	</ItemGroup>
 	<ItemGroup>
 		<None Include="README.md" Pack="true" PackagePath="" Condition="Exists('README.md')" />
-		<None Include="skill\SKILL.md" Pack="true" PackagePath="skill" Condition="Exists('skill\SKILL.md')" />
+		<None Include="..\..\.claude\skills\relatude-web\SKILL.md" Pack="true" PackagePath="skill\" />
 	</ItemGroup>
 	<ItemGroup>
 		<InternalsVisibleTo Include="Relatude.DB.Web.Tests" />
