@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<OutputType>Library</OutputType>
+		<!-- .NET 11's web SDK gives a library its own hot reload assets, which clash with the app's in every site referencing it -->
+		<EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
+		<IsPackable>true</IsPackable>
+		<RootNamespace>Relatude.DB.Web</RootNamespace>
+		<PackageId>Relatude.DB.Web</PackageId>
+		<Version>1.2.13.51</Version>
+		<Authors>Ole Gulbrandsen</Authors>
+		<Description>Websites on Relatude.DB: pages in a tree with URLs, templates and content rendering by MVC views, controllers, Razor Pages or any IResult, users and groups, and the request's view of the database. The base Relatude.CMS is built on.</Description>
+		<PackageTags>Database Web CMS MVC Razor</PackageTags>
+		<PackageProjectUrl>https://www.github.com/relatude/relatude.db</PackageProjectUrl>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+	</PropertyGroup>
+	<!-- Compiled against Relatude.DB's source here; packed with -p:RelatudeDBPackageVersion=<version>, it depends on the
+	     Relatude.DB.Server package of that very version instead, as no "Relatude.DB.NodeServer" package exists. -->
+	<ItemGroup Condition="'$(RelatudeDBPackageVersion)' == ''">
+		<ProjectReference Include="..\Relatude.DB.NodeServer\Relatude.DB.NodeServer.csproj" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(RelatudeDBPackageVersion)' != ''">
+		<PackageReference Include="Relatude.DB.Server" Version="[$(RelatudeDBPackageVersion)]" />
+	</ItemGroup>
+	<ItemGroup>
+		<None Include="README.md" Pack="true" PackagePath="" Condition="Exists('README.md')" />
+		<None Include="skill\SKILL.md" Pack="true" PackagePath="skill" Condition="Exists('skill\SKILL.md')" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Relatude.DB.Web.Tests" />
+	</ItemGroup>
+</Project>

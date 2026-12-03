@@ -34,6 +34,7 @@
     <Project Path="src/Relatude.DB.Providers/Relatude.DB.Providers.csproj" />
     <Project Path="src/Relatude.DB.TextIndex/Relatude.DB.TextIndex.csproj" />
     <Project Path="src/Relatude.DB.VectorIndex/Relatude.DB.VectorIndex.csproj" Id="769f8091-3dd8-4107-9bf8-4bad46082faa" />
+    <Project Path="src/Relatude.DB.Web/Relatude.DB.Web.csproj" />
   </Folder>
   <Folder Name="/Plugins/">
     <Project Path="src/Relatude.DB.FFMpeg/Relatude.DB.FFMpeg.csproj" />
