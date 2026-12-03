@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Relatude.DB.Server" Version="__PACKAGE_VERSION__" />
+    <PackageReference Include="Relatude.DB.Web" Version="__PACKAGE_VERSION__" />
   </ItemGroup>
 
   <!-- On publish, build the React client into wwwroot so one deployment holds both. -->

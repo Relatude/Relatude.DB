@@ -1,17 +1,15 @@
-using __NAMESPACE__.Middleware;
-using Relatude.DB.NodeServer;
+using Relatude.DB.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Relatude.DB is configured by relatude.settings/relatude.db.json. Model classes live in the
 // __NAMESPACE__.Models namespace (see Models/README.md) and become node types when the app starts.
-builder.AddRelatudeDB();
+// AddRelatudeWeb adds it with the request as Relatude reads it (RelatudeRequest) and the URLs of stored files.
+builder.AddRelatudeWeb();
 
 var app = builder.Build();
 
-app.UseRelatudeDB();                       // opens the database; admin UI and its API on /relatude.db
-app.UseMiddleware<RelatudeDBMiddleware>(); // serves files stored in FileValue properties by their URL,
-                                           // ahead of the static files below: database content wins
+app.UseRelatudeWeb();                      // opens the database; admin UI and its API on /relatude.db
 app.UseHttpsRedirection();
 app.UseDefaultFiles();
 app.UseStaticFiles();                      // the built client in wwwroot (see Client/vite.config.ts)
@@ -23,14 +21,17 @@ app.UseStaticFiles();                      // the built client in wwwroot (see C
 // whenever an endpoint is already selected - serving index.html for the client's own js and css.
 app.UseRouting();
 
-// API endpoints. The client calls them same-origin under /api. Inject IRelatudeDB to reach the
-// database: relatude.AdminDB.Query<T>(), Get<T>(id), Insert(node), Update(node), Delete(id). AdminDB reads as the
-// master admin, with no access checks; relatude.AsUser(id) and relatude.AsAnonymous() read as a visitor.
-app.MapGet("/api/hello", (IRelatudeDB relatude) => new {
+// API endpoints. The client calls them same-origin under /api. Inject RelatudeRequest to reach the
+// database: current.VisitorDB reads as the visitor (the signed-in user, else anonymous), so read access applies;
+// current.AdminDB reads with no access checks. Both have Query<T>(), Get<T>(id), Insert(node), Update(node), Delete(id).
+app.MapGet("/api/hello", (RelatudeRequest current) => new {
     Message = "Hello from __NAME__!",
     Utc = DateTime.UtcNow,
-    NodesInDatabase = relatude.AdminDB.Count(),
+    NodesInDatabase = current.VisitorDB.Count(),
 });
+
+// Files stored in FileValue properties, by the URLs the database gives them (current.GetUrl(file))
+app.MapRelatudeWeb();
 
 // Client side routes resolve to the SPA in production; /api paths still return 404 when unknown.
 app.MapFallbackToFile("{*path:regex(^(?!api/).*$)}", "index.html");

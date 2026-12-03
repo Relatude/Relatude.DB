@@ -1,0 +1,10 @@
+@* The home page's view: Program.cs renders IHomePage with it (RenderRazorView<IHomePage>("Home")). *@
+@model IHomePage
+@inject RelatudeRequest Current
+<h1 relatude-for="() => Model.Headline">@Model.Headline</h1>
+<p class="intro" relatude-for="() => Model.Intro">@Model.Intro</p>
+<ul class="pages" relatude-for="() => Model.Children">
+    @foreach (var child in Model.Children) {
+        <li><a href="@Current.GetUrl(child)" relatude-for="() => child.Name">@child.Name</a></li>
+    }
+</ul>

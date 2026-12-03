@@ -1,0 +1,16 @@
+@model string?
+@inject RelatudeRequest Current
+@{
+    ViewData["Title"] = "Log in";
+}
+<h1>Log in</h1>
+@if (Current.User is { } user && !string.IsNullOrEmpty(Model)) {
+    <p>You are logged in as @user.Name, who may not read that page.</p>
+}
+<form method="post" action="/login" class="login">
+    <div asp-validation-summary="All" class="error"></div>
+    <input type="hidden" name="returnUrl" value="@Model" />
+    <label>Username or e-mail <input name="login" autocomplete="username" required /></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+    <button>Log in</button>
+</form>

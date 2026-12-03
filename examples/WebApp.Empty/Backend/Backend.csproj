@@ -6,7 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>WebAppEmpty</RootNamespace>
     <ClientDir>$(MSBuildProjectDirectory)/../Client</ClientDir>
-    <Version>1.0.1.1</Version>
     <!-- .NET 9+ enables DATAS by default with Server GC; the engine holds large resident indexes, so keep the pre-.NET 9 behaviour -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
@@ -17,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Relatude.DB.Server" Version="0.4.4.220-alpha" />
+    <ProjectReference Include="..\..\..\src\Relatude.DB.Web\Relatude.DB.Web.csproj" />
   </ItemGroup>
 
   <!-- On publish, build the React client into wwwroot so one deployment holds both. -->

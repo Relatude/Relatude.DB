@@ -6,10 +6,9 @@ the default; `relatude new --list-types` describes the other types, such as `csh
 server-rendered content website in one project).
 
 ```
-Backend/                    ASP.NET Core minimal API + Relatude.DB (C#, net11.0)
+Backend/                    ASP.NET Core minimal API + Relatude.DB.Web (C#, net11.0)
   Program.cs                app setup and the /api endpoints
   Models/                   node classes in the namespace __NAMESPACE__.Models (see Models/README.md)
-  Middleware/               serves files stored in the database by their URL
   relatude.settings/        relatude.db.json, the database settings: where the data lives, which namespace holds the model
   relatude.data/            the database itself, created on first start (git-ignored)
 Client/                     React + TypeScript + Vite
@@ -79,20 +78,25 @@ pinned with an attribute; `relatude validate` warns about that.
 
 ## Add an endpoint
 
-Endpoints live in `Backend/Program.cs`. Inject `IRelatudeDB` and use `relatude.AdminDB`:
+Endpoints live in `Backend/Program.cs`. Inject `RelatudeRequest` (namespace `Relatude.DB.Web`):
+`current.VisitorDB` reads as the visitor, so read access applies, and `current.AdminDB` reads and writes
+with no access checks.
 
 ```csharp
-app.MapGet("/api/products", (IRelatudeDB relatude) =>
-    relatude.AdminDB.Query<Product>().Where(p => p.InStock).OrderBy(p => p.Name).Page(0, 50).Execute().ToList());
+app.MapGet("/api/products", (RelatudeRequest current) =>
+    current.VisitorDB.Query<Product>().Where(p => p.InStock).OrderBy(p => p.Name).Page(0, 50).Execute().ToList());
 
-app.MapGet("/api/products/search", (IRelatudeDB relatude, string q) =>
-    relatude.AdminDB.Query<Product>().WhereSearch(q).Take(20).Execute().ToList());
+app.MapGet("/api/products/search", (RelatudeRequest current, string q) =>
+    current.VisitorDB.Query<Product>().WhereSearch(q).Take(20).Execute().ToList());
 
-app.MapPost("/api/products", (IRelatudeDB relatude, Product product) => {
-    relatude.AdminDB.Insert(product, out var id);
-    return Results.Created("/api/products/" + id, relatude.AdminDB.Get<Product>(id));
+app.MapPost("/api/products", (RelatudeRequest current, Product product) => {
+    current.AdminDB.Insert(product, out var id);
+    return Results.Created("/api/products/" + id, current.AdminDB.Get<Product>(id));
 });
 ```
+
+A file stored in a `FileValue` property is served at the URL `current.GetUrl(file)` gives it
+(`app.MapRelatudeWeb()` in Program.cs), with range requests and cache headers.
 
 `Get<T>(id)`, `Insert(node)`, `Update(node)` and `Delete(id)` are the other calls you will reach
 for. Then add a matching function in `Client/src/api.ts` and use it from `App.tsx`. Property names

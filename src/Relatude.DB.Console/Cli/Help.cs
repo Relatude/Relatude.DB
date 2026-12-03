@@ -181,8 +181,9 @@ public static class Help {
                                   Backend/ and Client/. For interactive web applications: rich,
                                   app-like user interfaces where a browser client talks to an API.
                                   Needs the .NET 11 SDK and Node.js 20+. The default.
-            csharp_web_mvc        C# ASP.NET Core MVC website in one project: controllers, Razor views,
-                                  HTML rendered on the server. For content websites with traditional
+            csharp_web_mvc        C# ASP.NET Core MVC website in one project on Relatude.DB.Web: pages in
+                                  a tree with URLs, rendered on the server by a Razor view per page
+                                  type, and sign-in. For content websites with traditional
                                   page navigation and SEO: crawlable URLs, titles and descriptions per
                                   page, no JavaScript build step. Needs the .NET 11 SDK.
           Ask what the site is for before choosing: an application wants the SPA type, a content site

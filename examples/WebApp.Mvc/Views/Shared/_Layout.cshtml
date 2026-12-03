@@ -1,10 +1,20 @@
+@inject RelatudeRequest Current
+@{
+    // the page this request shows, if any: its title and description go into the head
+    var page = Current.Content?.Content as IPage;
+    var title = page is null ? ViewData["Title"] as string : page.MetaTitle is { Length: > 0 } metaTitle ? metaTitle : page.Name;
+    var description = page?.MetaDescription is { Length: > 0 } metaDescription ? metaDescription : null;
+    // the menu: the home page's children that are shown in it
+    var home = Current.VisitorDB.Query<IHomePage>().Execute().FirstOrDefault();
+    var menu = home?.Children.Where(p => p.ShowInMenu).ToList() ?? [];
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@(ViewData["Title"] is string title ? title + " - " : "")WebApp.Mvc</title>
-    @if (ViewData["Description"] is string description) {
+    <title>@(title is { Length: > 0 } ? title + " - " : "")WebApp.Mvc</title>
+    @if (description != null) {
         <meta name="description" content="@description" />
     }
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
@@ -12,15 +22,23 @@
 <body>
     <header>
         <nav>
-            <a asp-controller="Home" asp-action="Index">WebApp.Mvc</a>
-            <a href="/relatude.db">Admin UI</a>
+            <a href="/">WebApp.Mvc</a>
+            @foreach (var item in menu) {
+                <a href="@Current.GetUrl(item)" relatude-for="() => item.Name">@item.Name</a>
+            }
+            <span class="spacer"></span>
+            @if (Current.User is { } user) {
+                <form method="post" action="/logout"><button>Log out @user.Name</button></form>
+            } else {
+                <a href="/login">Log in</a>
+            }
         </nav>
     </header>
     <main>
         @RenderBody()
     </main>
     <footer>
-        <small>&copy; @DateTime.UtcNow.Year WebApp.Mvc &middot; built on <a href="https://db.relatude.com">Relatude.DB</a></small>
+        <small>&copy; @DateTime.UtcNow.Year WebApp.Mvc &middot; built on <a href="https://db.relatude.com">Relatude.DB</a> &middot; <a href="/relatude.db">Admin UI</a></small>
     </footer>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

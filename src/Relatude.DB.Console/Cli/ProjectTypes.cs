@@ -43,7 +43,7 @@ public static class ProjectTypes {
             ProjectFolder = "Backend",
             AssemblyName = "Backend",
             Summary = [
-                ("Backend/", "ASP.NET Core minimal API + Relatude.DB {version} (net11.0)"),
+                ("Backend/", "ASP.NET Core minimal API + Relatude.DB.Web {version} (net11.0)"),
                 ("Client/", "React + TypeScript + Vite"),
             ],
             NextSteps = [
@@ -57,16 +57,16 @@ public static class ProjectTypes {
         new() {
             Name = "csharp_web_mvc",
             Title = "C# ASP.NET Core MVC website, one project",
-            Layout = "One project: controllers, Razor views and static files, with the HTML rendered on the server. "
-                + "No JavaScript build step.",
+            Layout = "One project on Relatude.DB.Web: pages are nodes in a tree with URLs, each rendered by a Razor view "
+                + "chosen by its type, with the HTML rendered on the server. No JavaScript build step.",
             SuitedFor = "Content websites with traditional page navigation and SEO: every page is a crawlable, "
                 + "server-rendered URL with its own title and description.",
             Prerequisites = ".NET 11 SDK",
             ProjectFolder = "",
             AssemblyName = null,
             Summary = [
-                ("{ns}.csproj", "ASP.NET Core MVC + Relatude.DB {version} (net11.0)"),
-                ("Controllers/, Views/", "server-rendered pages; HomeController renders the start page"),
+                ("{ns}.csproj", "ASP.NET Core MVC + Relatude.DB.Web {version} (net11.0)"),
+                ("Models/, Views/", "page types and the views that render them; Data/Seed.cs makes the home page"),
             ],
             NextSteps = [
                 "Next:",

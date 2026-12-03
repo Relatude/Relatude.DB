@@ -1,0 +1,9 @@
+@* Every other page's view: Program.cs renders IPage with it, the last choice for a type without a view of its own. *@
+@model IPage
+<article>
+    <h1 relatude-for="() => Model.Name">@Model.Name</h1>
+    @if (Model is ITextPage text) {
+        <p class="intro" relatude-for="() => text.Intro">@text.Intro</p>
+        <div relatude-for="() => text.Body">@Html.Raw(text.Body)</div>
+    }
+</article>

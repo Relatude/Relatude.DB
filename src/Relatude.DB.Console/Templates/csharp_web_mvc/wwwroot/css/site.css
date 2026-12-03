@@ -36,3 +36,30 @@ code {
   border-radius: 0.25em;
   background: #8882;
 }
+
+header nav .spacer {
+  flex: 1;
+}
+
+header nav form {
+  margin: 0;
+}
+
+.intro {
+  font-size: 1.15em;
+}
+
+.login {
+  display: grid;
+  gap: 1rem;
+  max-width: 22rem;
+}
+
+.login label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.error {
+  color: #c42b1c;
+}

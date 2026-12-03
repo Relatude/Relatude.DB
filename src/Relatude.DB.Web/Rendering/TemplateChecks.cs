@@ -74,6 +74,7 @@ internal sealed class TemplateCheckService(IRelatudeDB db, ContentRenderingOptio
 public static class TemplateCheck {
     public static IEnumerable<(LogLevel Level, string Message)> Run(NodeStore db, ContentRenderingOptions options, IServiceProvider services) {
         var dm = db.Datastore.Datamodel;
+        if (!dm.NodeTypesByFullName.ContainsKey(typeof(ITemplate).FullName!)) yield break; // a site of no pages, such as an API
         var templates = TemplateRules.All(db);
         foreach (var template in templates) {
             var name = $"The template \"{template.Name}\"";
