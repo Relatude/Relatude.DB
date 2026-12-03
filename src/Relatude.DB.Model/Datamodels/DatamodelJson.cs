@@ -103,6 +103,7 @@ public static class DatamodelJson {
             removeProperty(typeInfo, nameof(NodeTypeModel.Title));
             removeProperty(typeInfo, nameof(NodeTypeModel.Description));
             removeProperty(typeInfo, nameof(NodeTypeModel.History)); // what the history reader records, which no index holds
+            removeProperty(typeInfo, nameof(NodeTypeModel.FormerNames)); // names it answers to, which no index holds
             // what nodes may be made, not how they are stored: IsAbstract is new and left out, and IsInnerNode, which
             // every state file has held as false, is written as false, so a model that sets either rebuilds nothing
             removeProperty(typeInfo, nameof(NodeTypeModel.IsAbstract));

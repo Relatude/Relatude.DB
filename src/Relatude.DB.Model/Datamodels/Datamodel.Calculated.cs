@@ -63,6 +63,14 @@ public partial class Datamodel {
                     if (t.Parents.Count == 0) t.Parents.Add(NodeConstants.BaseNodeTypeId);
                 }
             }
+            // the names types had (FormerNames), after every name types have now, which stay theirs
+            foreach (var t in NodeTypes.Values) {
+                foreach (var former in t.FormerNames ?? []) {
+                    NodeTypesByFullName.TryAdd(former, t);
+                    var shortName = former[(former.LastIndexOf('.') + 1)..];
+                    if (shortName.Length > 0) NodeTypesByShortName.TryAdd(shortName, [t]);
+                }
+            }
 
             foreach (var t in NodeTypes.Values) {
                 foreach (var p in t.Properties.Values) {

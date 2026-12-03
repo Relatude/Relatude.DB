@@ -147,6 +147,17 @@ public class CreatedUtcPropertyAttribute : Attribute {
 public class AddressPropertyAttribute : Attribute {
 }
 /// <summary>
+/// A name the node type had, which it still answers to: a type moved to another namespace or renamed, its id pinned, is
+/// found by its former name wherever a type is named, as in a query, a model read from JSON, a type's list of the types it
+/// refers to, or <c>Create("…")</c>. Give the full name, <c>[FormerName("Site.Models.IArticle")]</c>; its short name is
+/// the type's too. A name another type of the model has now stays that type's.
+/// </summary>
+[AttributeUsage(AttributeTargets.Interface | AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = true, Inherited = false)]
+public class FormerNameAttribute(string name) : Attribute {
+    /// <summary>The type's former full name: its namespace and name.</summary>
+    public string Name { get; } = name;
+}
+/// <summary>
 /// Values the type's nodes stored under a property the type no longer has are read as one of its properties, so a
 /// property renamed, or merged into one the type inherits, keeps what was stored: <c>[FormerProperty("49fd9384-…",
 /// nameof(Name))]</c>. Give the former property's id, the one it had or was derived from its type's id and member name.

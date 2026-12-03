@@ -566,10 +566,16 @@ public sealed partial class DataStoreLocal : IDataStore {
         //    foreach (var c in CultureInfo.GetCultures(CultureTypes.AllCultures)) countries.AddRow(c.LCID, c.EnglishName);
         //    return countries;
         //});
+        var named = new HashSet<string>(_definition.NodeTypes.Values.Select(t => t.CodeName));
         foreach (var type in _definition.NodeTypes.Values) {
             var callback = (Metrics metrics, QueryContext ctx) => new NodeCollectionData(this, ctx, metrics, _definition.GetAllIdsForType(type.Id, ctx), type, null);
             vars.DeclarerAndSetCallback(type.CodeName, callback);
             if (type.Id == NodeConstants.BaseNodeTypeId) vars.DeclarerAndSetCallback(nameof(Object), callback); // INode == Object
+            // the names the type had, which no type has now (NodeTypeModel.FormerNames)
+            foreach (var former in type.Model.FormerNames ?? []) {
+                var shortName = former[(former.LastIndexOf('.') + 1)..];
+                if (shortName.Length > 0 && named.Add(shortName)) vars.DeclarerAndSetCallback(shortName, callback);
+            }
         }
         return vars;
     }

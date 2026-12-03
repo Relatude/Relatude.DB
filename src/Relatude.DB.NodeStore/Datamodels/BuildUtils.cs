@@ -174,7 +174,18 @@ internal static class BuildUtils {
         }
         readPropertyOverrides(c, type, all);
         readFormerProperties(c, type);
+        readFormerNames(c, type);
         return c;
+    }
+    // [FormerName]: full names the type had, which it still answers to
+    static void readFormerNames(NodeTypeModel c, Type type) {
+        foreach (var a in type.GetCustomAttributes<FormerNameAttribute>(false)) {
+            var name = a.Name?.Trim();
+            if (string.IsNullOrEmpty(name)) throw new Exception("A [FormerName] of " + type.FullName + " gives no name. ");
+            if (name == type.FullName) continue;
+            c.FormerNames ??= [];
+            if (!c.FormerNames.Contains(name)) c.FormerNames.Add(name);
+        }
     }
     // [FormerProperty]: the former property's id, and the id of the property it is read as, one the type declares or inherits
     static void readFormerProperties(NodeTypeModel c, Type type) {

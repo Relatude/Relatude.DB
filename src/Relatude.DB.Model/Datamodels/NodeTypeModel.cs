@@ -138,5 +138,12 @@ public partial class NodeTypeModel { // with default values
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<Guid, Guid>? FormerPropertyIds { get; set; }
+    /// <summary>
+    /// Full names the type had, which it still answers to (<c>[FormerName]</c> in code): it is found by them, and by their
+    /// short names, wherever a type is named, unless another type of the model has the name now. Names only, out of the
+    /// store's checksum. Null for none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? FormerNames { get; set; }
     public string FullName => String.IsNullOrEmpty(Namespace) ? CodeName : $"{Namespace}.{CodeName}";
 }
