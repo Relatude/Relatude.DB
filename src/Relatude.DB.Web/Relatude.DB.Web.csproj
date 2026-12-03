@@ -15,7 +15,7 @@
 		<PackageTags>Database Web CMS MVC Razor</PackageTags>
 		<PackageProjectUrl>https://www.github.com/relatude/relatude.db</PackageProjectUrl>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
-		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<PackageReadmeFile Condition="Exists('README.md')">README.md</PackageReadmeFile>
 	</PropertyGroup>
 	<!-- Compiled against Relatude.DB's source here; packed with -p:RelatudeDBPackageVersion=<version>, it depends on the
 	     Relatude.DB.Server package of that very version instead, as no "Relatude.DB.NodeServer" package exists. -->
