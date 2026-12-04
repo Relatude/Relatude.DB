@@ -20,14 +20,16 @@ The skills in `.claude/skills/` (mirrored in `.agents/skills/`) are the API guid
 ## Relatude.DB.Web (`src/Relatude.DB.Web/`)
 
 Websites on Relatude.DB: the page model, URLs from the page tree, the request as the visitor reads it, rendering pages
-by type or template, field marks, HTML utilities and the request timer. MIT, packed as `Relatude.DB.Web` on Relatude.DB's
-version. Relatude.CMS (commercial, its own repository) is built on it, so a site made on Web takes the CMS by adding a
+by type or template, field marks, HTML utilities and the request timer. MIT, shipped inside the `Relatude.DB.Server`
+package. Relatude.CMS (commercial, its own repository) is built on it, so a site made on Web takes the CMS by adding a
 package and changing a few calls. Facts that shape the code:
 
-- **Layout.** `Models/` (`IItem`, `IPage`, `IBlocks`, `ISite`, `RTree`, `ITemplate` and its kinds, `IWebUser`,
-  `IWebUserGroup`; namespace `Relatude.DB.Web.Models`), `Rendering/` (`ContentResolver`, `TemplateRules`, the checks,
-  the route adapters), `Html/`, `RelatudeRequest.cs` (with `RelatudeRequestOptions` and `RelatudePrincipal`),
-  `RelatudeField.cs` (the `relatude-for` tag helper), `HtmlInjection.cs`, `RequestTimer.cs`, `WebSeams.cs`. The host
+- **Layout.** The sources are in the project's `Web/` folder: `Models/` (`IItem`, `IPage`, `IBlocks`, `ISite`, `RTree`,
+  `ITemplate` and its kinds, `IWebUser`, `IWebUserGroup`; namespace `Relatude.DB.Web.Models`), `Rendering/`
+  (`ContentResolver`, `TemplateRules`, the checks, the route adapters), `Html/`, `RelatudeRequest.cs` (with
+  `RelatudeRequestOptions` and `RelatudePrincipal`), `RelatudeField.cs` (the `relatude-for` tag helper),
+  `HtmlInjection.cs`, `RequestTimer.cs`, `WebSeams.cs`, `FileHandler.cs` (a file answered with ranges and cache
+  headers) and `DynamicImage.cs` (`GetDynamicImageHtml`, namespace `Relatude.DB.Common`, beside `FileValue`). The host
   calls (`AddRelatudeWeb`, `UseRelatudeWeb`, `MapRelatudeWeb`, `AddWebModel`, `AddMvcRendering`, …) are in the global
   namespace; the rendering calls are generic over the builder, so a builder deriving from `RelatudeWebBuilder` gets its
   own type back.
@@ -41,8 +43,8 @@ package and changing a few calls. Facts that shape the code:
 - **Resolution is lazy and routed.** `ContentResolver` is a singleton whose per-request answer lives in an
   `HttpContext` feature; two dynamic routes share `{**url}`, each transformer returning null for targets it does not
   own. Do not move resolution into a middleware, and do not add a file middleware: files go through the same routes.
-- **Packing.** The project references `Relatude.DB.NodeServer`, or with `-p:RelatudeDBPackageVersion=…` the exact
-  package `Relatude.DB.Server`. It packs its README and the `relatude-web` skill.
+- **Packing.** No package of its own (`IsPackable` false): `Nuget\Relatude.DB.Server.nuspec` in the CMS repository
+  takes its dll and XML docs from `bin\Release` with the engine's. It references `Relatude.DB.NodeServer` by project.
 - **Tests** are in the CMS repository (`Relatude.DB.Web.Tests`), beside the CMS's own and the upgrade test, which sets a
   site up as the `csharp_web_mvc` scaffold does and then runs the CMS on the same database.
 - **Scaffolds.** `relatude new --projecttype csharp_web_mvc` (`src/Relatude.DB.Console/Templates/csharp_web_mvc`) is a

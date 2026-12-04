@@ -114,7 +114,7 @@ The public documentation is thin and the API is pre-1.0. **When something disagr
 | URL building and parsing | `src/Relatude.DB.DataStoreLocal/Web/DefaultUrlProvider.cs`, `src/Relatude.DB.DataStore/Web/` |
 | Upload, download, multipart sessions | `src/Relatude.DB.DataStoreLocal/DataStores/DataStoreLocal.Files.cs`, `DataStores/Uploads/` |
 | File stores | `src/Relatude.DB.FileStorage/DataStores/Files/` |
-| Serving files over HTTP | `src/Relatude.DB.NodeServer/Web/FileHandler.cs` |
+| Serving files over HTTP | `src/Relatude.DB.Web/Web/FileHandler.cs` |
 | A working model | `src/Relatude.DB.NodeStore/Demo/Models/DemoArticle.cs` |
 | A working web app: middleware, media URLs, chunked upload | `examples/Website.Simple/` |
 

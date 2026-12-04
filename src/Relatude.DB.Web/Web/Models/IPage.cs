@@ -19,7 +19,6 @@ public interface IPage : IItem {
     RTree.Children Children { get; }
     Embedded<EmbeddedFile> PageFiles { get; }
 }
-// pinned to the id its name in Relatude.DB.CMS gave it (4 Nov 2026), which pages' files are stored with
 [Node(Id = "f3d2cf90-8b16-a3b9-20ae-ffaaed05f1c9")]
 [FormerName("Relatude.DB.CMS.Models.EmbeddedFile")]
 public class EmbeddedFile : IId {

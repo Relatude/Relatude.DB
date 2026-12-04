@@ -1,14 +1,15 @@
 ---
 name: relatude-web
-description: Build websites on Relatude.DB with the Relatude.DB.Web package - the page model (IItem, IPage, ISite, the page tree RTree, ITemplate and its kinds, IWebUser and IWebUserGroup), URLs from the page tree (DefaultUrlManager with UrlParentRelation and FallbackRootId), RelatudeRequest and its stores (VisitorDB, AdminDB, FileDB), sign-in with RelatudePrincipal and read access by group, rendering pages by type or template (AddRelatudeWeb, AddMvcRendering, AddRazorPagesRendering, AddRendering, RenderRazorView, RenderMvcController, RenderRazorPage, RenderResult, Select, TemplateKind, MapRelatudeWeb, UseRelatudeWeb, AddWebModel), field marks (relatude-for, RelatudeField), the HTML utilities (HtmlReader, HtmlRewriter) and the request timer. Use when writing or changing a site on Relatude.DB.Web, a site made by "relatude new --projecttype csharp_web_mvc", or moving such a site to Relatude.CMS. The relatude-db skill covers the database itself.
+description: Build websites on Relatude.DB with Relatude.DB.Web, the web layer in the Relatude.DB.Server package - the page model (IItem, IPage, ISite, the page tree RTree, ITemplate and its kinds, IWebUser and IWebUserGroup), URLs from the page tree (DefaultUrlManager with UrlParentRelation and FallbackRootId), RelatudeRequest and its stores (VisitorDB, AdminDB, FileDB), sign-in with RelatudePrincipal and read access by group, rendering pages by type or template (AddRelatudeWeb, AddMvcRendering, AddRazorPagesRendering, AddRendering, RenderRazorView, RenderMvcController, RenderRazorPage, RenderResult, Select, TemplateKind, MapRelatudeWeb, UseRelatudeWeb, AddWebModel), field marks (relatude-for, RelatudeField), the HTML utilities (HtmlReader, HtmlRewriter) and the request timer. Use when writing or changing a site on Relatude.DB.Web, a site made by "relatude new --projecttype csharp_web_mvc", or moving such a site to Relatude.CMS. The relatude-db skill covers the database itself.
 ---
 
 # Relatude.DB.Web
 
 Websites on **Relatude.DB**, the in-process object-oriented graph database for .NET. Pages are nodes in a tree, every URL
 is a page or a stored file, and each page renders on the server by its type or its template: an MVC view, a controller,
-a Razor Page or any `IResult`. The package gives a site its page model, URLs from the page tree, the request as the
-visitor reads it, rendering, field marks and fast HTML utilities. MIT licensed, on the same version as Relatude.DB.
+a Razor Page or any `IResult`. It gives a site its page model, URLs from the page tree, the request as the visitor
+reads it, rendering, field marks and fast HTML utilities. MIT licensed, it comes in the NuGet package
+`Relatude.DB.Server`, beside the database, as `Relatude.DB.Web.dll`.
 
 A site on Relatude.DB.Web takes [Relatude.CMS](https://cms.relatude.com), the editing interface, by adding a package and
 changing a few calls (see [Adding Relatude.CMS](#adding-relatudecms)). The full manual is at

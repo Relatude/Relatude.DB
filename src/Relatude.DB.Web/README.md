@@ -2,15 +2,16 @@
 
 Websites on **Relatude.DB**, the in-process object-oriented graph database for .NET. Pages are nodes in a tree, every URL
 is a page or a stored file, and each page renders on the server by its type or its template: an MVC view, a controller,
-a Razor Page or any `IResult`. The package gives a site its page model, URLs from the page tree, the request as the
-visitor reads it, rendering, field marks and fast HTML utilities. MIT licensed, on the same version as Relatude.DB.
+a Razor Page or any `IResult`. It gives a site its page model, URLs from the page tree, the request as the visitor
+reads it, rendering, field marks and fast HTML utilities. MIT licensed, it comes in the NuGet package
+`Relatude.DB.Server`, beside the database, as `Relatude.DB.Web.dll`.
 
 A site on Relatude.DB.Web takes [Relatude.CMS](https://cms.relatude.com), the editing interface, by adding a package and
 changing a few calls (see [Adding Relatude.CMS](#adding-relatudecms)). The full manual is at
 <https://db.relatude.com/manual.html#part-vii-websites>.
 
-> **Using an AI coding agent?** This package ships a Claude Code skill (`relatude-web`) with the same guidance below. The
-> `relatude-db` skill covers the database itself: modelling, writing and querying.
+> **Using an AI coding agent?** The Claude Code skill `relatude-web` has the same guidance as below. The `relatude-db`
+> skill covers the database itself: modelling, writing and querying.
 
 ## Start a site
 

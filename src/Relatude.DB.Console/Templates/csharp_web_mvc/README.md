@@ -185,7 +185,7 @@ reads the marks in its preview: a click on a value there opens that field in its
 Relatude.CMS is built on this layer: the same pages, types, views and database, with an editing
 interface on top. To add it:
 
-1. Reference the package `Relatude.DB.CMS` in place of `Relatude.DB.Web`.
+1. Reference the package `Relatude.DB.CMS` in place of `Relatude.DB.Server`. It brings Relatude.DB.Server along.
 2. In `Program.cs`, call `dm.AddCmsContentModel()` in place of `dm.AddWebModel()`,
    `builder.AddRelatudeCMS()` in place of `builder.AddRelatudeWeb()`, `app.UseRelatudeCMS()` in place
    of `app.UseRelatudeWeb()` and `app.MapRelatudeCMS()` in place of `app.MapRelatudeWeb()`.

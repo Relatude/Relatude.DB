@@ -15,7 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Relatude.DB.Web" Version="__PACKAGE_VERSION__" />
+    <PackageReference Include="Relatude.DB.Server" Version="__PACKAGE_VERSION__" />
   </ItemGroup>
 
 </Project>

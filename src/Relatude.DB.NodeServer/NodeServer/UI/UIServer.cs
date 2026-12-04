@@ -278,7 +278,7 @@ public sealed class UIServer {
             return Results.StatusCode(StatusCodes.Status423Locked);
         }
         if (stream == null) return Results.NotFound();
-        return await FileHandler.HandleFileAsync(ctx, stream, fileKey.FileName(), false, contentTypeOf(fileKey.FileName()), false);
+        return UIFiles.Serve(ctx, stream, fileKey.FileName(), false, contentTypeOf(fileKey.FileName()), false);
     }
     // ---- thumbnails ----
     // Decoding an image costs a core and holds the whole picture in memory, and a thumbnail grid

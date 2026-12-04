@@ -630,7 +630,7 @@ sealed class UIQuery {
             return Results.Json(new { error = "The file of that version is no longer in the file store. " }, RelatudeDBJsonOptions.Default, statusCode: 404);
         }
         var stream = await s.Datastore.GetFileStream(file);
-        return await FileHandler.HandleFileAsync(http, stream, file.Name, true, file.ContentType, true);
+        return UIFiles.Serve(http, stream, file.Name, true, file.ContentType, true);
     }
 
     // ---- the bytes behind a file property: what the form previews ----
@@ -658,7 +658,7 @@ sealed class UIQuery {
         }
         if (original) { // what a video plays from, and what a format no converter reads is shown as
             var stream = await s.Datastore.GetFileStream(path, adminContext);
-            return await FileHandler.HandleFileAsync(http, stream, file.Name, false, file.ContentType, true);
+            return UIFiles.Serve(http, stream, file.Name, false, file.ContentType, true);
         }
         // no time for a video: the store takes its poster frame, else the frame a tenth of the way in
         var adj = new FileAdjustmentImage {
@@ -669,7 +669,7 @@ sealed class UIQuery {
         var state = await s.Datastore.GetFileStreamAndState(path, adj, -1, adminContext, firstInQueue: true);
         http.Response.Headers["X-Relatude-Ready"] = state.IsReady ? "1" : "0";
         var name = Path.GetFileNameWithoutExtension(file.Name) + FileFormatUtil.GetExtensionWithDot(state.RequestedFormat);
-        return await FileHandler.HandleFileAsync(http, state.Stream, name, false, FileFormatUtil.GetContentType(state.RequestedFormat), state.IsReady);
+        return UIFiles.Serve(http, state.Stream, name, false, FileFormatUtil.GetContentType(state.RequestedFormat), state.IsReady);
     }
 
     static string csvRow(IEnumerable<string> cells) {

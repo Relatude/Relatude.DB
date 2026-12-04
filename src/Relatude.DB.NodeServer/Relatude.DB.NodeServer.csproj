@@ -9,7 +9,7 @@
 		<EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
 		<IsPackable>true</IsPackable>
 		<RootNamespace>Relatude.DB</RootNamespace>
-		<Version>1.2.13.51</Version>
+		<Version>1.3.26.52</Version>
 	</PropertyGroup>
 	<ItemGroup>
 	  <Compile Remove="NodeServer\EventHub\**" />
@@ -42,6 +42,9 @@
 		<Content Remove="NodeServer\Icons\**" />
 		<None Remove="NodeServer\Icons\**" />
 		<EmbeddedResource Include="NodeServer\Icons\*.json.gz;NodeServer\Icons\index.json;NodeServer\Icons\LICENSES.md" LogicalName="Relatude.DB.NodeServer.Icons.%(Filename)%(Extension)" />
+	</ItemGroup>
+	<ItemGroup>
+	  <Folder Include="Web\" />
 	</ItemGroup>
 	<!-- NodeServer\ClientUI is the vite output of src\Relatude.DB.UI (see its vite.config.ts) and is
 	     embedded above. It is the whole admin UI: a build made without it serves an explanatory 501 on

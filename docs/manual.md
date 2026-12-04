@@ -9154,8 +9154,8 @@ page or a stored file, and each page renders on the server by its type or its te
 a controller, a Razor Page or any `IResult`. It is a class library with no entry point: your ASP.NET
 Core application hosts it.
 
-It is MIT licensed and ships as the NuGet package `Relatude.DB.Web`, on the same version as
-Relatude.DB: it depends on the `Relatude.DB.Server` package of its own version.
+It is MIT licensed and comes in the NuGet package `Relatude.DB.Server`, beside the database, as
+`Relatude.DB.Web.dll`: a site on Relatude.DB references that one package.
 
 | Part | What it gives you | Namespace | Chapter |
 | --- | --- | --- | --- |
@@ -10901,7 +10901,7 @@ answer a question, or does not match your build, start with these files in the
 | GraphQL endpoints | `src/Relatude.DB.GraphQL/` |
 | AI and Relatude Services | The interfaces in `src/Relatude.DB.DataStore/` (`AI/`, `Imaging/`, `FileToText/`, `Translation/`, `IPLookup/`, `SMS/`, `Email/`); the hosted services' clients in `src/Relatude.DB.Providers/` |
 | Tasks, jobs and the scheduler | The task queue and `TaskRunner<T>` in `src/Relatude.DB.DataStore/Tasks/`; jobs and schedules in `Tasks/Scheduling/`; the built-in jobs in `src/Relatude.DB.DataStoreLocal/DataStores/DataStoreLocal.Jobs.cs` |
-| Websites (Relatude.DB.Web) | `src/Relatude.DB.Web/`: the setup calls in `WebExtensions.cs` and `Rendering/RenderingExtensions.cs`, the page model in `Models/`, the request in `RelatudeRequest.cs`, rendering in `Rendering/` |
+| Websites (Relatude.DB.Web) | `src/Relatude.DB.Web/Web/`: the setup calls in `WebExtensions.cs` and `Rendering/RenderingExtensions.cs`, the page model in `Models/`, the request in `RelatudeRequest.cs`, rendering in `Rendering/`, files answered in `FileHandler.cs` |
 
 For measured performance, see the [vector index benchmarks](vector-matrix.html): the three vector
 engines compared by corpus size and cache budget, with throughput, recall, restart cost and memory.

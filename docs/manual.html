@@ -11886,8 +11886,8 @@ they survive a restart, as the database's own text indexing does.</p>
 page or a stored file, and each page renders on the server by its type or its template: an MVC view,
 a controller, a Razor Page or any <code>IResult</code>. It is a class library with no entry point: your ASP.NET
 Core application hosts it.</p>
-<p>It is MIT licensed and ships as the NuGet package <code>Relatude.DB.Web</code>, on the same version as
-Relatude.DB: it depends on the <code>Relatude.DB.Server</code> package of its own version.</p>
+<p>It is MIT licensed and comes in the NuGet package <code>Relatude.DB.Server</code>, beside the database, as
+<code>Relatude.DB.Web.dll</code>: a site on Relatude.DB references that one package.</p>
 <table>
 <thead>
 <tr>
@@ -13909,7 +13909,7 @@ answer a question, or does not match your build, start with these files in the
 </tr>
 <tr>
 <td>Websites (Relatude.DB.Web)</td>
-<td><code>src/Relatude.DB.Web/</code>: the setup calls in <code>WebExtensions.cs</code> and <code>Rendering/RenderingExtensions.cs</code>, the page model in <code>Models/</code>, the request in <code>RelatudeRequest.cs</code>, rendering in <code>Rendering/</code></td>
+<td><code>src/Relatude.DB.Web/Web/</code>: the setup calls in <code>WebExtensions.cs</code> and <code>Rendering/RenderingExtensions.cs</code>, the page model in <code>Models/</code>, the request in <code>RelatudeRequest.cs</code>, rendering in <code>Rendering/</code>, files answered in <code>FileHandler.cs</code></td>
 </tr>
 </tbody>
 </table>

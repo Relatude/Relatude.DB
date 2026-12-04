@@ -345,7 +345,7 @@ So: **define a small set of named presets and reuse them.** Generating adjustmen
 
 ## Pictures cropped in the browser
 
-`GetUrl(file, adjustment)` with a `Width` and a `Height` crops to one shape. For a picture whose box changes shape with the layout, write it with `GetDynamicImageHtml` (namespace `Relatude.DB.Common`, in Relatude.DB.NodeServer; returns `HtmlString`):
+`GetUrl(file, adjustment)` with a `Width` and a `Height` crops to one shape. For a picture whose box changes shape with the layout, write it with `GetDynamicImageHtml` (namespace `Relatude.DB.Common`, in Relatude.DB.Web, which the `Relatude.DB.Server` package holds; returns `HtmlString`):
 
 ```cshtml
 <div class="card-picture">@article.Photo.GetDynamicImageHtml(db, 1200, 1200)</div>
@@ -506,5 +506,5 @@ This middleware serves whatever the URL points at. Filtering by the caller's per
 | URL → content resolution | `src/Relatude.DB.DataStoreLocal/DataStores/DataStoreLocal.Urls.cs` |
 | Upload / download / multipart on the store | `src/Relatude.DB.DataStoreLocal/DataStores/DataStoreLocal.Files.cs`, `DataStores/Uploads/UploadSessions.cs` |
 | File store contracts | `src/Relatude.DB.FileStorage/DataStores/Files/IFileStore.cs`, `MultiFileStore.cs` |
-| HTTP response helper | `src/Relatude.DB.NodeServer/Web/FileHandler.cs` |
+| HTTP response helper | `src/Relatude.DB.Web/Web/FileHandler.cs` |
 | A complete working example | `examples/Website.Simple/` — `Program.cs`, `MiddelWare.cs`, `wwwroot/upload.html` |
