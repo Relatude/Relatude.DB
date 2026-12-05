@@ -15,9 +15,16 @@ public class LambdaToken : TokenBase {
         var startOfArguments = pos;
         var endOfArguments = usingBrackets ? code.IndexOf(')', pos) : code.IndexOf('=', pos);
         if (endOfArguments - startOfArguments < 1) throw new SyntaxException("Expected lambda function. ", code, pos);
-        var arguments = code[startOfArguments..endOfArguments].Split(',', StringSplitOptions.TrimEntries);
-
-        for (int i = 0; i < arguments.Length; i++) arguments[i] = arguments[i].Split(' ').Last(); // removing type, ie: "Article a" to "a"
+        // removing type, ie: "Article a" to "a"
+        string[] arguments;
+        var argumentsCode = code.AsSpan(startOfArguments, endOfArguments - startOfArguments);
+        if (argumentsCode.IndexOf(',') == -1) {
+            var one = argumentsCode.Trim();
+            arguments = [one[(one.LastIndexOf(' ') + 1)..].ToString()];
+        } else {
+            arguments = code[startOfArguments..endOfArguments].Split(',', StringSplitOptions.TrimEntries);
+            for (int i = 0; i < arguments.Length; i++) arguments[i] = arguments[i].Split(' ').Last();
+        }
         expression.Paramaters = arguments;
         pos = code.IndexOf('>', endOfArguments);
         pos++;
@@ -26,7 +33,7 @@ public class LambdaToken : TokenBase {
         if (usingCurlyBrackets) throw new SyntaxException("Code sections is not supported (yet) in lambda expressions. ", code, pos); // could be added... but using
         if (usingCurlyBrackets) pos++;
         var body = ParseStatement(code, pos, out var endOfFunction, null, parameters);
-        if (body == null) throw new NullReferenceException();
+        if (body == null) throw new SyntaxException("Expected the body of the lambda function. ", code, pos);
         expression.Body = body;
         pos = SkipWhiteSpace(code, endOfFunction);
         if (usingCurlyBrackets) {

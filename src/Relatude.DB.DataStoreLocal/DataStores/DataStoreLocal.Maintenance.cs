@@ -21,7 +21,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         return transactionCount;
     }
     internal void FlushToDisk(bool deepFlush, long parentActivityId, out int transactionCount, out int actionCount, out long bytesWritten)
-        => FlushToDisk(deepFlush, parentActivityId, false, out transactionCount, out actionCount, out bytesWritten);
+        => FlushToDisk(deepFlush, parentActivityId, false, 0, out transactionCount, out actionCount, out bytesWritten);
     // The log timestamp the engines were last made durable at. long.MinValue when that is not known, or when
     // something other than a transaction changed what the engines hold (see markEnginesChanged): the next
     // flush then makes them durable whatever the timestamp says.
@@ -30,10 +30,22 @@ public sealed partial class DataStoreLocal : IDataStore {
     void markEnginesChanged() => Interlocked.Exchange(ref _enginesDurableAt, long.MinValue);
     // whether the write-locked part of a flush has anything to do: positions to drain into an engine-backed
     // state store, or engines that are behind the log (and may be made durable: not during a revert window)
-    bool enginesNeedFlush() {
+    bool enginesNeedFlush(bool enginesDue) {
         if (!Engines.Any) return false;
         if (_nodes.HasPendingSegments) return true;
-        return !RevertWindowIsActive && Interlocked.Read(ref _enginesDurableAt) != _wal.LastTimestamp;
+        return enginesDue && !RevertWindowIsActive && Interlocked.Read(ref _enginesDurableAt) != _wal.LastTimestamp;
+    }
+    // When the engines were last made durable, in Environment.TickCount64.
+    long _enginesMadeDurableAtTick = Environment.TickCount64;
+    /// <summary>
+    /// The flush of a transaction that finds ForceDiskFlushAfterActionCountLimit actions waiting. It writes the log,
+    /// and makes the engines durable only when the background flush's interval has passed since they last were:
+    /// that is done by the writer itself under the write lock, and a busy writer passes the limit many times a second.
+    /// </summary>
+    internal void FlushAtCountLimit(long parentActivityId, out int transactionCount, out int actionCount, out long bytesWritten) {
+        var intervalMs = (long)(_settings.AutoFlushDiskIntervalInSeconds * 1000);
+        if (intervalMs <= 0) intervalMs = 1000; // as the scheduler reads the setting
+        FlushToDisk(_settings.DeepFlushDisk, parentActivityId, false, intervalMs, out transactionCount, out actionCount, out bytesWritten);
     }
     // When a background flush first found the write lock taken, in Environment.TickCount64; 0 when it has not.
     // The scheduler's flushes run with background set: the timer's, and the one before a background snapshot.
@@ -44,8 +56,12 @@ public sealed partial class DataStoreLocal : IDataStore {
     /// so it only takes the lock when it is free and otherwise leaves the engines to the next tick - unless
     /// they have waited longer than MaxDelayAutoDiskFlushIfBusyInSeconds, when it waits like any writer.
     /// The log itself is written and flushed either way: that part takes no store lock.
+    /// <paramref name="enginesMinIntervalMs"/>: the engines are left as they are if they were made durable less
+    /// than this long ago; 0 for a flush that must leave them durable.
     /// </summary>
-    internal void FlushToDisk(bool deepFlush, long parentActivityId, bool background, out int transactionCount, out int actionCount, out long bytesWritten) {
+    internal void FlushToDisk(bool deepFlush, long parentActivityId, bool background, out int transactionCount, out int actionCount, out long bytesWritten)
+        => FlushToDisk(deepFlush, parentActivityId, background, 0, out transactionCount, out actionCount, out bytesWritten);
+    internal void FlushToDisk(bool deepFlush, long parentActivityId, bool background, long enginesMinIntervalMs, out int transactionCount, out int actionCount, out long bytesWritten) {
         var activityId = RegisterActvity(parentActivityId, DataStoreActivityCategory.Flushing, "Flushing to disk");
         validateDatabaseState();
         try {
@@ -60,7 +76,8 @@ public sealed partial class DataStoreLocal : IDataStore {
                 transactionCount += t; actionCount += a; bytesWritten += b;
             }
             TaskQueuePersisted?.FlushDisk();
-            if (enginesNeedFlush() && enterWriteLockForFlush(background)) {
+            var enginesDue = enginesMinIntervalMs <= 0 || Environment.TickCount64 - Interlocked.Read(ref _enginesMadeDurableAtTick) >= enginesMinIntervalMs;
+            if (enginesNeedFlush(enginesDue) && enterWriteLockForFlush(background)) {
                 try {
                     // the engines may only be made durable up to a point the log file has reached, and no
                     // transaction commits while the write lock is held, so the remainder is written first
@@ -71,10 +88,11 @@ public sealed partial class DataStoreLocal : IDataStore {
                         _nodes.DrainPendingSegments();
                         stateEngine.CommitTransaction(_wal.LastTimestamp);
                     }
-                    if (_revertWindow == null) {
+                    if (_revertWindow == null && enginesDue) {
                         var durableAt = _wal.LastTimestamp;
                         Engines.MakeDurable(durableAt);
                         Interlocked.Exchange(ref _enginesDurableAt, durableAt);
+                        Interlocked.Exchange(ref _enginesMadeDurableAtTick, Environment.TickCount64);
                     }
                 } finally {
                     _lock.ExitWriteLock();

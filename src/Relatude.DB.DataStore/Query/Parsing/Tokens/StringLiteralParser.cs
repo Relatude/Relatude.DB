@@ -17,6 +17,13 @@ public static class StringLiteralParser {
 
         if (sourceText[startPos] != stringQuotationChar) throw new Exception("Invalid \\U escape");
 
+        // without an escape the literal is a slice of the text
+        var plainEnd = sourceText.AsSpan(startPos + 1).IndexOfAny(stringQuotationChar, '\\');
+        if (plainEnd >= 0 && sourceText[startPos + 1 + plainEnd] == stringQuotationChar) {
+            endPos = startPos + plainEnd + 2;
+            return sourceText.Substring(startPos + 1, plainEnd);
+        }
+
         var sb = new StringBuilder();
         int i = startPos + 1; // position after opening quote
 

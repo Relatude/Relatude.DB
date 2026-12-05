@@ -76,7 +76,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             var activityId = this.RegisterActvity(DataStoreActivityCategory.Flushing, "Flushing due to action count limit");
             try {
                 var sw = Stopwatch.StartNew();
-                FlushToDisk(Settings.DeepFlushDisk, activityId, out var t, out var a, out var w);
+                FlushAtCountLimit(activityId, out var t, out var a, out var w);
                 if (t > 0) LogInfo("Count limit flushing "
                     + sw.ElapsedMilliseconds.To1000N() + "ms, "
                     + t + " transaction" + (t != 1 ? "s" : "") + ", "

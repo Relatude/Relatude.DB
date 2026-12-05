@@ -39,7 +39,7 @@ public abstract class TokenBase {
     internal static bool isNextElement(char firstNoneWhiteSpaceChar, string code, int pos, string word) {
         if (firstNoneWhiteSpaceChar != word[0]) return false; // first char does not match
         if (pos + word.Length > code.Length) return false; // not enough code left for word
-        if (code[pos..(pos + word.Length)] == word) return true; // match
+        if (code.AsSpan(pos, word.Length).SequenceEqual(word)) return true; // match
         if (pos + word.Length == code.Length) return true; // last expression, so ok
         return false;
         //var c = code[pos + word.Length]; // next char must be whitespace, operator or end bracket
@@ -48,7 +48,7 @@ public abstract class TokenBase {
     protected static TokenTypes whatIsNext(string code, int pos, TokenBase? previous) {
         pos = SkipWhiteSpace(code, pos);
         var firstNoneWhiteSpaceChar = code[pos];
-        if (char.IsDigit(firstNoneWhiteSpaceChar) || firstNoneWhiteSpaceChar == '\"') return TokenTypes.ValueConstant;
+        if (char.IsDigit(firstNoneWhiteSpaceChar) || firstNoneWhiteSpaceChar == '\"' || firstNoneWhiteSpaceChar == '\'') return TokenTypes.ValueConstant;
         if (isNextElement(firstNoneWhiteSpaceChar, code, pos, "false")) return TokenTypes.ValueConstant;
         if (isNextElement(firstNoneWhiteSpaceChar, code, pos, "true")) return TokenTypes.ValueConstant;
         if (isNextElement(firstNoneWhiteSpaceChar, code, pos, "null")) return TokenTypes.ValueConstant;
@@ -57,7 +57,7 @@ public abstract class TokenBase {
             var pos2 = code.IndexOf(')', pos); // posFirstEndBracket 
             if (pos2 > -1) {
                 pos2 = SkipWhiteSpace(code, pos2 + 1); // in case: (...) =>
-                if (code.Length - pos2 > 2 && code[pos2..(pos2 + 2)] == "=>") return TokenTypes.LambdaDeclaration;
+                if (code.Length - pos2 > 2 && code.AsSpan(pos2, 2).SequenceEqual("=>")) return TokenTypes.LambdaDeclaration;
             }
             return TokenTypes.ExpressionBracket;
         }
@@ -76,13 +76,13 @@ public abstract class TokenBase {
         var startFirstWord = pos;
         pos = SkipUntilAfterReferenceIncludingGenerics(code, pos);
         if (pos == startFirstWord) return TokenTypes.Empty;
-        if (pos + 1 < code.Length && code[startFirstWord..(pos + 1)] == "new ") {
+        if (pos + 1 < code.Length && code.AsSpan(startFirstWord, pos + 1 - startFirstWord).SequenceEqual("new ")) {
             pos = SkipWhiteSpace(code, pos);
             if (code[pos] == '{') return TokenTypes.AnonymousObject;
             else return TokenTypes.ObjectConstruction;
         }
         pos = SkipWhiteSpace(code, pos);
-        if (code.Length - pos > 2 && code[pos..(pos + 2)] == "=>") return TokenTypes.LambdaDeclaration;
+        if (code.Length - pos > 2 && code.AsSpan(pos, 2).SequenceEqual("=>")) return TokenTypes.LambdaDeclaration;
         if (pos < code.Length && code[pos] == '(') return TokenTypes.MethodCall;
         return TokenTypes.Variable;
     }
@@ -99,7 +99,8 @@ public abstract class TokenBase {
                 pos++;
             } else if (c == '<') {
                 var endGenerics = code.IndexOf('>', pos);
-                if (endGenerics != -1 && isValidAsGenericArgument(code[pos..endGenerics])) {
+                // only before the bracket of a call: "a.X < b, c > d" is two comparisons
+                if (endGenerics != -1 && isValidAsGenericArgument(code.AsSpan(pos + 1, endGenerics - pos - 1)) && startsCall(code, endGenerics + 1)) {
                     pos = endGenerics + 1;
                 } else {
                     // in this case it will assume < is an operator and not start of generic argument
@@ -111,7 +112,11 @@ public abstract class TokenBase {
         }
         return pos;
     }
-    protected static bool isValidAsGenericArgument(string v) {
+    static bool startsCall(string code, int pos) {
+        pos = SkipWhiteSpace(code, pos);
+        return pos < code.Length && code[pos] == '(';
+    }
+    protected static bool isValidAsGenericArgument(ReadOnlySpan<char> v) {
         if (v.Length == 0) return false; // must have length
         if (!(char.IsLetter(v[0]) || v[0] == '_')) return false; // must start with _ or letter
         foreach (var c in v) if (!char.IsLetterOrDigit(c) && c != '_' && c != '.' && c != ',' && c != ' ') return false; // can only contain letter or digit or _ or . or , or space

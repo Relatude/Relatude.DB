@@ -53,14 +53,6 @@ public class SqliteQueueStore : IQueueStore {
         }
         cmd.ExecuteNonQuery();
     }
-    SqliteDataReader executeReader(string sql, params KeyValuePair<string, object>[] parameters) {
-        var cmd = _connection.CreateCommand();
-        cmd.CommandText = sql;
-        foreach (var param in parameters) {
-            cmd.Parameters.AddWithValue(param.Key, param.Value);
-        }
-        return cmd.ExecuteReader();
-    }
     T? executeScalar<T>(string sql, params KeyValuePair<string, object>[] parameters) {
         using var cmd = _connection.CreateCommand();
         cmd.CommandText = sql;
@@ -220,7 +212,10 @@ public class SqliteQueueStore : IQueueStore {
         string where = conditions.Count == 0 ? string.Empty : "WHERE " + string.Join(" AND ", conditions);
         string sql = $@"SELECT id, type_id, priority, state, created, completed, error_type, error_message, task_count, job_id
             FROM tasks {where} ORDER BY created ASC LIMIT {pageSize} OFFSET {offset}";
-        using var reader = executeReader(sql);
+        // disposed with its reader: a statement left to the collector keeps the file open after the close
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = sql;
+        using var reader = cmd.ExecuteReader();
 
         var batches = new List<BatchMetaWithCount>();
         while (reader.Read()) {

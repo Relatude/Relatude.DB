@@ -47,7 +47,8 @@ public class SqliteIndexStore : ValueIndexEngineBase, ITextIndexEngine {
         _cnnStr = "Data Source=" + dbPath;// + ";Pooling=False;";
         _connection = new SqliteConnection(_cnnStr);
         _connection.Open();
-        var cmd = _connection.CreateCommand();
+        // disposed: a statement left to the collector keeps the file open after the connection is closed
+        using var cmd = _connection.CreateCommand();
         cmd.CommandText = "PRAGMA journal_mode=WAL";
         cmd.ExecuteNonQuery();
         if (maxMemoryBytes >= 0) {

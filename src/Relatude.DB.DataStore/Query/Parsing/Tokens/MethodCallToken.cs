@@ -3,7 +3,8 @@ public class MethodCallToken : TokenBase {
     public MethodCallToken(string code, int pos1, int pos2) : base(code, pos1, pos2) { }
     public TokenBase? Subject { get; set; }
     public string Name { get; set; } = string.Empty;
-    public List<string> GenericParams { get; set; } = new();
+    List<string>? _genericParams; // few calls have any
+    public List<string> GenericParams { get => _genericParams ??= new(); set => _genericParams = value; }
     public List<TokenBase> Arguments { get; set; } = new();
     static public MethodCallToken Parse(string code, int pos, out int newPos, TokenBase? subject, IEnumerable<Parameter> parameters) {
         //if (subject == null) throw new SyntaxException("Unable to determine method object reference. ", code, pos);
@@ -11,16 +12,16 @@ public class MethodCallToken : TokenBase {
         if (code[pos] == '.') pos++;
         var startPos = pos;
         while (pos < code.Length && (char.IsLetterOrDigit(code[pos]) || code[pos] == '_' || code[pos] == '.')) pos++;
-        var methodName = code[startPos..pos];
-        var lastDotInName = methodName.LastIndexOf('.');
+        var fullName = code.AsSpan(startPos, pos - startPos);
+        var lastDotInName = fullName.LastIndexOf('.');
+        string methodName;
         if (lastDotInName != -1) {
-            var refName = methodName.Substring(0, lastDotInName);
-            if (subject == null) {
-                subject = new VariableReferenceToken(refName, code, startPos, startPos + refName.Length);
-                methodName = methodName.Substring(lastDotInName + 1);
-            } else {
-                throw new Exception("Unknown error");
-            }
+            if (subject != null) throw new Exception("Unknown error");
+            var refName = fullName[..lastDotInName].ToString();
+            subject = new VariableReferenceToken(refName, code, startPos, startPos + refName.Length);
+            methodName = fullName[(lastDotInName + 1)..].ToString();
+        } else {
+            methodName = fullName.ToString();
         }
         var expression = new MethodCallToken(code, startPos, startPos) { Name = methodName, Subject = subject };
         var nextChar = code[pos];
@@ -56,7 +57,7 @@ public class MethodCallToken : TokenBase {
         return expression;
     }
     public override string ToString() {
-        return base.ToString() + (Subject == null ? "" : Subject + ".") + Name + (GenericParams.Count > 0 ? "<" + string.Join(", ", GenericParams) + ">" : "") + "(" + string.Join(", ", Arguments) + ")";
+        return base.ToString() + (Subject == null ? "" : Subject + ".") + Name + (_genericParams is { Count: > 0 } ? "<" + string.Join(", ", _genericParams) + ">" : "") + "(" + string.Join(", ", Arguments) + ")";
     }
     public override TokenTypes TokenType => TokenTypes.MethodCall;
 }

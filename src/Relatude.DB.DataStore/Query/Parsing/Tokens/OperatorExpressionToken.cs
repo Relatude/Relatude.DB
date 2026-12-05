@@ -9,6 +9,11 @@ public class OperatorExpressionToken : TokenBase {
     public static bool IsOperatorChar(char c) {
         return c == '!' || c == '|' || c == '&' || c == '+' || c == '-' || c == '/' || c == '*' || c == '<' || c == '>' || c == '=';
     }
+    static string operatorAt(string code, int start, int end) => code.AsSpan(start, end - start) switch {
+        "==" => "==", "!=" => "!=", "&&" => "&&", "||" => "||", "<" => "<", "<=" => "<=", ">" => ">", ">=" => ">=",
+        "+" => "+", "-" => "-", "*" => "*", "/" => "/", "!" => "!",
+        var other => other.ToString(),
+    };
     public List<TokenBase> Values { get; }
     public List<string> Operators { get; } // + - * /
     public bool HasEvaluatedOperatorOrder;
@@ -20,7 +25,7 @@ public class OperatorExpressionToken : TokenBase {
         if (prevUnit == null) throw new SyntaxException("Error in operator expression. ", code, pos);
         var startPosOp = pos;
         while (pos < code.Length && IsOperatorChar(code[pos])) pos++;
-        var operatorName = code[startPosOp..pos];
+        var operatorName = operatorAt(code, startPosOp, pos);
         pos = SkipWhiteSpace(code, pos);
         var nextUnit = ParseToken(code, pos, out newPos, null, parameters);
         if (nextUnit == null) throw new SyntaxException("Missing right side of operator. ", code, pos);
@@ -31,9 +36,9 @@ public class OperatorExpressionToken : TokenBase {
             pos = SkipWhiteSpace(code, pos);
             startPosOp = pos;
             while (pos < code.Length && IsOperatorChar(code[pos])) pos++;
-            operatorName = code[startPosOp..pos];
+            operatorName = operatorAt(code, startPosOp, pos);
             nextUnit = ParseToken(code, pos, out pos, null, parameters);
-            if (nextUnit == null) throw new NullReferenceException();
+            if (nextUnit == null) throw new SyntaxException("Missing right side of operator. ", code, pos);
             opEx.Add(nextUnit, operatorName);
             newPos = pos;
             opEx.Pos2 = newPos;

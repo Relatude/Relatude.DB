@@ -9,26 +9,30 @@ public class VariableReferenceToken : TokenBase {
         pos = SkipUntilAfterReferenceIncludingGenerics(code, pos);
         newPos = pos;
         pos = SkipWhiteSpace(code, pos);
-        var name = code[startPos..pos].Trim();
+        var name = code.AsSpan(startPos, pos - startPos).Trim();
         if (pos < code.Length) {
             var nextChar = code[pos];
             if (nextChar == '(') {
                 // last part of name is method, so remove method name
                 var lastDot = name.LastIndexOf('.');
                 if (lastDot == -1) throw new SyntaxException("No object reference is found for method call. ", code, pos);
-                name = name.Substring(0, lastDot);
+                name = name[..lastDot];
                 newPos = startPos + name.Length + 1; // subtract length of method and moving past last dot
             }
         }
         if (parameters != null) {
             // check if this is a parameter
-            foreach (var p in parameters) {
-                if (p.Name == name) {
-                    return new ValueConstantToken(p.Value, ParsedTypes.FromParameter, code, startPos, newPos);
+            if (parameters is IList<Parameter> list) {
+                for (var i = 0; i < list.Count; i++) {
+                    if (name.SequenceEqual(list[i].Name)) return new ValueConstantToken(list[i].Value, ParsedTypes.FromParameter, code, startPos, newPos);
+                }
+            } else {
+                foreach (var p in parameters) {
+                    if (name.SequenceEqual(p.Name)) return new ValueConstantToken(p.Value, ParsedTypes.FromParameter, code, startPos, newPos);
                 }
             }
         }
-        return new VariableReferenceToken(name, code, startPos, newPos);
+        return new VariableReferenceToken(name.ToString(), code, startPos, newPos);
     }
     public override TokenTypes TokenType => TokenTypes.Variable;
     public string MemberName => Name.Split('.').Last();
