@@ -48,6 +48,14 @@ public partial class Datamodel {
     [JsonIgnore]
     public readonly Dictionary<string, byte[]> AssemblyImages = new(StringComparer.OrdinalIgnoreCase);
 
+    volatile IReadOnlyDictionary<Guid, TypedValuesFactory>? _valueFactories;
+    /// <summary>
+    /// Makes the typed values of each node type, once a store has generated their classes. A node read before, or
+    /// of a type without one, holds <see cref="GenericValues"/>. Replaced as a whole: nodes are read on many threads.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyDictionary<Guid, TypedValuesFactory>? ValueFactories { get => _valueFactories; set => _valueFactories = value; }
+
     /// <summary>
     /// Fills in the text search switches of every node type (TextIndex, SemanticIndex,
     /// InstantTextIndexing). A type that does not set one takes it from its base types - the most specific

@@ -306,6 +306,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         EnqueueTask(task, groupKey);
         return true;
     }
+    public void ClearNodeCache() => _nodes?.ClearCache();
     public void Maintenance(MaintenanceAction a) {
         if (a.HasFlag(MaintenanceAction.TruncateLog)) EnqueueLogTruncation(a.HasFlag(MaintenanceAction.DeleteOldLogs));
         if (a.HasFlag(MaintenanceAction.TruncateIndexes)) TruncateIndexes();

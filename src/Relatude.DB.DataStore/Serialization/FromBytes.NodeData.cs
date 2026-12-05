@@ -37,35 +37,8 @@ public static partial class FromBytes {
         var valueCount = stream.ReadInt();
         var valueCount2 = stream.ReadInt();
         if (valueCount != valueCount2 || valueCount < 0 || valueCount > 10000) throw new Exception("Binary data corruption. ");
-        var values = new Properties<object>(valueCount);
-        if (!datamodel.NodeTypes.TryGetValue(nodeTypeId, out var nodeType)) {
-            nodeType = datamodel.NodeTypes[Relatude.DB.Datamodels.NodeConstants.BaseNodeTypeId]; // fallback if unknown
-        }
-        var allProps = nodeType.AllProperties;
-        // adding only valid props and force type if needed, adding default for missing:            
         var nodePath = new NodePath(new NodeKey(guid, __id));
-        for (int i = 0; i < valueCount; i++) {
-            var id = readAs(nodeType, stream.ReadGuid(), out var former);
-            var propType = (PropertyType)stream.ReadUInt();
-            var bytes = stream.ReadByteArray();
-            if (datamodel.Properties.TryGetValue(id, out var propDef)) {
-                var value = toPropertyValue(bytes, propType, datamodel, propDef, nodePath);
-                if (allProps.ContainsKey(id)) {
-                    value = forceValueType(propDef.PropertyType, value);
-                    if (value != null) addValue(values, nodeType, id, former, value);
-                }
-            }
-        }
-        // add defaults for missing props
-        if (allProps.Count > values.Count) {
-            var missing = allProps.Where(n => !values.ContainsKey(n.Key));
-            foreach (var n in missing) {
-                var propDef = datamodel.Properties[n.Key];
-                if (propDef.PropertyType != PropertyType.Relation && !NodeConstants.IsNodeDateProperty(n.Key)) { // the node's own dates are on the record, not among its values
-                    values.Add(n.Key, nodeType.GetDefaultValue(propDef)); // the type may override the default of a property it inherits
-                }
-            }
-        }
+        var values = readValues(datamodel, stream, nodeTypeId, nodePath, valueCount);
         return new NodeData(guid, __id, nodeTypeId, createdUtc, changedUtc, values, null);
     }
     static NodeData read_Legacy_1(Datamodel datamodel, Stream stream, Guid guid, int __id, Guid nodeTypeId) {
@@ -73,35 +46,8 @@ public static partial class FromBytes {
         var changedUtc = stream.ReadDateTime();
         var valueCount = stream.ReadInt();
         if (valueCount > 10000) throw new Exception("Binary data corruption. ");
-        var values = new Properties<object>(valueCount);
-        if (!datamodel.NodeTypes.TryGetValue(nodeTypeId, out var nodeType)) {
-            nodeType = datamodel.NodeTypes[NodeConstants.BaseNodeTypeId]; // fallback if unknown
-        }
-        var allProps = nodeType.AllProperties;
-        // adding only valid props and force type if needed, adding default for missing:            
         var nodePath = new NodePath(new NodeKey(guid, __id));
-        for (int i = 0; i < valueCount; i++) {
-            var id = readAs(nodeType, stream.ReadGuid(), out var former);
-            var propType = (PropertyType)stream.ReadUInt();
-            var bytes = stream.ReadByteArray();
-            if (datamodel.Properties.TryGetValue(id, out var propDef)) {
-                var value = toPropertyValue(bytes, propType, datamodel, propDef, nodePath);
-                if (allProps.ContainsKey(id)) {
-                    value = forceValueType(propDef.PropertyType, value);
-                    if (value != null) addValue(values, nodeType, id, former, value);
-                }
-            }
-        }
-        // add defaults for missing props
-        if (allProps.Count > values.Count) {
-            var missing = allProps.Where(n => !values.ContainsKey(n.Key));
-            foreach (var n in missing) {
-                var propDef = datamodel.Properties[n.Key];
-                if (propDef.PropertyType != PropertyType.Relation && !NodeConstants.IsNodeDateProperty(n.Key)) { // the node's own dates are on the record, not among its values
-                    values.Add(n.Key, nodeType.GetDefaultValue(propDef)); // the type may override the default of a property it inherits
-                }
-            }
-        }
+        var values = readValues(datamodel, stream, nodeTypeId, nodePath, valueCount);
         return new NodeData(guid, __id, nodeTypeId, createdUtc, changedUtc, values, null);
     }
     static NodeDataRevision read_NodeDataRevision(Datamodel datamodel, Stream stream, Guid guid, int __id, Guid nodeTypeId) {
@@ -118,35 +64,8 @@ public static partial class FromBytes {
         // Node data properties
         var valueCount = stream.ReadInt();
         if (valueCount > 10000) throw new Exception("Binary data corruption. ");
-        var values = new Properties<object>(valueCount);
-        if (!datamodel.NodeTypes.TryGetValue(nodeTypeId, out var nodeType)) {
-            nodeType = datamodel.NodeTypes[NodeConstants.BaseNodeTypeId]; // fallback if unknown
-        }
-        var allProps = nodeType.AllProperties;
         var nodePath = new NodePath(new NodeKey(guid, __id));
-        // adding only valid props and force type if needed, adding default for missing:            
-        for (int i = 0; i < valueCount; i++) {
-            var id = readAs(nodeType, stream.ReadGuid(), out var former);
-            var propType = (PropertyType)stream.ReadUInt();
-            var bytes = stream.ReadByteArray();
-            if (datamodel.Properties.TryGetValue(id, out var propDef)) {
-                var value = toPropertyValue(bytes, propType, datamodel, propDef, nodePath);
-                if (allProps.ContainsKey(id)) {
-                    value = forceValueType(propDef.PropertyType, value);
-                    if (value != null) addValue(values, nodeType, id, former, value);
-                }
-            }
-        }
-        // add defaults for missing props
-        if (allProps.Count > values.Count) {
-            var missing = allProps.Where(n => !values.ContainsKey(n.Key));
-            foreach (var n in missing) {
-                var propDef = datamodel.Properties[n.Key];
-                if (propDef.PropertyType != PropertyType.Relation && !NodeConstants.IsNodeDateProperty(n.Key)) { // the node's own dates are on the record, not among its values
-                    values.Add(n.Key, nodeType.GetDefaultValue(propDef)); // the type may override the default of a property it inherits
-                }
-            }
-        }
+        var values = readValues(datamodel, stream, nodeTypeId, nodePath, valueCount);
 
         var newNodeData = new NodeDataRevision(guid, __id, nodeTypeId, createdUtc, changedUtc, values, meta, revisionGuid);
         return newNodeData;
@@ -164,35 +83,8 @@ public static partial class FromBytes {
         // Node data properties
         var valueCount = stream.ReadInt();
         if (valueCount > 10000) throw new Exception("Binary data corruption. ");
-        var values = new Properties<object>(valueCount);
-        if (!datamodel.NodeTypes.TryGetValue(nodeTypeId, out var nodeType)) {
-            nodeType = datamodel.NodeTypes[NodeConstants.BaseNodeTypeId]; // fallback if unknown
-        }
-        var allProps = nodeType.AllProperties;
-        // adding only valid props and force type if needed, adding default for missing:            
         var nodePath = propertyPath == null ? new NodePath(new NodeKey(guid, __id)) : propertyPath.CreatePathToInnerNode(guid);
-        for (int i = 0; i < valueCount; i++) {
-            var id = readAs(nodeType, stream.ReadGuid(), out var former);
-            var propType = (PropertyType)stream.ReadUInt();
-            var bytes = stream.ReadByteArray();
-            if (datamodel.Properties.TryGetValue(id, out var propDef)) {
-                var value = toPropertyValue(bytes, propType, datamodel, propDef, nodePath);
-                if (allProps.ContainsKey(id)) {
-                    value = forceValueType(propDef.PropertyType, value);
-                    if (value != null) addValue(values, nodeType, id, former, value);
-                }
-            }
-        }
-        // add defaults for missing props
-        if (allProps.Count > values.Count) {
-            var missing = allProps.Where(n => !values.ContainsKey(n.Key));
-            foreach (var n in missing) {
-                var propDef = datamodel.Properties[n.Key];
-                if (propDef.PropertyType != PropertyType.Relation && !NodeConstants.IsNodeDateProperty(n.Key)) { // the node's own dates are on the record, not among its values
-                    values.Add(n.Key, nodeType.GetDefaultValue(propDef)); // the type may override the default of a property it inherits
-                }
-            }
-        }
+        var values = readValues(datamodel, stream, nodeTypeId, nodePath, valueCount);
 
         return new NodeData(guid, __id, nodeTypeId, createdUtc, changedUtc, values, meta);
     }
@@ -217,6 +109,82 @@ public static partial class FromBytes {
         else if (!former) values.SetOrRemoveIfNull(id, value);
         else if (!values.ContainsKey(id)) values.Add(id, value);
     }
+    // the stored values of properties the type has, each forced to its property's type, then the defaults of the rest
+    static NodeValues readValues(Datamodel datamodel, Stream stream, Guid nodeTypeId, NodePath nodePath, int valueCount) {
+        if (!datamodel.NodeTypes.TryGetValue(nodeTypeId, out var nodeType)) {
+            nodeType = datamodel.NodeTypes[NodeConstants.BaseNodeTypeId]; // fallback if unknown
+        } else if (datamodel.ValueFactories is { } factories && factories.TryGetValue(nodeTypeId, out var factory)) {
+            return readTypedValues(datamodel, stream, nodeType, factory, nodePath, valueCount);
+        }
+        var values = new Properties<object>(valueCount);
+        var allProps = nodeType.AllProperties;
+        // adding only valid props and force type if needed, adding default for missing:
+        for (int i = 0; i < valueCount; i++) {
+            var id = readAs(nodeType, stream.ReadGuid(), out var former);
+            var propType = (PropertyType)stream.ReadUInt();
+            var bytes = stream.ReadByteArray();
+            if (datamodel.Properties.TryGetValue(id, out var propDef)) {
+                var value = toPropertyValue(bytes, propType, datamodel, propDef, nodePath);
+                if (allProps.ContainsKey(id)) {
+                    value = forceValueType(propDef.PropertyType, value);
+                    if (value != null) addValue(values, nodeType, id, former, value);
+                }
+            }
+        }
+        if (allProps.Count > values.Count) {
+            foreach (var (property, shared) in nodeType.GetDefaultsOfMissing()) {
+                if (!values.ContainsKey(property.Id)) values.Add(property.Id, shared ?? nodeType.GetDefaultValue(property));
+            }
+        }
+        return new GenericValues(values);
+    }
+    static TypedValues readTypedValues(Datamodel datamodel, Stream stream, NodeTypeModel nodeType, TypedValuesFactory factory, NodePath nodePath, int valueCount) {
+        var values = factory.Create();
+        var shape = factory.Shape;
+        for (int i = 0; i < valueCount; i++) {
+            var id = readAs(nodeType, stream.ReadGuid(), out var former);
+            var propType = (PropertyType)stream.ReadUInt();
+            var bytes = stream.ReadByteArray();
+            var slot = shape.SlotOf(id);
+            if (slot < 0) { // no field of the type: read as the generic values are, and held only if the type has the property
+                if (datamodel.Properties.TryGetValue(id, out var propDef)) {
+                    var value = toPropertyValue(bytes, propType, datamodel, propDef, nodePath);
+                    if (nodeType.AllProperties.ContainsKey(id)) {
+                        value = forceValueType(propDef.PropertyType, value);
+                        if (value == null) continue;
+                        if (former) values.Add(id, value);
+                        else values.Set(id, value);
+                    }
+                }
+                continue;
+            }
+            if (former && values.Contains(id)) continue; // a value the node holds under the property itself wins
+            var property = factory.Properties[slot];
+            if (propType == property.PropertyType && setField(values, slot, shape.Kinds[slot], bytes)) continue;
+            var forced = forceValueType(property.PropertyType, toPropertyValue(bytes, propType, datamodel, property, nodePath));
+            if (forced != null) values.Set(slot, forced);
+        }
+        factory.AddDefaults(values);
+        return values;
+    }
+    // a value stored as the type of its field goes straight into it, with no object made of it
+    static bool setField(TypedValues values, int slot, ValueKind kind, byte[] bytes) {
+        switch (kind) {
+            case ValueKind.Bool: values.SetBool(slot, BitConverter.ToBoolean(bytes)); return true;
+            case ValueKind.Int32: values.SetInt32(slot, BitConverter.ToInt32(bytes)); return true;
+            case ValueKind.Int64: values.SetInt64(slot, BitConverter.ToInt64(bytes)); return true;
+            case ValueKind.Double: values.SetDouble(slot, BitConverter.ToDouble(bytes)); return true;
+            case ValueKind.Single: values.SetSingle(slot, BitConverter.ToSingle(bytes)); return true;
+            case ValueKind.Decimal: values.SetDecimal(slot, DecimalPropertyModel.ToDecimal(bytes)); return true;
+            case ValueKind.Guid: values.SetGuid(slot, new Guid(bytes)); return true;
+            case ValueKind.DateTime: values.SetDateTime(slot, new DateTime(BitConverter.ToInt64(bytes), DateTimeKind.Utc)); return true;
+            case ValueKind.DateTimeOffset: values.SetDateTimeOffset(slot, DateTimeOffsetPropertyModel.GetValue(bytes)); return true;
+            case ValueKind.TimeSpan: values.SetTimeSpan(slot, new TimeSpan(BitConverter.ToInt64(bytes))); return true;
+            case ValueKind.GeoCoordinate: values.SetGeoCoordinate(slot, GeoCoordinatePropertyModel.GetValue(bytes)); return true;
+            case ValueKind.Utf8: values.SetUtf8(slot, bytes); return true;
+            default: return false;
+        }
+    }
     static object toPropertyValue(byte[] bytes, PropertyType propType, Datamodel datamodel, PropertyModel propDef, NodePath parent) {
         return propType switch {
             PropertyType.String => RelatudeDBGlobals.Encoding.GetString(bytes),
@@ -225,7 +193,7 @@ public static partial class FromBytes {
             PropertyType.Guid => new Guid(bytes),
             PropertyType.DateTime => new DateTime(BitConverter.ToInt64(bytes), DateTimeKind.Utc),
             PropertyType.DateTimeOffset => DateTimeOffsetPropertyModel.GetValue(bytes),
-            PropertyType.Boolean => BitConverter.ToBoolean(bytes),
+            PropertyType.Boolean => NodeValues.Boxed(BitConverter.ToBoolean(bytes)),
             PropertyType.Decimal => DecimalPropertyModel.ToDecimal(bytes),
             PropertyType.StringArray => StringArrayPropertyModel.GetValue(bytes),
             PropertyType.GuidArray => GuidArrayPropertyModel.GetValue(bytes),

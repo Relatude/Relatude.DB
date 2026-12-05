@@ -21,14 +21,15 @@ internal class ReferencesProperty : GuidArrayProperty, ICountLimitedProperty {
     public int MaxCount { get; }
     public int CountOf(object? value) => value is Guid[] guids ? guids.Count(g => g != Guid.Empty) : 0;
     public override PropertyType PropertyType => PropertyType.References;
-    public override void ValidateValue(object value, INodeData node) {
+    public override void ValidateValue(object value, INodeData node) => ValidateValue(value, node, null);
+    public override void ValidateValue(object value, INodeData node, INodeData? stored) {
         if (value is not Guid[] guids) throw new ArgumentException("Value must be a Guid array.");
         foreach (var guid in guids) {
             if (guid == Guid.Empty) continue; // tolerated, like the scalar reference's unset value
-            validateElement(guid, node);
+            validateElement(guid, node, stored);
         }
     }
-    void validateElement(Guid guid, INodeData node) {
+    void validateElement(Guid guid, INodeData node, INodeData? stored) {
         Guid suggestedTypeId;
         if (node.Id == guid) {
             suggestedTypeId = node.NodeType; // self-reference: node not yet in store
@@ -36,6 +37,8 @@ internal class ReferencesProperty : GuidArrayProperty, ICountLimitedProperty {
             if (Definition.Store.TryGetNodeType(guid, out var typeId)) {
                 suggestedTypeId = typeId;
             } else {
+                // the node may have been deleted since the reference was written
+                if (stored != null && stored.TryGetValue(Id, out var held) && held is Guid[] heldGuids && Array.IndexOf(heldGuids, guid) >= 0) return;
                 throw new ArgumentException($"Property '{CodeName}' expects references to nodes of type '{string.Join(", ", _nodeTypes.Select(t => Definition.NodeTypes[t].CodeName))}', but the value '{guid}' is not a valid node.");
             }
         }

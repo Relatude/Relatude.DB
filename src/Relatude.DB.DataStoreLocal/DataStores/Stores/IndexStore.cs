@@ -56,6 +56,8 @@ internal class IndexStore : IDisposable {
     }
     public void Add(INodeDataInternal node) => _definition.IndexNode(node);
     public void Remove(INodeDataInternal node) => _definition.DeIndexNode(node);
+    public bool TryCompare(INodeDataInternal old, INodeDataInternal now, List<int> differing) => _definition.TryCompareForIndexes(old, now, differing);
+    public void Replace(INodeDataInternal old, INodeDataInternal now, List<int> differing) => _definition.ReIndexNode(old, now, differing);
     public void WriteNewTimestampDueToRewriteHotswapJustAfterSaveState(long logTimestamp, Guid walFileId) {
         _definition.GetAllIndexes().ForEach(index => index.WriteNewTimestampDueToRewriteHotswap(logTimestamp, walFileId));
     }

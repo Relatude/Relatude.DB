@@ -103,6 +103,10 @@ namespace Relatude.DB.Common {
                 }
             }
         }
+        /// <summary>As <see cref="TryUpdateSize(TKey, int)"/>, with the size worked out from the value cached.</summary>
+        public bool TryUpdateSize<TArg>(TKey key, TArg arg, Func<TValue, TArg, int> size) {
+            lock (_lock) return _cache.TryGetValue(key, out var item) && TryUpdateSize(key, size(item.Data, arg));
+        }
         public void Set(TKey key, TValue data, int size) => Set(key, data, size, false);
         /// <summary>
         /// Adds or replaces an entry. A <paramref name="cold"/> entry goes in as the least recently used one,

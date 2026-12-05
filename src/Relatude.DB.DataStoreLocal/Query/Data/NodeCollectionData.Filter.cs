@@ -2,7 +2,9 @@
 using Relatude.DB.DataStores.Definitions;
 using Relatude.DB.DataStores.Definitions.PropertyTypes;
 using Relatude.DB.DataStores.Indexes;
+using Relatude.DB.DataStores.Sets;
 using Relatude.DB.Query.Expressions;
+using System.Diagnostics.CodeAnalysis;
 namespace Relatude.DB.Query.Data;
 
 internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSource {
@@ -11,13 +13,95 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
             remainingFilter = null;
             var nativeFilter = getIndexExpression(vars, orgFilter, _def, _db);
             if (nativeFilter is not IBooleanNativeExpression exp) throw new Exception("Filter clause does not evaluate to a bool expression. ");
-            var filteredIds = exp.Filter(_ids, vars.Context);
-            return new NodeCollectionData(_db, _ctx, _metrics, filteredIds, _nodeType, _includeBranches);
+            return narrowedTo(exp.Filter(_ids, vars.Context));
+        } else if (tryTakeIndexedPart(vars, orgFilter, out var indexed, out remainingFilter)) {
+            var filteredIds = inOrderOf(_ids, indexed.Filter(_ids, vars.Context));
+            return new NodeCollectionData(_db, _ctx, _metrics, filteredIds, _nodeType, _includeBranches) { _ordered = _ordered };
         } else {
             remainingFilter = orgFilter;
             // Console.WriteLine("Filter could not be converted to native expression: " + orgFilter.ToString());
             return this;
         }
+    }
+    // Of a top level &&: the conditions the indexes answer as the rows would, as one index expression, and the rest
+    // for the rows. Not for a reader of drafts or of picked revisions, as the indexes hold what is published.
+    bool tryTakeIndexedPart(Variables vars, IExpression filter, [MaybeNullWhen(false)] out IBooleanNativeExpression indexed, out IExpression? rest) {
+        indexed = null;
+        rest = null;
+        if (_ctx.IncludeUnpublished || _ctx.SelectedRevisions != null) return false;
+        var conditions = new List<IExpression>();
+        addConditions(filter, conditions);
+        if (conditions.Count < 2) return false;
+        var forIndexes = new List<IBooleanNativeExpression>();
+        var forRows = new List<IExpression>();
+        foreach (var condition in conditions) {
+            if (tryGetIndexExpression(vars, condition, out var native)) forIndexes.Add(native);
+            else forRows.Add(condition);
+        }
+        if (forIndexes.Count == 0) return false;
+        if (forIndexes.Count == 1) {
+            indexed = forIndexes[0]; // an AND of one throws
+        } else {
+            var and = new AndNativeExpression();
+            and.Expressions.AddRange(forIndexes);
+            indexed = and;
+        }
+        rest = forRows.Count switch {
+            0 => null,
+            1 => forRows[0],
+            _ => new OperatorExpression(forRows, [.. Enumerable.Repeat(Operator.And, forRows.Count - 1)], false),
+        };
+        return true;
+    }
+    static void addConditions(IExpression e, List<IExpression> conditions) {
+        if (e is OperatorExpression op && (op.Operators.Count == 0 ? op.Expressions.Count == 1 : op.Operators.TrueForAll(o => o == Operator.And))) {
+            foreach (var x in op.Expressions) addConditions(x, conditions);
+        } else {
+            conditions.Add(e);
+        }
+    }
+    bool tryGetIndexExpression(Variables vars, IExpression condition, [MaybeNullWhen(false)] out IBooleanNativeExpression native) {
+        native = null;
+        if (!canBeNative(vars, condition, _nodeType)) return false;
+        try {
+            if (comparesAsRows(vars, condition)) native = getIndexExpression(vars, condition, _def, _db) as IBooleanNativeExpression;
+        } catch (Exception) {
+            // canBeNative says yes to more than can be built, a name that is no property for one: the rows answer it
+        }
+        return native != null;
+    }
+    // An index compares with the constant forced to the property's type, the rows with the constant as written
+    // (a float's 0.1 is not a double's): a comparison leaves the rows only when both read it the same.
+    bool comparesAsRows(Variables vars, IExpression e) {
+        if (e is NotPrefixExpression not) return comparesAsRows(vars, not.Subject);
+        if (e is not OperatorExpression op) return true;
+        if (op.Operators.Count == 0 || op.Operators[0] is Operator.And or Operator.Or) return op.Expressions.TrueForAll(x => comparesAsRows(vars, x));
+        var reference = op.Expressions[0] as PropertyReferenceExpression ?? (PropertyReferenceExpression)op.Expressions[1];
+        var constant = (op.Expressions[0] as ConstantExpression ?? (ConstantExpression)op.Expressions[1]).Value;
+        if (constant == null || !ReferenceEquals(reference.Evaluate(vars), this)) return false;
+        if (!_nodeType.AllPropertiesByName.TryGetValue(reference.PropertyName, out var prop)) {
+            if (op.Operators[0] is not (Operator.Equal or Operator.NotEqual)) return false;
+            return reference.PropertyName == _nodeType.Model.NameOfPublicIdProperty ? constant is Guid
+                : reference.PropertyName == _nodeType.Model.NameOfInternalIdProperty && constant is int;
+        }
+        if (prop.PropertyType == PropertyType.GeoCoordinate) return false; // an empty position is in no index
+        if (prop.PropertyType is PropertyType.Integer or PropertyType.Long && tryNearestWhole(constant, long.MinValue, long.MaxValue, out _, out _)) return true;
+        prop.ForceValueType(constant, out var changed);
+        return !changed || (prop.PropertyType, constant) is (PropertyType.Long or PropertyType.Double or PropertyType.Decimal, int) or (PropertyType.Decimal, long);
+    }
+    // The ids of filtered in the order all has them: what filtering row by row leaves, and the indexes do not.
+    static IdSet inOrderOf(IdSet all, IdSet filtered) {
+        if (filtered.Count == all.Count) return all;
+        if (filtered.Count < 2) return filtered;
+        if (all.Bits != null) { // ascending
+            if (filtered.Bits != null) return filtered;
+            var sorted = filtered.Enumerate().ToArray(); // a copy: the set keeps its own array
+            Array.Sort(sorted);
+            return IdSet.UncachableSet(new FixedOrderedSet(sorted, sorted.Length));
+        }
+        var ordered = new List<int>(filtered.Count);
+        foreach (var id in all.Enumerate()) if (filtered.Has(id)) ordered.Add(id);
+        return IdSet.UncachableSet(new FixedOrderedSet(ordered, ordered.Count));
     }
     static bool canBeNative(Variables vars, IExpression exp, NodeType nodeType) {
         if (exp is OperatorExpression opExp && opExp.IsBooleanExpression) {
@@ -164,6 +248,10 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
                     case PropertyType.Boolean:
                         return new OperatorExpressionNativeBooleanProperty((BooleanProperty)prop, (bool)constEx.Value!, op);
                     case PropertyType.Integer:
+                        if (tryNearestWhole(constEx.Value, int.MinValue, int.MaxValue, out var nearestInt, out var sideOfInt)) {
+                            if (settledByItsSide(op, sideOfInt)) return new ConstantBooleanNativeExpression(op == IndexOperator.NotEqual);
+                            return new OperatorExpressionNativeIntegerProperty((IntegerProperty)prop, (int)nearestInt, towardsNearest(op, sideOfInt));
+                        }
                         var integerValue = IntegerPropertyModel.ForceValueType(constEx.Value!, out _);
                         return new OperatorExpressionNativeIntegerProperty((IntegerProperty)prop, integerValue, op);
                     case PropertyType.Float:
@@ -184,6 +272,10 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
                         var dateTimeOffsetValue = DateTimeOffsetPropertyModel.ForceValueType(constEx.Value!, out _);
                         return new OperatorExpressionNativeDateTimeOffsetProperty((DateTimeOffsetProperty)prop, dateTimeOffsetValue, op);
                     case PropertyType.Long:
+                        if (tryNearestWhole(constEx.Value, long.MinValue, long.MaxValue, out var nearestLong, out var sideOfLong)) {
+                            if (settledByItsSide(op, sideOfLong)) return new ConstantBooleanNativeExpression(op == IndexOperator.NotEqual);
+                            return new OperatorExpressionNativeLongProperty((LongProperty)prop, nearestLong, towardsNearest(op, sideOfLong));
+                        }
                         var longValue = LongPropertyModel.ForceValueType(constEx.Value!, out _);
                         return new OperatorExpressionNativeLongProperty((LongProperty)prop, longValue, op);
                     case PropertyType.Decimal:
@@ -271,9 +363,49 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
             throw new NotImplementedException();
         }
     }
+    // A whole-number property asked about a number its type cannot hold (Count < 1.5, Count > 3 000 000 000): the
+    // value of the type nearest the constant and the side of it that value is on. Forcing the constant to the type
+    // moves the bound: 1.5 becomes 1.
+    static bool tryNearestWhole(object? constant, long min, long max, out long nearest, out int side) {
+        nearest = 0;
+        side = 0;
+        switch (constant) {
+            case int or long or short or byte or sbyte or ushort or uint:
+                nearest = Convert.ToInt64(constant);
+                break;
+            case decimal m:
+                var wholeDecimal = decimal.Truncate(m);
+                if (wholeDecimal > long.MaxValue) { nearest = max; side = -1; return true; }
+                if (wholeDecimal < long.MinValue) { nearest = min; side = 1; return true; }
+                nearest = (long)wholeDecimal;
+                side = wholeDecimal.CompareTo(m);
+                break;
+            case double or float:
+                var d = Convert.ToDouble(constant);
+                if (double.IsNaN(d)) return false;
+                if (d >= 9223372036854775808d) { nearest = max; side = -1; return true; }
+                if (d < -9223372036854775808d) { nearest = min; side = 1; return true; }
+                var whole = Math.Truncate(d);
+                nearest = (long)whole;
+                side = whole.CompareTo(d);
+                break;
+            default:
+                return false;
+        }
+        if (nearest > max) { nearest = max; side = -1; } else if (nearest < min) { nearest = min; side = 1; }
+        return true;
+    }
+    // no value of the type equals a constant the nearest one lies beside
+    static bool settledByItsSide(IndexOperator op, int side) => side != 0 && op is IndexOperator.Equal or IndexOperator.NotEqual;
+    // the comparison with the nearest value that answers as the one with the constant: side is where nearest lies of it
+    static IndexOperator towardsNearest(IndexOperator op, int side) => side == 0 ? op : op switch {
+        IndexOperator.Smaller or IndexOperator.SmallerOrEqual => side < 0 ? IndexOperator.SmallerOrEqual : IndexOperator.Smaller,
+        IndexOperator.Greater or IndexOperator.GreaterOrEqual => side < 0 ? IndexOperator.Greater : IndexOperator.GreaterOrEqual,
+        _ => op,
+    };
     public IStoreNodeDataCollection FilterByTypes(Guid[] types, bool includeDescendants) {
         var newIds = _def.Sets.WhereTypes(_ids, types.Select(t => _def.GetAllIdsForTypeNoAccessControl(t, includeDescendants)).ToArray());
         // access control not needed, as we are filtering down ( _ids is already filtered by access control )
-        return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches);
+        return narrowedTo(newIds);
     }
 }

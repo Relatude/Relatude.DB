@@ -90,19 +90,12 @@ internal sealed class LinqToQueryString : ExpressionVisitor {
         return node;
     }
 
-    protected override Expression VisitConditional(ConditionalExpression node) {
-        bool parens = NeedParens(Precedence.Conditional);
-        if (parens) _sb.Append('(');
+    // what reads only values from outside the lambda is computed before it gets here, so this is an operator on the node
+    private static NotSupportedException notInQueryLanguage(string op, Expression node) => new(
+        "The operator " + op + " cannot be used on a value of the node in a query: " + node + ". "
+        + "The query language has + - * /, the comparisons == != < <= > >= and && || !. ");
 
-        EmitWithParensIfNeeded(node.Test, Precedence.Conditional);
-        _sb.Append(" ? ");
-        EmitWithParensIfNeeded(node.IfTrue, Precedence.Conditional);
-        _sb.Append(" : ");
-        EmitWithParensIfNeeded(node.IfFalse, Precedence.Conditional);
-
-        if (parens) _sb.Append(')');
-        return node;
-    }
+    protected override Expression VisitConditional(ConditionalExpression node) => throw notInQueryLanguage("?:", node);
 
     protected override Expression VisitUnary(UnaryExpression node) {
         // Omit Convert / ConvertChecked
@@ -111,11 +104,15 @@ internal sealed class LinqToQueryString : ExpressionVisitor {
             return node;
         }
 
+        // C# compiles ~ on an integer to Not
+        bool isComplement = node.NodeType == ExpressionType.OnesComplement
+            || node.NodeType == ExpressionType.Not && node.Method == null && node.Type != typeof(bool) && node.Type != typeof(bool?);
+        if (isComplement) throw notInQueryLanguage("~", node);
+
         var (op, isPost) = node.NodeType switch {
             ExpressionType.Negate => ("-", false),
             ExpressionType.UnaryPlus => ("+", false),
             ExpressionType.Not => ("!", false),
-            ExpressionType.OnesComplement => ("~", false),
             ExpressionType.PreIncrementAssign => ("++", false),
             ExpressionType.PreDecrementAssign => ("--", false),
             ExpressionType.PostIncrementAssign => ("++", true),
@@ -149,24 +146,27 @@ internal sealed class LinqToQueryString : ExpressionVisitor {
     }
 
 
+    static Dictionary<ExpressionType, string> _notInQueryLanguage = new() {
+            { ExpressionType.Modulo, "%" },
+            { ExpressionType.And, "&" },
+            { ExpressionType.Or, "|" },
+            { ExpressionType.ExclusiveOr, "^" },
+            { ExpressionType.LeftShift, "<<" },
+            { ExpressionType.RightShift, ">>" },
+            { ExpressionType.Coalesce, "??" },
+        };
+
     static Dictionary<ExpressionType, (string op, int prec)> _infoByExpType = new() {
-            { ExpressionType.Or, ("|", Precedence.Or) },
-            { ExpressionType.ExclusiveOr, ("^", Precedence.Xor) },
-            { ExpressionType.And, ("&", Precedence.And) },
             { ExpressionType.Equal, ("==", Precedence.Eq) },
             { ExpressionType.NotEqual, ("!=", Precedence.Eq) },
             { ExpressionType.LessThan, ("<", Precedence.Rel) },
             { ExpressionType.LessThanOrEqual, ("<=", Precedence.Rel) },
             { ExpressionType.GreaterThan, (">", Precedence.Rel) },
             { ExpressionType.GreaterThanOrEqual, (">=", Precedence.Rel) },
-            { ExpressionType.LeftShift, ("<<", Precedence.Shift) },
-            { ExpressionType.RightShift, (">>", Precedence.Shift) },
             { ExpressionType.Add, ("+", Precedence.Add) },
             { ExpressionType.Subtract, ("-", Precedence.Add) },
             { ExpressionType.Multiply, ("*", Precedence.Mul) },
             { ExpressionType.Divide, ("/", Precedence.Mul) },
-            { ExpressionType.Modulo, ("%", Precedence.Mul) },
-            { ExpressionType.Coalesce, ("??", Precedence.Coalesce) },
             { ExpressionType.OrElse, ("||", Precedence.OrElse) },
             { ExpressionType.AndAlso, ("&&", Precedence.AndAlso) },
         };
@@ -174,6 +174,8 @@ internal sealed class LinqToQueryString : ExpressionVisitor {
     protected override Expression VisitBinary(BinaryExpression node) {
 
         if (_infoByExpType.TryGetValue(node.NodeType, out var info)) return EmitInfix(node, info.op, info.prec);
+
+        if (_notInQueryLanguage.TryGetValue(node.NodeType, out var unknown)) throw notInQueryLanguage(unknown, node);
 
         if (node.NodeType == ExpressionType.ArrayIndex) {
             bool parens = NeedParens(Precedence.CallAccess);

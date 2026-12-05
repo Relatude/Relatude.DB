@@ -243,6 +243,10 @@ internal static class CodeUtils {
         }
     }
     public static string GuidName(Guid g) => "g" + g.ToString().Replace("-", "");
+    // what a node of this type reads for a property it has no value stored for: the default the type, or
+    // one of its base types, overrides, else the property's own (see NodeTypeModel.GetDefaultValue)
+    public static string DefaultAsCode(NodeTypeModel nodeDef, PropertyModel p)
+        => nodeDef.TryGetOverriddenDefaultValue(p.Id, out var value) ? p.GetValueAsCode(value) : p.GetDefaultValueAsCode();
     public static void Generate_CreateStaticGuids(StringBuilder sb, NodeTypeModel nodeDef, Datamodel datamodel) {
         sb.AppendLine("static Guid " + GuidName(nodeDef.Id) + " = Guid.Parse(\"" + nodeDef.Id + "\");");
         foreach (var p in nodeDef.AllProperties) {

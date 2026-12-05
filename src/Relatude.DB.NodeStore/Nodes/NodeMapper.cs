@@ -19,6 +19,7 @@ public class NodeMapper {
     readonly System.Threading.Lock _mapperLock = new(); // on the path of every insert, update and typed query
     readonly System.Threading.Lock _nameCacheLock = new();
     readonly NodeStore _store;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, Guid[]> _canBeNull = new();
     public NodeMapper(Dictionary<Guid, Type> mapperTypesById, NodeStore store) {
         _nodeValueMapperByTypeId = mapperTypesById.ToDictionary(kv => kv.Key, kv => {
             var m = Activator.CreateInstance(kv.Value);
@@ -183,6 +184,16 @@ public class NodeMapper {
     }
     public INodeDataExternal CreateNodeDataFromObject(object node, RelatedCollection? relatedCollection, PropertyPath? propertyPath) {
         return getNodeValueMapper(node.GetType(), out _).CreateNodeDataFromObject(node, relatedCollection, _store, propertyPath);
+    }
+    // A null in a class object is left out of its node data, and what an update leaves out keeps its stored value:
+    // these are the properties left out for a null, which the save of a whole object resets instead.
+    internal Guid[]? NullsOf(INodeDataExternal node) {
+        var canBeNull = _canBeNull.GetOrAdd(node.NodeType, typeId => [.. _store.Datamodel.NodeTypes[typeId].AllProperties.Values
+            .Where(p => !p.Internal && p.PropertyType is PropertyType.String or PropertyType.StringArray or PropertyType.ByteArray
+                or PropertyType.FloatArray or PropertyType.GuidArray or PropertyType.EnumArray).Select(p => p.Id)]);
+        List<Guid>? nulls = null;
+        foreach (var id in canBeNull) if (!node.Contains(id)) (nulls ??= []).Add(id);
+        return nulls?.ToArray();
     }
     public Guid GetRelationId<T>() => GetRelationId(typeof(T));
     public Guid GetRelationId(Type type) {

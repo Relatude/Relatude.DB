@@ -42,6 +42,18 @@ public interface IStoreNodeDataCollection : ICollectionData, IIncludeBranches {
     bool TryOrderByIndexes(string propertyName, bool descending);
     /// <summary>The sum of a numeric property over the collection, read from the property's index with no node loaded. False when it has no index that can answer.</summary>
     bool TrySumByIndex(string propertyName, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out object sum);
+    /// <summary>The rows a filter keeps, read from the fields of the nodes. False when the interpreter has to answer, row by row.</summary>
+    bool TryFilterByRows(IVariables vars, LambdaExpression filter, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out IStoreNodeDataCollection filtered) {
+        filtered = null;
+        return false;
+    }
+    /// <summary>Orders the collection by a key of its rows, as <see cref="TryFilterByRows"/> filters it.</summary>
+    bool TryOrderByRows(IVariables vars, LambdaExpression key, bool descending) => false;
+    /// <summary>The sum of a value of the rows, as <see cref="TryFilterByRows"/> filters them.</summary>
+    bool TrySumByRows(IVariables vars, LambdaExpression value, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out object sum) {
+        sum = null;
+        return false;
+    }
     IStoreNodeDataCollection FilterByTypes(Guid[] types, bool includeDescendants);
 }
 public interface ISearchQueryResultData : IIncludeBranches, ICollectionBase {

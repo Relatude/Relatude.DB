@@ -136,16 +136,14 @@ Things to know:
 - The property type decides what `Contains` means, and it is only known once the query runs. Calling it on something that is neither a string nor an array throws a `NotSupportedException` naming the property and its type rather than silently matching nothing.
 - Duplicates inside one array do not duplicate the node in the result, matching how a value facet counts.
 - All of these fall back to row evaluation on an unindexed property and give the same answer either way. `MatchesSearch` (below) is the exception: it has no fallback.
-- A single `Where` is pushed to the indexes **all or nothing** — if any part of the predicate cannot be answered natively, the whole predicate is evaluated row by row. Chained `Where` calls are each pushed down on their own, so splitting is the fix:
+- In a `Where`, the conditions joined by `&&` are answered apart: the ones an index can answer filter first, and the rest are evaluated row by row on what is left.
 
   ```csharp
-  // one predicate: the unindexed substring test drags the indexed comparison down with it
+  // Status filters from the index, the substring test then runs on that smaller set
   db.Query<IEvent>().Where(e => e.Status == EventStatus.Published && e.Notes.Contains("vip"));
-
-  // two predicates: Status filters from the index, the substring test then runs on that smaller set
-  db.Query<IEvent>().Where(e => e.Status == EventStatus.Published)
-                    .Where(e => e.Notes.Contains("vip"));
   ```
+
+  An `||` with an unindexed side is evaluated row by row as a whole. So is a `Where` mixing indexed and unindexed conditions when the context reads unpublished content or selected revisions: there the rows are drafts, and the indexes hold what is published.
 
 ## Text and semantic search
 

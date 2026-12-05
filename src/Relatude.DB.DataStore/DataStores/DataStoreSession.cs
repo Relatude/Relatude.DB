@@ -168,6 +168,7 @@ public class DataStoreSession : IDataStore {
     public long PeekLastTimestamp() => _datastore.PeekLastTimestamp();
     public Task MaintenanceAsync(MaintenanceAction actions) => _datastore.MaintenanceAsync(actions);
     public void Maintenance(MaintenanceAction actions) => _datastore.Maintenance(actions);
+    public void ClearNodeCache() => _datastore.ClearNodeCache();
     public void SaveIndexStates(bool forceRefresh = false, bool nodeSegmentsOnly = false)
         => _datastore.SaveIndexStates(forceRefresh, nodeSegmentsOnly);
     public DataStoreInfo GetInfo() => _datastore.GetInfo();

@@ -18,6 +18,7 @@ internal sealed class IncludeFilterEvaluator {
     IdSet? _nativeKeep; // ids of the related type passing the index expressible filter parts
     List<BoundIncludeFilter>? _rowFilters; // filter parts that need per node evaluation
     Dictionary<int, bool>? _rowMemo;
+    Dictionary<(int filter, Guid nodeType), RowEvaluator?>? _rowEvaluators; // null for a filter the interpreter answers
 
     IncludeFilterEvaluator(DataStoreLocal db, QueryContext ctx, Metrics metrics) {
         _db = db;
@@ -78,8 +79,22 @@ internal sealed class IncludeFilterEvaluator {
         if (outer.Length == 0) return false;
         var node = outer[0];
         var typeModel = def.Datamodel.NodeTypes[node.NodeType];
-        var row = new NodeObjectData(_db, node, def, typeModel.AllPropertyIdsByName, _ctx);
-        foreach (var filter in _rowFilters!) {
+        NodeObjectData? row = null;
+        for (var f = 0; f < _rowFilters!.Count; f++) {
+            var filter = _rowFilters[f];
+            var evaluator = rowEvaluator(f, typeModel);
+            if (evaluator != null && evaluator.TryBind(node)) {
+                bool keep;
+                try {
+                    keep = evaluator.Test();
+                    Interlocked.Increment(ref _db.RowsReadByEvaluators);
+                } finally {
+                    evaluator.FlushHits();
+                }
+                if (!keep) return false;
+                continue;
+            }
+            row ??= new NodeObjectData(_db, node, def, typeModel.AllPropertyIdsByName, _ctx);
             var scope = filter.Vars.CreateScope();
             var parameterName = filter.Lambda.Parameters.Single();
             scope.Declare(parameterName);
@@ -88,5 +103,14 @@ internal sealed class IncludeFilterEvaluator {
             if (result is not bool b || !b) return false;
         }
         return true;
+    }
+    RowEvaluator? rowEvaluator(int filter, NodeTypeModel nodeType) {
+        _rowEvaluators ??= [];
+        if (!_rowEvaluators.TryGetValue((filter, nodeType.Id), out var evaluator)) {
+            evaluator = RowEvaluator.TryCreate(_rowFilters![filter].Lambda, _db, nodeType);
+            if (evaluator != null && evaluator.Type != RowType.Bool) evaluator = null;
+            _rowEvaluators.Add((filter, nodeType.Id), evaluator);
+        }
+        return evaluator;
     }
 }

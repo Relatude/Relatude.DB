@@ -72,7 +72,10 @@ public class NodeHelper<T>(NodeStore store, NodeAction action) where T : notnull
         if (action.Node is NodeDataOnlyId) return store.Get<T>(action.Node.Id);
         return store.Mapper.CreateObjectFromNodeData<T>(action.Node, null, store);
     }
-    public void SetNode(T node) => action.Node = store.Mapper.CreateNodeDataFromObject(node, null, null);
+    public void SetNode(T node) {
+        action.Node = store.Mapper.CreateNodeDataFromObject(node, null, null);
+        action.ResetProperties = store.Mapper.NullsOf(action.Node);
+    }
     public bool HasPropertyChanged(Expression<Func<T, object?>> expression) {
         var nodeData = action.Node;
         var oldNodeData = store.Datastore.Get(nodeData.Id);

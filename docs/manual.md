@@ -1665,9 +1665,11 @@ db.Update(ev);                          // a reference is node data: save it wit
 ```
 
 A write checks every target: it must be a stored node of a type the property takes (`T` and its
-descendants, narrowed by `IncludeTypes`), or the write fails with an `ArgumentException`. Deleting a
-target later does not clear the references to it. Such a stale `Reference<T>` makes `TryGet` and
-`Get` throw, while `References<T>.Get()` skips it (below). Loading a target is a read by id, which
+descendants, narrowed by `IncludeTypes`), or the write fails, with an `ArgumentException` inside the
+exception thrown. Deleting a target later does not clear the references to it, and the node can
+still be saved with them: a reference the stored node already holds passes the check when its
+target is gone. A deleted node cannot be referenced anew. Such a stale `Reference<T>` makes `TryGet`
+and `Get` throw, while `References<T>.Get()` skips it (below). Loading a target is a read by id, which
 applies the store's culture but not its read access ([§13](#read)). `Set`, `Clear`, `Add` and
 `Remove` answer whether anything changed.
 
@@ -3958,10 +3960,11 @@ access. To find out what a user may read, use a query
 
 ### Update, upsert, delete
 
-`Update` writes every property of the node object back. It does not change relations: use the
-methods of [chapter 14](#14-relating-nodes) for those. `Upsert` inserts the node when its id is
-unknown and updates it otherwise; unlike `Insert`, it ignores related node objects that are not
-stored.
+`Update` writes every property of the node object back. A string or an array that is `null` in the
+object leaves the node without that value, and the property reads as its default from then on.
+`Update` does not change relations: use the methods of [chapter 14](#14-relating-nodes) for those.
+`Upsert` inserts the node when its id is unknown and updates it otherwise; unlike `Insert`, it
+ignores related node objects that are not stored.
 
 ```csharp
 venue.Capacity = 1800;
@@ -5355,7 +5358,10 @@ publication (`WhereCulture`, `WhereCultureFallback`, `WhereHidden`, `WherePublis
 [§29](#29-cultures-visibility-and-scoped-stores).
 
 > Declare every property you filter, sort or facet on with `Indexed = true`. A filter on a property
-> without an index still gives the right answer, but it checks the nodes one by one.
+> without an index still gives the right answer, but it checks the nodes one by one. Joined with `&&`
+> to conditions that have an index, it checks only the nodes those leave, unless the context reads
+> unpublished content or selected revisions: the indexes hold what is published, so there every
+> condition is checked on the nodes.
 
 ### What a lambda can say
 

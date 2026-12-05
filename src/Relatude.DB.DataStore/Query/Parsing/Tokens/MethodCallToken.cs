@@ -48,6 +48,8 @@ public class MethodCallToken : TokenBase {
             expression.Arguments.Add(pa);
         }
         pos = SkipWhiteSpace(code, pos);
+        // the arguments also end at a character the parser does not know, as the % of a modulo
+        if (pos >= code.Length || code[pos] != ')') throw new SyntaxException("Expected closing bracket. ", code, pos);
         pos++; // skip bracket
         newPos = pos;
         expression.Pos2 = newPos;

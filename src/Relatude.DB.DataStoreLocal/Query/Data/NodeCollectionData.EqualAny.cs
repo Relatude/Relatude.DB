@@ -32,7 +32,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
             }
             idset = IdSet.UncachableSet(ids);
         }
-        return new NodeCollectionData(_db, _ctx, _metrics, idset, _nodeType, _includeBranches);
+        return narrowedTo(idset);
     }
     public IStoreNodeDataCollection WhereInIds(IEnumerable<Guid> values) {
         // room for optimization....
@@ -44,7 +44,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         }
         var idSet = IdSet.UncachableSet(set);  // not cachable....
         var newSet = _db._definition.Sets.Intersection(_ids, idSet);
-        return new NodeCollectionData(_db, _ctx, _metrics, newSet, _nodeType, _includeBranches);
+        return narrowedTo(newSet);
     }
 
 }

@@ -52,6 +52,18 @@ public class IdSet {
     public static readonly IdSet EmptyUncachable = UncachableSet(EmptySet.Instance);
     public static IdSet SingleIdSet(int id) => new IdSet(id, long.MaxValue - id); // using id as stateId, avoiding collisions by using long.MaxValue - id
     public static IdSet UncachableSet(ICollection<int> ids) => new(ids, long.MaxValue); // MaxValue means not cached
+    /// <summary>What <see cref="UncachableSet"/> makes of a HashSet the ids were added to in this order, without the HashSet.</summary>
+    internal static IdSet UncachableSetOfUnordered(List<int> uniqueIds) {
+        if (uniqueIds.Count > arrayHashLimit) {
+            int min = int.MaxValue, max = int.MinValue;
+            foreach (var id in uniqueIds) {
+                if (id < min) min = id;
+                if (id > max) max = id;
+            }
+            if (DenseBitSet.WorthIt(uniqueIds.Count, min, max)) return new(DenseBitSet.From(uniqueIds, min, max), long.MaxValue);
+        }
+        return new(uniqueIds, long.MaxValue);
+    }
     public long StateId { get; }
     public int Count => _ids.Count;
     public IEnumerable<int> Enumerate() => _ids;

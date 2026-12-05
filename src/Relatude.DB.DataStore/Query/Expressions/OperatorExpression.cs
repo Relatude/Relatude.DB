@@ -31,7 +31,9 @@ public class OperatorExpression : IExpression {
         object? result = Expressions[0].Evaluate(vars);
         try {
             for (var i = 0; i < Expressions.Count - 1; i++) {
-                result = evaluate(result, Operators[i], Expressions[i + 1].Evaluate(vars));
+                var op = Operators[i];
+                if (result is bool b && (op == Operator.And ? !b : op == Operator.Or && b)) continue; // settled: the next operand is not read
+                result = evaluate(result, op, Expressions[i + 1].Evaluate(vars));
             }
         } catch (NotSupportedException err) {
             throw new NotSupportedException("Cannot evaluate " + ToString() + ". " + err.Message);

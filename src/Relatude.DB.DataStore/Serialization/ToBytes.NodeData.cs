@@ -39,6 +39,11 @@ public static partial class ToBytes {
         stream.WriteByteArray(IInnerNodeMeta.ToBytes(nodeData.Meta));
 
         // Node data properties
+        if (nodeData is NodeDataAbstract { TypedValues: { HasValuesBeside: false } typed } && datamodel.ValueFactories is { } factories
+            && factories.TryGetValue(nodeData.NodeType, out var factory) && ReferenceEquals(factory.Shape, typed.Shape)) {
+            typedValues(typed, factory, datamodel, stream);
+            return;
+        }
         var allPossibleProps = datamodel.NodeTypes[nodeData.NodeType].AllProperties;
         List<KeyValuePair<PropertyModel, object>> propsToStore = new(nodeData.ValueCount);
         foreach (var kv in nodeData.Values) {
@@ -55,6 +60,32 @@ public static partial class ToBytes {
             stream.WriteByteArray(bytes); // data
         }
 
+    }
+    // each field as serializePropertyValue writes its value, without boxing a number or decoding the index text
+    static void typedValues(TypedValues values, TypedValuesFactory factory, Datamodel datamodel, Stream stream) {
+        var kinds = factory.Shape.Kinds;
+        stream.WriteInt(values.Count);
+        for (var slot = 0; slot < kinds.Length; slot++) {
+            if (!values.Has(slot)) continue;
+            var property = factory.Properties[slot];
+            stream.WriteGuid(property.Id);
+            stream.WriteUInt((uint)property.PropertyType);
+            switch (kinds[slot]) {
+                case ValueKind.Bool: stream.WriteInt(1); stream.WriteByte(values.GetBool(slot) ? (byte)1 : (byte)0); break;
+                case ValueKind.Int32: stream.WriteInt(4); stream.WriteInt(values.GetInt32(slot)); break;
+                case ValueKind.Int64: stream.WriteInt(8); stream.WriteLong(values.GetInt64(slot)); break;
+                case ValueKind.Double: stream.WriteInt(8); stream.WriteLong(BitConverter.DoubleToInt64Bits(values.GetDouble(slot))); break;
+                case ValueKind.Single: stream.WriteInt(4); stream.WriteInt(BitConverter.SingleToInt32Bits(values.GetSingle(slot))); break;
+                case ValueKind.Guid: stream.WriteInt(16); stream.WriteGuid(values.GetGuid(slot)); break;
+                case ValueKind.DateTime: stream.WriteInt(8); stream.WriteLong(values.GetDateTime(slot).Ticks); break;
+                case ValueKind.TimeSpan: stream.WriteInt(8); stream.WriteLong(values.GetTimeSpan(slot).Ticks); break;
+                case ValueKind.Decimal: stream.WriteByteArray(DecimalPropertyModel.ToBytes(values.GetDecimal(slot))); break;
+                case ValueKind.DateTimeOffset: stream.WriteByteArray(DateTimeOffsetPropertyModel.GetBytes(values.GetDateTimeOffset(slot))); break;
+                case ValueKind.GeoCoordinate: stream.WriteByteArray(GeoCoordinatePropertyModel.GetBytes(values.GetGeoCoordinate(slot))); break;
+                case ValueKind.Utf8: stream.WriteByteArray((byte[])values.GetObject(slot)!); break;
+                default: stream.WriteByteArray(serializePropertyValue(values.GetObject(slot)!, property.PropertyType, datamodel)); break;
+            }
+        }
     }
     static void nodeDataRevisions(NodeDataRevisions n, Datamodel datamodel, Stream stream) {
         stream.WriteInt(n.Revisions.Length);

@@ -17,6 +17,7 @@ using Relatude.DB.Tasks;
 using Relatude.DB.Transactions;
 using Relatude.DB.Translation;
 using Relatude.DB.Web;
+using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -215,6 +216,7 @@ public class NodeStore : IDisposable {
         ulong codeHash = 0;
         foreach (var c in code) codeHash ^= c.code.XXH64Hash();
         codeHash ^= modelAssemblyNamesHash(datastore.Datamodel);
+        codeHash ^= engineHash();
         var fileKey = FileKeyUtility.MapperDll_GetFileKey(codeHash);
         foreach (var f in FileKeyUtility.MapperDll_GetAllFileKeys(datastore.IOIndex)) {
             if (!f.IsSameKey(fileKey)) datastore.IOIndex.DeleteFileIfItExists(f);
@@ -235,9 +237,19 @@ public class NodeStore : IDisposable {
                 mapperTypes = Compiler.LoadDll(buildMapperDll(datastore, code, fileKey));
             }
         }
+        useTypedValues(datastore, mapperTypes);
         Mapper = new NodeMapper(mapperTypes, this);
         sw.Stop();
         datastore.LogInfo("Mapper ready with " + code.Count + " model" + (code.Count != 1 ? "s" : "") + " in " + sw.ElapsedMilliseconds.To1000N() + "ms.");
+    }
+    // the list of the generated value classes is no mapper, so it is taken out of the mapper types
+    static void useTypedValues(IDataStore datastore, Dictionary<Guid, Type> mapperTypes) {
+        if (!mapperTypes.Remove(TypedValuesGen.ListId, out var list)) return;
+        var classes = (KeyValuePair<ValueShape, Func<TypedValues>>[])list.GetField(TypedValuesGen.ListFieldName)!.GetValue(null)!;
+        var datamodel = datastore.Datamodel;
+        var hadNone = datamodel.ValueFactories == null;
+        datamodel.ValueFactories = classes.ToFrozenDictionary(c => c.Key.NodeTypeId, c => new TypedValuesFactory(datamodel.NodeTypes[c.Key.NodeTypeId], c.Key, c.Value));
+        if (hadNone) datastore.ClearNodeCache();
     }
     // The mapper DLL binds to the model assemblies by name, and the generated code never mentions those names: a
     // renamed model project generates the same code, so a key over the code alone leads straight back to a DLL
@@ -246,6 +258,8 @@ public class NodeStore : IDisposable {
     // to a newer one anyway. A model assembly that went back a version fails to load and is caught by the fallback.
     static ulong modelAssemblyNamesHash(Datamodel datamodel)
         => string.Join("\n", datamodel.Assemblies.Select(a => a.GetName().Name).Order(StringComparer.Ordinal)).XXH64Hash();
+    // a DLL compiled against another engine loads, and fails at the first call to a signature that has changed
+    static ulong engineHash() => (MapperCompileCheck.GeneratorVersion + "\n" + typeof(NodeStore).Assembly.GetName().Version).XXH64Hash();
     // what a cached DLL throws when this process cannot load it: bound to an assembly that is missing or older than
     // the one it was compiled against, or not a valid image at all
     static bool isUnloadableDll(Exception error) => error is System.Reflection.ReflectionTypeLoadException

@@ -10,9 +10,11 @@ public class WhereMethod(IExpression input, LambdaExpression lamda) : IExpressio
             var scope = vars.CreateScope();
             var inputParamaterName = lamda.Parameters.Single();
             scope.DeclarerAndSetConstant(inputParamaterName, sd);
-            evaluatedInput = sd.FilterAsMuchAsPossibleUsingIndexes(scope, lamda.Body, out var remainingFilter);
-            if (remainingFilter == null) return evaluatedInput; // if no remaining filter, we are done
+            var indexed = sd.FilterAsMuchAsPossibleUsingIndexes(scope, lamda.Body, out var remainingFilter);
+            if (remainingFilter == null) return indexed; // if no remaining filter, we are done
             effectiveLamda = new LambdaExpression(lamda.Parameters, remainingFilter);
+            if (indexed.TryFilterByRows(vars, effectiveLamda, out var byRows)) return byRows;
+            evaluatedInput = indexed;
         }
         // evaluating each row to a bool value ( where expression must return a bool value )
         // the mask is basically an array of bools, where each bool represents if the row should be included in the result or not

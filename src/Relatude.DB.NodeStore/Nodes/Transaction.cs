@@ -1106,6 +1106,12 @@ public partial class Transaction {
     // Related node objects are ignored here, unlike on insert.
     // ---------------------------------------------------------------------------------------------------------
 
+    // The save of a whole object: where the object holds null the node has no value, and the update is told so. Left
+    // out only, a property would keep the value stored, as it does in the node of a write that names a few.
+    NodeAction whole(NodeAction action) {
+        action.ResetProperties = Store.Mapper.NullsOf(action.Node);
+        return action;
+    }
     /// <summary>Inserts or overwrites several nodes without comparing them to the stored versions first.</summary>
     public Transaction ForceUpsert(IEnumerable<object> nodes) {
         foreach (var n in nodes) ForceUpsert(n);
@@ -1114,7 +1120,7 @@ public partial class Transaction {
     /// <summary>Inserts or overwrites a node without comparing it to the stored version first.</summary>
     public Transaction ForceUpsert(object node) {
         Store.Mapper.TryGetIdGuidAndCreateIfPossible(node, out _);
-        _transactionData.ForceUpsert(Store.Mapper.CreateNodeDataFromObject(node, null, null));
+        _transactionData.Add(whole(NodeAction.ForceUpsert(Store.Mapper.CreateNodeDataFromObject(node, null, null))));
         return this;
     }
     /// <summary>Inserts or updates several nodes, skipping the ones that have not changed.</summary>
@@ -1125,7 +1131,7 @@ public partial class Transaction {
     /// <summary>Inserts the node, or updates it if its id is already known. Unchanged nodes are not rewritten.</summary>
     public Transaction Upsert(object node) {
         Store.Mapper.TryGetIdGuidAndCreateIfPossible(node, out _);
-        _transactionData.Upsert(Store.Mapper.CreateNodeDataFromObject(node, null, null));
+        _transactionData.Add(whole(NodeAction.Upsert(Store.Mapper.CreateNodeDataFromObject(node, null, null))));
         return this;
     }
 
@@ -1135,17 +1141,17 @@ public partial class Transaction {
     public Transaction Update(IEnumerable node) => UpdateOrFail(node);
     /// <summary>Writes back the node, failing if it no longer exists. Nothing is written if nothing changed.</summary>
     public Transaction UpdateOrFail(object node) {
-        _transactionData.UpdateOrFail(Store.Mapper.CreateNodeDataFromObject(node, null, null));
+        _transactionData.Add(whole(NodeAction.UpdateOrFail(Store.Mapper.CreateNodeDataFromObject(node, null, null))));
         return this;
     }
     /// <summary>Writes back the node, or does nothing if it has been deleted in the meantime.</summary>
     public Transaction UpdateIfExists(object node) {
-        _transactionData.UpdateIfExists(Store.Mapper.CreateNodeDataFromObject(node, null, null));
+        _transactionData.Add(whole(NodeAction.UpdateIfExists(Store.Mapper.CreateNodeDataFromObject(node, null, null))));
         return this;
     }
     /// <summary>Writes the node without checking whether anything actually changed.</summary>
     public Transaction ForceUpdate(object node) {
-        _transactionData.ForceUpdateNode(Store.Mapper.CreateNodeDataFromObject(node, null, null));
+        _transactionData.Add(whole(NodeAction.ForceUpdate(Store.Mapper.CreateNodeDataFromObject(node, null, null))));
         return this;
     }
     /// <summary>Writes back several nodes, failing if any of them no longer exists.</summary>

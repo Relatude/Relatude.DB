@@ -591,7 +591,7 @@ foreach (var sponsor in ev.Sponsors.Get()) {   // lazily loads every live target
 
 Both `Reference<T>` and `References<T>` implement `IEnumerable<T>`, but **`foreach` only yields preloaded data**. If you did not `.Preload(...)` in the query, the `foreach` silently yields nothing. Use `.Get()` / `.TryGet(out …)` for lazy loading, and `foreach` only after a preload. This is a deliberate design: it makes the N+1 query cost impossible to incur by accident.
 
-Stale targets — deleted nodes, or nodes of the wrong type — are **skipped** by `References<T>.Get()` rather than throwing. With many references per value, stale entries are routine and the engine treats them as such.
+Stale targets — deleted nodes, or nodes of the wrong type — are **skipped** by `References<T>.Get()` rather than throwing. With many references per value, stale entries are routine and the engine treats them as such. A node holding a reference to a deleted node can still be saved: a write checks that every target is a stored node of the right type, but lets through a reference the stored node already holds. A deleted node cannot be referenced anew.
 
 ## Relations — the graph edges
 

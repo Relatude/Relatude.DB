@@ -45,6 +45,9 @@ public class NodeAction : ActionBase {
     /// <summary>An update that changes nothing an index reads - a file moved to another store, say - so
     /// no text or semantic indexing is queued for it: the node keeps the index values it has.</summary>
     public bool NoReindex { get; set; }
+    /// <summary>Properties the node has no value for, as an object holding null there: an update gives them their
+    /// default, where a property a node only leaves out keeps the value stored.</summary>
+    public Guid[]? ResetProperties { get; set; }
     public override string ToString() => OperationName() + " " + Node.ToString();
     public override string OperationName() => "NodeAction." + Operation.ToString();
     public override string ToString(Datamodel dm) => ToString();

@@ -31,6 +31,9 @@ public sealed partial class DataStoreLocal : IDataStore {
     /// What a reader in a context sees of the nodes: the context is resolved here, under the store lock, and
     /// the converter then reads nothing but the node it is given - so it can run after the lock is let go.
     /// </summary>
+    // off: every row of a query is given to the interpreter, which a test compares the row evaluators with
+    internal bool UseRowEvaluators = true;
+    internal long RowsReadByEvaluators;
     internal OuterConverter GetOuterConverter(QueryContext? ctx) {
         ctx ??= _defaultQueryCtx;
         var ctxKey = _nativeModelStore.GetQueryContextKey(ctx, out var now);
@@ -222,10 +225,8 @@ public sealed partial class DataStoreLocal : IDataStore {
         _lock.EnterReadLock();
         try {
             validateDatabaseState();
-            if (_guids.TryGetId(id, out var uid)) {
-                nodeTypeId = _definition.GetTypeOfNode(uid);
-                return true;
-            }
+            // a deleted node's guid keeps its id while the store is open
+            if (_guids.TryGetId(id, out var uid) && _definition.TryGetTypeOfNode(uid, out nodeTypeId)) return true;
             nodeTypeId = Guid.Empty;
             return false;
         } finally {

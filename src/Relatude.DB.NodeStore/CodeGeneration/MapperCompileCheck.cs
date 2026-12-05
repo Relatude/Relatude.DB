@@ -10,19 +10,23 @@ namespace Relatude.DB.CodeGeneration;
 /// opening is reported with the compiler's own diagnostics instead. Nothing is loaded or kept.
 /// </summary>
 public static class MapperCompileCheck {
+    // raised when the generated code calls the engine differently: builds of one version share its assembly version
+    internal const int GeneratorVersion = 4;
     /// <summary>Throws with the compiler diagnostics when the generated code does not compile.</summary>
     public static void Verify(Datamodel datamodel) {
         Compiler.BuildDll(GenerateCode(datamodel), datamodel);
     }
     /// <summary>
     /// Everything a store compiles when it opens: the classes of runtime types the application has none
-    /// for, the implementations of model interfaces, and a value mapper per node type.
+    /// for, the implementations of model interfaces, a value mapper per node type, and the classes that hold
+    /// the values of each node type in typed fields.
     /// </summary>
     internal static List<(string className, string code)> GenerateCode(Datamodel datamodel) {
         datamodel.EnsureInitalization();
         return RuntimeTypeGen.Generate(datamodel)
             .Concat(InterfaceGen.GetImplementations(datamodel))
             .Concat(MapperGen.GenerateValueMappers(datamodel))
+            .Concat(TypedValuesGen.Generate(datamodel))
             .ToList();
     }
 }

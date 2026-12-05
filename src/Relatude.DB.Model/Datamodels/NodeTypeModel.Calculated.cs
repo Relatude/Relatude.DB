@@ -19,6 +19,24 @@ namespace Relatude.DB.Datamodels {
         /// known. Valid once the model is initialized.
         /// </summary>
         public object? GetDefaultValue(PropertyModel property) => DefaultValues.TryGetValue(property.Id, out var value) ? value : property.GetDefaultValue();
+        (PropertyModel property, object? shared)[]? _defaultsOfMissing;
+        /// <summary>
+        /// The non-null defaults a node read from storage gets where nothing is stored. shared is null where each
+        /// node needs its own object from <see cref="GetDefaultValue"/>: an empty password can be changed in place.
+        /// </summary>
+        public (PropertyModel property, object? shared)[] GetDefaultsOfMissing() {
+            if (_defaultsOfMissing != null) return _defaultsOfMissing;
+            var defaults = new List<(PropertyModel, object?)>();
+            foreach (var p in AllProperties.Values) {
+                // the node's own dates are on the record, not among its values
+                if (p.PropertyType == PropertyType.Relation || NodeConstants.IsNodeDateProperty(p.Id)) continue;
+                var value = GetDefaultValue(p);
+                if (value == null) continue;
+                var same = value is ValueType or string || ReferenceEquals(value, GetDefaultValue(p));
+                defaults.Add((p, same ? value : null));
+            }
+            return _defaultsOfMissing = [.. defaults];
+        }
         /// <summary>The default this type gives the property in place of the property's own, when it overrides it.</summary>
         public bool TryGetOverriddenDefaultValue(Guid propertyId, out object? value) => DefaultValues.TryGetValue(propertyId, out value);
         /// <summary>How many extra times the property's text goes into this type's text index: the property's boost, unless the type overrides it.</summary>

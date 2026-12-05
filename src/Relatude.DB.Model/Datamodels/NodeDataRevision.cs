@@ -85,13 +85,22 @@ public class NodeDataRevision : NodeDataAbstract, INodeDataExternal {
     : base(guid, id, nodeType, createdUtc, changedUtc, values, meta) {
         RevisionId = revisionId;
     }
+    public NodeDataRevision(Guid guid, int id, Guid nodeType,
+    DateTime createdUtc, DateTime changedUtc,
+    NodeValues values, IInnerNodeMeta? meta, Guid revisionId)
+    : base(guid, id, nodeType, createdUtc, changedUtc, values, meta) {
+        RevisionId = revisionId;
+    }
+    public NodeDataRevision CopyAndChangeNodeType(Guid nodeTypeId) {
+        return new NodeDataRevision(Id, __Id, nodeTypeId, CreatedUtc, ChangedUtc, CopyValues(), Meta, RevisionId);
+    }
     public NodeDataRevision CopyAndChangeMetaAndRevisionId(IInnerNodeMeta? newMeta, Guid revisionGuid) {
-        return new NodeDataRevision(Id, __Id, NodeType, CreatedUtc, ChangedUtc, new(_values), newMeta, revisionGuid);
+        return new NodeDataRevision(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), newMeta, revisionGuid);
     }
     public NodeDataRevision CopyAndChangeMeta(IInnerNodeMeta? newMeta) {
-        return new NodeDataRevision(Id, __Id, NodeType, CreatedUtc, ChangedUtc, new(_values), newMeta, RevisionId);
+        return new NodeDataRevision(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), newMeta, RevisionId);
     }
-    public NodeDataRevision CopyRevision() => new(Id, __Id, NodeType, CreatedUtc, ChangedUtc, new(_values), Meta, RevisionId);
+    public NodeDataRevision CopyRevision() => new(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), Meta, RevisionId);
     public INodeDataExternal CopyExternal() => CopyRevision();
 
     public NodeData CopyAndConvertToNodeData() {
@@ -99,7 +108,7 @@ public class NodeDataRevision : NodeDataAbstract, INodeDataExternal {
         if (Meta != null && Meta.RevisionType != RevisionType.Published) {
             meta = IInnerNodeMeta.ChangeRevision(Meta, 0); // when converting to NodeData, the revision type is always set to Published and revision key to 0, 
         }
-        var data = new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, new(_values), meta);
+        var data = new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), meta);
         return data;
     }
 

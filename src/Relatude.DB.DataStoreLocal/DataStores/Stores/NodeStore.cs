@@ -214,7 +214,8 @@ internal sealed class NodeStore {
     // cold, as the first to be evicted, so a large scan does not flush what other readers use.
     void cacheIfCurrent(INodeDataInternal[] nodes, NodeSegment[] segments) {
         long bytes = 0;
-        foreach (var s in segments) bytes += estimateSize(s.Length);
+        var sizes = new int[nodes.Length];
+        for (var i = 0; i < nodes.Length; i++) bytes += sizes[i] = estimateSize(nodes[i], segments[i].Length);
         var cold = bytes > _cache.MaxSize / 4;
         const int chunk = 1024; // the node store lock is taken per chunk, not held for the whole read
         for (var start = 0; start < nodes.Length; start += chunk) {
@@ -223,7 +224,7 @@ internal sealed class NodeStore {
                 for (var i = start; i < end; i++) {
                     var node = nodes[i];
                     if (!tryGetSegment(node.__Id, out var current) || current.AbsolutePosition != segments[i].AbsolutePosition || current.Length != segments[i].Length) continue;
-                    _cache.TryAdd(node.__Id, node, estimateSize(segments[i].Length), cold); // another reader may have cached it already
+                    _cache.TryAdd(node.__Id, node, sizes[i], cold); // another reader may have cached it already
                 }
             }
         }
@@ -277,7 +278,7 @@ internal sealed class NodeStore {
         if (_segments.PersistedByEngine) _pending[id] = segment; // the engine takes writes from the transaction thread only
         else _segments.Set(id, segment);
         if (_dropWhenWritten.Remove(id)) _cache.Clear_EvenIf0Size(id); // now readable from the log, so no reason to keep the bulk inserted node
-        else _cache.TryUpdateSize(id, estimateSize(segment.Length));
+        else _cache.TryUpdateSize(id, segment.Length, estimateSize);
     }
     internal bool HasPendingSegments { get { lock (_lock) return _pending.Count > 0; } }
     /// <summary>Writes the confirmed log positions into an engine backed map. Single writer: call inside the engine transaction.</summary>
@@ -295,7 +296,7 @@ internal sealed class NodeStore {
                 if (!_segments.Contains(kv.Key)) continue;
                 _segments.Set(kv.Key, kv.Value);
                 if (_dropWhenWritten.Remove(kv.Key)) _cache.Clear_EvenIf0Size(kv.Key);
-                else _cache.TryUpdateSize(kv.Key, estimateSize(kv.Value.Length));
+                else _cache.TryUpdateSize(kv.Key, kv.Value.Length, estimateSize);
             }
         }
     }
@@ -344,8 +345,21 @@ internal sealed class NodeStore {
         stream.WriteGuid(_marker);
     }
     const int _nodeDataBaseSize = 1000;  // approximate min size of node data without properties for cache size estimation
-    int estimateSize(int segmentLength) {
-        return segmentLength + _nodeDataBaseSize;
+    // against the cache budget: the estimated heap size of a typed node, else its stored length and a fixed part
+    static int estimateSize(INodeDataInternal node, int segmentLength) {
+        long bytes = 100;
+        if (node is NodeDataAbstract plain) {
+            if (!plain.TryEstimateBytes(out var n)) return segmentLength + _nodeDataBaseSize;
+            bytes += n;
+        } else if (node is NodeDataRevisions revisions) {
+            foreach (var revision in revisions.Revisions) {
+                if (!revision.TryEstimateBytes(out var n)) return segmentLength + _nodeDataBaseSize;
+                bytes += n + 40;
+            }
+        } else {
+            return segmentLength + _nodeDataBaseSize;
+        }
+        return (int)Math.Min(bytes, int.MaxValue);
     }
     internal void AddInfo(DataStoreInfo s) {
         lock (_lock) {

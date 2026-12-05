@@ -505,7 +505,7 @@ The full checklist is `references/pitfalls.md` — read it before finishing any 
 - **`GeoCoordinate.Empty` never matches `IsWithin`** and every distance to it is infinite. That is by design.
 - **You cannot read an embedded map by key until the parent is persisted.** Before insert, only `Add` is safe.
 - **Filter, sort and facet only on `Indexed = true` properties.**
-- **A single `Where` is pushed to the indexes all or nothing.** One unindexed part drags the whole predicate into row evaluation; chained `Where` calls are pushed down independently, so split it.
+- **A `Where` takes to the indexes the conditions they can answer.** Of conditions joined by `&&`, the indexed ones filter first and the rest are evaluated row by row on what is left. An `||` with an unindexed side is evaluated row by row whole, and so is a `Where` mixing the two kinds when the context reads unpublished content or selected revisions: the indexes hold what is published.
 - **`MatchesSearch` needs `IndexedByWords = true` and has no unindexed fallback**, unlike every other filter. It matches indexed *words*, so it will not find "waterproof" from `"proof"` — `Contains` will. And `PrefixSearch`/`InfixSearch` are about `term*`/`*term` wildcards in a search, not about the `StartsWith`/`Contains` methods.
 - **`Traverse` and `ShortestPath` work over relations only** — not references, not embedded data. Needing traversal is the signal to model the link as a relation.
 - **`Relate` appends to the bottom of the relation list, and relating an existing pair throws.** Order is preserved per side; change it with `MoveRelation…` / `SetRelationOrder`, not by re-relating.

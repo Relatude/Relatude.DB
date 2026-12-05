@@ -15,6 +15,8 @@ public class PreFixToken : TokenBase {
     static public PreFixToken Parse(string code, int pos, out int newPos, IEnumerable<Parameter> parameters) {
         var startPosOp = pos;
         while (pos < code.Length && IsOperatorChar(code[pos])) pos++;
+        // an operator that is no prefix, as the + of "> +5": parsing on from the same place would never end
+        if (pos == startPosOp) throw new SyntaxException("An operator cannot stand here. ", code, pos);
         var prefix = code[startPosOp..pos];
         pos = SkipWhiteSpace(code, pos);
         var nextUnit = ParseToken(code, pos, out newPos, null, parameters);

@@ -282,6 +282,8 @@ public interface IDataStore : IDisposable {
     long PeekLastTimestamp();
     Task MaintenanceAsync(MaintenanceAction actions);
     void Maintenance(MaintenanceAction actions);
+    /// <summary>Drops the cached nodes the store can read again: those cached before <see cref="Datamodel.ValueFactories"/> was set hold generic values.</summary>
+    void ClearNodeCache() { }
     void SaveIndexStates(bool forceRefresh = false, bool nodeSegmentsOnly = false);
     DataStoreInfo GetInfo();
     Task<DataStoreInfo> GetInfoAsync();

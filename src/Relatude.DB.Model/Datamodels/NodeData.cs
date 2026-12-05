@@ -70,16 +70,23 @@ public interface INodeData {
     bool TryGetValue(Guid propertyId, [MaybeNullWhen(false)] out object value);
     string? Address { get; set; }
     bool AutoAddress { get; set; }
+    /// <summary>The values, when the node holds them in the fields of a class generated for its node type.</summary>
+    TypedValues? TypedValues => null;
 }
 public abstract class NodeDataAbstract : INodeData {  // permanently readonly once set to readonly, to ensure cached objects are immutable, Relations are alyways empty and can never be set
     readonly static EmptyRelations emptyRelations = new(); // Relations are alyways empty and can never be set
     bool _readOnly;
     int _id;
     Guid _guid;
-    public Properties<object> _values;
+    NodeValues _values;
     public NodeDataAbstract(Guid guid, int id, Guid nodeType,
         DateTime createdUtc, DateTime changedUtc,
-        Properties<object> values, IInnerNodeMeta? meta) {
+        Properties<object> values, IInnerNodeMeta? meta)
+        : this(guid, id, nodeType, createdUtc, changedUtc, new GenericValues(values), meta) {
+    }
+    public NodeDataAbstract(Guid guid, int id, Guid nodeType,
+        DateTime createdUtc, DateTime changedUtc,
+        NodeValues values, IInnerNodeMeta? meta) {
         _guid = guid;
         _id = id;
         NodeType = nodeType;
@@ -131,35 +138,59 @@ public abstract class NodeDataAbstract : INodeData {  // permanently readonly on
     }
     public void AddOrUpdate(Guid propertyId, object value) {
         if (_readOnly) throw new Exception("Node data is readonly. ");
-        _values[propertyId] = value;
+        _values.Set(propertyId, value);
     }
     public void RemoveIfPresent(Guid propertyId) {
         if (_readOnly) throw new Exception("Node data is readonly. ");
-        _values.RemoveIfPresent(propertyId);
+        _values.Remove(propertyId);
     }
-    public bool TryGetValue(Guid propertyId, [MaybeNullWhen(false)] out object value) => _values.TryGetValue(propertyId, out value);
-    public bool Contains(Guid propertyId) => _values.ContainsKey(propertyId);
+    public bool TryGetValue(Guid propertyId, [MaybeNullWhen(false)] out object value) => _values.TryGet(propertyId, out value);
+    public bool Contains(Guid propertyId) => _values.Contains(propertyId);
     public void EnsureReadOnly() {
         if (_readOnly) return;
         _readOnly = true;
         // embedded maps are the only mutable values reachable from a read-only node,
         // they must be frozen too as the node is shared with the cache and queued WAL writes:
-        foreach (var v in _values.Items) if (v.Value is IInnerNodeDataMap map) map.MakeReadOnly();
+        _values.Freeze();
     }
     public IRelations Relations => emptyRelations;
-    public NodeData CopyAndChangeNodeType(Guid nodeTypeId) {
-        return new NodeData(Id, __Id, nodeTypeId, CreatedUtc, ChangedUtc, new(_values), Meta);
+    protected NodeValues CopyValues() => _values.Copy();
+    public TypedValues? TypedValues => _values as TypedValues;
+    /// <summary>Moves the values, and those of embedded nodes, into the typed values of the node's type. For a node written, before it is shared: a read-only node is left as it is.</summary>
+    public void UseTypedValues(Datamodel datamodel) {
+        if (_readOnly) return;
+        var factories = datamodel.ValueFactories;
+        if (factories == null || !factories.TryGetValue(NodeType, out var factory)) return;
+        if (_values is not TypedValues typed || !ReferenceEquals(typed.Shape, factory.Shape)) {
+            typed = factory.Create();
+            typed.KeepReads();
+            foreach (var v in _values.Items) typed.Add(v.PropertyId, v.Value);
+            _values = typed;
+        }
+        foreach (var slot in factory.Shape.Embedded) {
+            if (typed.GetObject(slot) is IInnerNodeDataMap { IsReadOnly: false } map) foreach (var inner in map) inner.UseTypedValues(datamodel);
+        }
+    }
+    public bool TryEstimateBytes(out int bytes) {
+        bytes = _values is TypedValues typed ? 96 + typed.EstimateBytes() : 0;
+        return bytes > 0;
     }
     public override string ToString() {
         return Id.ToString();
     }
     public string? Address {
-        get => _values.GetOrFallback<string?>(NodeConstants.SystemAddressPropertyId, null);
-        set => _values.SetOrRemoveIfNull(NodeConstants.SystemAddressPropertyId, value);
+        get => _values.TryGet(NodeConstants.SystemAddressPropertyId, out var v) ? (string?)v : null;
+        set {
+            if (value == null) _values.Remove(NodeConstants.SystemAddressPropertyId);
+            else _values.Set(NodeConstants.SystemAddressPropertyId, value);
+        }
     }
     public bool AutoAddress {
-        get => _values.GetOrFallback<bool>(NodeConstants.SystemAutoAddressPropertyId, false);
-        set => _values.SetOrRemoveIfNull(NodeConstants.SystemAutoAddressPropertyId, value ? true : null);
+        get => _values.TryGet(NodeConstants.SystemAutoAddressPropertyId, out var v) && (bool)v;
+        set {
+            if (value) _values.Set(NodeConstants.SystemAutoAddressPropertyId, NodeValues.Boxed(true));
+            else _values.Remove(NodeConstants.SystemAutoAddressPropertyId);
+        }
     }
 }
 public class NodeData : NodeDataAbstract, INodeDataInternal, INodeDataExternal {
@@ -170,21 +201,29 @@ public class NodeData : NodeDataAbstract, INodeDataInternal, INodeDataExternal {
         Properties<object> values, IInnerNodeMeta? meta) :
         base(guid, id, nodeType, createdUtc, changedUtc, values, meta) {
     }
+    public NodeData(Guid guid, int id, Guid nodeType,
+        DateTime createdUtc, DateTime changedUtc,
+        NodeValues values, IInnerNodeMeta? meta) :
+        base(guid, id, nodeType, createdUtc, changedUtc, values, meta) {
+    }
+    public NodeData CopyAndChangeNodeType(Guid nodeTypeId) {
+        return new NodeData(Id, __Id, nodeTypeId, CreatedUtc, ChangedUtc, CopyValues(), Meta);
+    }
     public NodeDataRevision CopyAndConvertToNodeDataRevision(IInnerNodeMeta? meta, Guid revisionGuid) {
-        var rev = new NodeDataRevision(Id, __Id, NodeType, CreatedUtc, ChangedUtc, new(_values), meta, revisionGuid);
+        var rev = new NodeDataRevision(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), meta, revisionGuid);
         return rev;
     }
     public INodeDataInternal CopyAndChangeMeta(IInnerNodeMeta? meta) {
-        return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, new(_values), meta);
+        return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), meta);
     }
     public INodeDataInternal CopyInternal() {
-        return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, new(_values), Meta);
+        return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), Meta);
     }
     public NodeData Copy() {
-        return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, new(_values), Meta);
+        return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), Meta);
     }
     public INodeDataExternal CopyExternal() {
-        return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, new(_values), Meta);
+        return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), Meta);
     }
 }
 public class NodeDataOnlyId : INodeDataExternal { // readonly node data with possibility to add relations for use in "include" queries

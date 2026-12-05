@@ -24,6 +24,18 @@ internal sealed class LinqQueryVisitor(List<Parameter> _queryParams) : Expressio
         if (!canBeEvaluated(node)) return base.VisitNew(node);
         return evaluateAndRegister(node); // e.g. new GeoCoordinate(59.9, 10.7) folds into one typed parameter
     }
+    protected override Expression VisitBinary(BinaryExpression node) {
+        if (!canBeEvaluated(node)) return base.VisitBinary(node);
+        return evaluateAndRegister(node); // the query language has fewer operators than C#: 10.0 + i % 20 must arrive as one value
+    }
+    protected override Expression VisitUnary(UnaryExpression node) {
+        if (node.Type.IsByRefLike || !canBeEvaluated(node)) return base.VisitUnary(node); // a span cannot be a parameter
+        return evaluateAndRegister(node);
+    }
+    protected override Expression VisitConditional(ConditionalExpression node) {
+        if (!canBeEvaluated(node)) return base.VisitConditional(node);
+        return evaluateAndRegister(node);
+    }
     protected override Expression VisitLambda<T>(Expression<T> node) {
         // collect lambda parameters so we don't evaluate expressions depending on them
         foreach (var param in node.Parameters) _lambdaParams.Add(param);
@@ -57,6 +69,7 @@ internal sealed class LinqQueryVisitor(List<Parameter> _queryParams) : Expressio
             // unary / binary ops are evaluatable if all parts are
             UnaryExpression ue => canBeEvaluated(ue.Operand),
             BinaryExpression be => canBeEvaluated(be.Left) && canBeEvaluated(be.Right),
+            ConditionalExpression ce => canBeEvaluated(ce.Test) && canBeEvaluated(ce.IfTrue) && canBeEvaluated(ce.IfFalse),
 
             _ => false
         };
@@ -96,16 +109,27 @@ internal sealed class LinqQueryVisitor(List<Parameter> _queryParams) : Expressio
                     return del.DynamicInvoke(invokedArgs);
 
                 throw new NotSupportedException("Invocation target is not a delegate.");
-            case UnaryExpression u:
-                var operand = evaluate(u.Operand);
-                return Expression.Lambda(u.Update(Expression.Constant(operand))).Compile(preferInterpretation: true).DynamicInvoke(); // run once: not worth compiling to IL
-            case BinaryExpression b:
-                var left = evaluate(b.Left);
-                var right = evaluate(b.Right);
-                return Expression
-                    .Lambda(b.Update(Expression.Constant(left), b.Conversion, Expression.Constant(right))).Compile(preferInterpretation: true)
-                    .DynamicInvoke();
+            case UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion:
+                var operand = evaluate(conversion.Operand);
+                if (conversion.Method == null && tryConvert(operand, conversion.Type, out var converted)) return converted;
+                return run(conversion.Update(Expression.Constant(operand, conversion.Operand.Type)));
+            case UnaryExpression or BinaryExpression or ConditionalExpression:
+                return run(expr);
             default: throw new NotSupportedException($"Cannot evaluate {expr.NodeType}");
         }
+    }
+    // run whole, so && || ?? ?: keep their short circuit and a nullable operand its type; run once, so not worth compiling to IL
+    static object? run(Expression expr)
+        => Expression.Lambda<Func<object?>>(Expression.Convert(expr, typeof(object))).Compile(preferInterpretation: true)();
+    // the conversions most queries have, as an enum compared to a variable: running them costs 2 µs, this next to nothing
+    static bool tryConvert(object? value, Type type, out object? converted) {
+        converted = value;
+        var to = Nullable.GetUnderlyingType(type) ?? type;
+        if (value == null) return to != type || !type.IsValueType;
+        if (to.IsInstanceOfType(value)) return true;
+        bool exact = value is Enum ? to == Enum.GetUnderlyingType(value.GetType())
+            : value is int && (to == typeof(long) || to == typeof(double) || to == typeof(decimal));
+        if (exact) converted = Convert.ChangeType(value, to, System.Globalization.CultureInfo.InvariantCulture);
+        return exact;
     }
 }

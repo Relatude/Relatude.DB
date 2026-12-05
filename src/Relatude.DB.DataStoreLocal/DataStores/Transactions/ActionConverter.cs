@@ -94,7 +94,8 @@ internal class ActionConverter {
         if (model.IsAbstract) throw new NodeTypeConstraintException(model.FullName + " is abstract: no node is of the type itself, only of the types inheriting from it. ", typeId);
         if (model.IsInnerNode) throw new NodeTypeConstraintException(model.FullName + " is an inner node type: its nodes only live inside another node's embedded property, never on their own. ", typeId);
     }
-    IEnumerable<PrimitiveActionBase> toPrimitiveActions(DataStoreLocal db, NodeAction nodeAction, bool transformValues, List<KeyValuePair<TaskData, string?>> newTasks, Guid[]? doNotRegenTheseProps = null) {
+    IEnumerable<PrimitiveActionBase> toPrimitiveActions(DataStoreLocal db, NodeAction nodeAction, bool transformValues, List<KeyValuePair<TaskData, string?>> newTasks, Guid[]? doNotRegenTheseProps = null, Guid[]? reset = null) {
+        reset ??= nodeAction.ResetProperties;
         switch (nodeAction.Operation) {
             case NodeOperation.InsertOrFail: {
                     if (nodeAction.Node is not INodeDataInternal node) throw new Exception("NodeAction with operation InsertOrFail requires node to be of type INodeDataInner. ");
@@ -199,7 +200,7 @@ internal class ActionConverter {
                             if (oldNode is NodeDataRevisions revsNode) { // revison handling is relevant, revision must already exists:
                                 if (node is not NodeDataRevision nodeRev) throw new Exception("Cannot determine revision to update. ");
                                 var typeDef = db._definition.NodeTypes[oldNode.NodeType];
-                                var newNode = Utils.CreateNewRevisionsNodeWithUpdatedValues(revsNode, nodeRev, typeDef, transformValues);
+                                var newNode = Utils.CreateNewRevisionsNodeWithUpdatedValues(revsNode, nodeRev, typeDef, transformValues, reset);
                                 // the creation time is per revision, filled in by CreateNewRevisionsNodeWithUpdatedValues: a
                                 // revision container has none of its own (its CreatedUtc throws). The revision written is
                                 // indexed, not the container, which has no values either: nodeRev is the one in newNode
@@ -213,10 +214,11 @@ internal class ActionConverter {
                             } else {
                                 if (node is not INodeDataInternal nodeInner) throw new Exception("NodeAction requires node to be of type INodeDataInner. ");
                                 if (node.CreatedUtc == DateTime.MinValue) node.CreatedUtc = oldNode.CreatedUtc;
-                                Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, node, oldNode, transformValues);
+                                Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, node, oldNode, transformValues, reset);
                                 Utils.EnsureOrQueueIndex(db, node, nodeAction.NoReindex ? _keepIndexes : doNotRegenTheseProps, newTasks);
                                 if (!writesBack) followName(node, oldNode);
                                 if (!writesBack) db._urls.RegisterAddressAtCommit(nodeInner, nodeInner);
+                                db.ExpectReplacementOf(oldNode.__Id);
                                 yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, oldNode); // remove old first
                                 yield return new PrimitiveNodeAction(PrimitiveOperation.Add, nodeInner);
                             }
@@ -279,7 +281,7 @@ internal class ActionConverter {
                             var revisions = new NodeDataRevision[held.Revisions.Length];
                             for (var i = 0; i < revisions.Length; i++) {
                                 var r = held.Revisions[i];
-                                revisions[i] = new NodeDataRevision(r.Id, r.__Id, newType.Id, r.CreatedUtc, r.ChangedUtc, new(r._values), r.Meta, r.RevisionId);
+                                revisions[i] = r.CopyAndChangeNodeType(newType.Id);
                                 retype(revisions[i], r, oldType, newType, transformValues);
                             }
                             newNode = new NodeDataRevisions(held.Id, held.__Id, newType.Id, revisions);
@@ -566,7 +568,7 @@ internal class ActionConverter {
                             node.RemoveIfPresent(a.PropertyIds[i]);
                         }
                         if (!_lastResultingOperation.HasValue) _lastResultingOperation = ResultingOperation.ChangedProperty;
-                        var actions = toPrimitiveActions(db, NodeAction.ForceUpdate(node), transformValues, newTasks, a.PropertyIds);
+                        var actions = toPrimitiveActions(db, NodeAction.ForceUpdate(node), transformValues, newTasks, a.PropertyIds, a.PropertyIds);
                         foreach (var action in actions) yield return action;
                         break; // continue with next node
                     }
@@ -656,6 +658,7 @@ internal class ActionConverter {
         var node = stored.CopyInternal();
         if (!db._urls.RegisterNodeAtCommit(node, Web.UrlSystem.UrlVersions(node))) yield break;
         if (!_lastResultingOperation.HasValue) _lastResultingOperation = ResultingOperation.UpdateNode;
+        db.ExpectReplacementOf(stored.__Id);
         yield return new PrimitiveNodeAction(PrimitiveOperation.Remove, stored);
         yield return new PrimitiveNodeAction(PrimitiveOperation.Add, node);
     }

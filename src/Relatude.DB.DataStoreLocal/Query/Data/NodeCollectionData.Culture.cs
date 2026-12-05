@@ -18,6 +18,6 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         // a ∩ b as a - (a - b): a difference keeps the order of the set it is taken from, an intersection may not
         var without = _def.Sets.Difference(_ids, published);
         var ids = has ? _def.Sets.Difference(_ids, without) : without;
-        return new NodeCollectionData(_db, _ctx, _metrics, ids, _nodeType, _includeBranches);
+        return new NodeCollectionData(_db, _ctx, _metrics, ids, _nodeType, _includeBranches) { _ordered = _ordered };
     }
 }

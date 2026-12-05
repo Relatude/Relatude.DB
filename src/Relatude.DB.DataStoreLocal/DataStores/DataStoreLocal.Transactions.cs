@@ -241,6 +241,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                     executeAction(primitive, ctx, !transaction.BulkInsert); // safe errors might occur if constraints are violated ( typically for relations or unique value constraints )
                     executed.Add(primitive);
                 }
+                deIndexReplaced();
                 resultingOperations[i - 1] = _converter.LastResultingOperation; // must be read after enumeration, as it is set during enumeration
 
             }
@@ -267,6 +268,8 @@ public sealed partial class DataStoreLocal : IDataStore {
             throw;
         } finally {
             _nodeJustRemoved = null;
+            _stillIndexed = null;
+            _replacedNext = 0;
             _guids.RollbackIfUncommited();
             _addresses.RollbackIfUncommited();
             _urls.EndAddressBatch(); // an address batch the transaction left under way (NodeAddressesAction)
@@ -349,7 +352,20 @@ public sealed partial class DataStoreLocal : IDataStore {
             if (_nodeWriteLocks.IsLocked(rra.Moved, transactionLocks)) throw new NodeLockedException("Node with ID: " + rra.Moved + " is locked and cannot have relations changed. ");
         }
     }
+    // off: a node an update replaces leaves every index and the one replacing it enters them all, which a test compares with
+    internal bool ReIndexByDifference = true;
+    internal long NodesReIndexedByDifference;
+    int _replacedNext; // the node whose removal is followed at once by the node replacing it, as the converter says
+    INodeDataInternal? _stillIndexed; // that node once removed: its index entries wait for the one replacing it
+    readonly List<int> _differingSlots = [];
+    internal void ExpectReplacementOf(int nodeId) => _replacedNext = nodeId;
+    void deIndexReplaced() {
+        if (_stillIndexed is not { } node) return;
+        _stillIndexed = null;
+        _index.Remove(node);
+    }
     void executeAction(PrimitiveActionBase action, QueryContext ctx, bool keepNodesInCache = true, bool isRollback = false) {
+        if (_stillIndexed != null && (isRollback || action is not PrimitiveNodeAction { Operation: PrimitiveOperation.Add } next || next.Node.__Id != _stillIndexed.__Id)) deIndexReplaced();
         if (action is PrimitiveNodeAction na) executeNodeAction(na, ctx, keepNodesInCache, isRollback);
         else if (action is PrimitiveRelationAction ra) executeRelationAction(ra);
         else if (action is PrimitiveRelationReorderAction rra) _relations.RegisterAction(rra); // order only, no node or native model changes
@@ -360,22 +376,36 @@ public sealed partial class DataStoreLocal : IDataStore {
             case PrimitiveOperation.Add: {
                     if (_nodes.Contains(action.Node.__Id))
                         throw new NodeConstraintException("A node with the ID: " + action.Node.__Id + "(" + action.Node.Id + ") already exists. ", action.Node.Id);
+                    useTypedValues(action.Node);
+                    var byDifference = _stillIndexed != null && _index.TryCompare(_stillIndexed, action.Node, _differingSlots);
+                    if (!byDifference) deIndexReplaced();
                     if (!isRollback) {
-                        if (_index.WillUniqueConstraintsBeViolated(action.Node, takeNodeReplacedBy(action.Node), ctx, out var p)) {
+                        if (byDifference) _nodeJustRemoved = null; // no unique value changed
+                        else if (_index.WillUniqueConstraintsBeViolated(action.Node, takeNodeReplacedBy(action.Node), ctx, out var p)) {
                             var value = action.Node.TryGetValue(p.Id, out var v) ? v : "";
                             throw new ValueConstraintException(Definitions.ConstraintMessages.NotUnique(p, value), p.Id);
                         }
                         validateInnerContentUniqueKeyConstrains(action.Node);
                     }
                     _nodes.Add(action.Node, action.Segment, keepNodesInCache);
-                    _index.Add(action.Node);
+                    if (byDifference) {
+                        var replaced = _stillIndexed!;
+                        _stillIndexed = null;
+                        _index.Replace(replaced, action.Node, _differingSlots);
+                        NodesReIndexedByDifference++;
+                    } else {
+                        _index.Add(action.Node);
+                    }
                 }
                 break;
             case PrimitiveOperation.Remove: {
                     if (!_nodes.Contains(action.Node.__Id)) throw new ExceptionWithoutIntegrityLoss("Cannot remove unknown node: " + action.Node);
                     _nodes.Remove(action.Node, out var segmentRemoved);
                     action.Segment = segmentRemoved; // must keep segment to be able to execute opposite action later
-                    _index.Remove(action.Node);
+                    var replacedNext = _replacedNext == action.Node.__Id;
+                    _replacedNext = 0;
+                    if (replacedNext && !isRollback && ReIndexByDifference) _stillIndexed = action.Node;
+                    else _index.Remove(action.Node);
                     if (!isRollback) _nodeJustRemoved = action.Node;
                 }
                 break;
@@ -383,6 +413,12 @@ public sealed partial class DataStoreLocal : IDataStore {
                 break;
         }
         _nativeModelStore.UpdateNodeActionIfRelevant(action);
+    }
+    // before the node is indexed, cached and queued for the log: the one instance they share stays one
+    void useTypedValues(INodeDataInternal node) {
+        if (Datamodel.ValueFactories == null) return;
+        if (node is NodeDataAbstract plain) plain.UseTypedValues(Datamodel);
+        else if (node is NodeDataRevisions revisions) foreach (var revision in revisions.Revisions) revision.UseTypedValues(Datamodel);
     }
     void executeRelationAction(PrimitiveRelationAction action) {
         _relations.RegisterAction(action);

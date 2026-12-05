@@ -17,7 +17,7 @@ namespace Relatude.DB.DataStores.Definitions {
         internal Dictionary<string, Property> AllPropertiesByName = [];
         internal Dictionary<Guid, Property> AllProperties = [];
         public override string ToString() {
-            return nameof(NodeType) + ": " + Namespace + "." + CodeName;
+            return nameof(NodeType) + ": " + Model.FullName;
         }
     }
 }

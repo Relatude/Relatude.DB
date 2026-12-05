@@ -349,13 +349,10 @@ public class StoreLogger : IDisposable, IStoreLogger {
             ).ToArray();
         }
     }
-    public void RecordPropertyHit(Guid propertyId) {
+    public void RecordPropertyHit(Guid propertyId) => RecordPropertyHits(propertyId, 1);
+    public void RecordPropertyHits(Guid propertyId, int count) {
         lock (_propertyHits) {
-            if (_propertyHits.TryGetValue(propertyId, out var count)) {
-                _propertyHits[propertyId] = count + 1;
-            } else {
-                _propertyHits.Add(propertyId, 1);
-            }
+            _propertyHits[propertyId] = _propertyHits.TryGetValue(propertyId, out var hits) ? hits + count : count;
         }
     }
     public void ClearLog(string logKey) {

@@ -33,6 +33,7 @@ public class SumMethod : IExpression {
             // x => x.Property of an indexed property: the index has every value, so no node is read
             if (data is IStoreNodeDataCollection nodes && _lambda.Body is PropertyReferenceExpression property
                 && property.SourceObject.Name == lambdaParamaterName && nodes.TrySumByIndex(property.PropertyName, out var indexed)) return indexed;
+            if (data is IStoreNodeDataCollection rows && rows.TrySumByRows(vars, _lambda, out var summed)) return summed;
             var firstRow = data.Values.First();
             rowVars.Set(lambdaParamaterName, firstRow);
             var firstValue = _lambda.Evaluate(rowVars);

@@ -16,6 +16,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
     INodeDataExternal[]? _nodes;
     Metrics _metrics;
     QueryContext _ctx;
+    bool _ordered; // an OrderBy gave the ids their order: what narrows the collection keeps it
 
     public DataType DataType => DataType.IStoreNodeDataCollection;
     public NodeCollectionData(DataStoreLocal db, QueryContext ctx, Metrics metrics, IdSet ids, NodeType nodeType, List<IncludeBranch>? includeBranch, int? totalCount = null, int pageIndexUsed = 0, int? pageSizeUsed = null) {
@@ -67,28 +68,34 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         throw new NotImplementedException();
     }
     public ICollectionData Filter(bool[] mask) {
-        var ids = new HashSet<int>();
+        ICollection<int> ids = _ordered ? new List<int>() : new HashSet<int>(); // an IdSet may make a HashSet an ascending bit set
         var i = 0;
         foreach (var id in _ids.Enumerate()) {
             if (mask[i++]) ids.Add(id);
         }
         var newIds = IdSet.UncachableSet(ids); // It is not possible to cache the result of a filter
-        return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, newIds.Count);
+        return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, newIds.Count) { _ordered = _ordered };
+    }
+    // What is left of this collection, in the order an OrderBy gave it: an intersection does not keep that order,
+    // a difference keeps the order of the set it is taken from, so a ∩ b is taken as a - (a - b).
+    NodeCollectionData narrowedTo(IdSet ids) {
+        if (_ordered) ids = _def.Sets.Difference(_ids, _def.Sets.Difference(_ids, ids));
+        return new NodeCollectionData(_db, _ctx, _metrics, ids, _nodeType, _includeBranches) { _ordered = _ordered };
     }
     public ObjectData ToObjectCollection() {
         throw new NotImplementedException();
     }
     public ICollectionData Page(int pageIndex, int pageSize) {
         var newIds = _def.Sets.Page(_ids, pageIndex, pageSize);
-        return new NodeCollectionData(_db,_ctx, _metrics, newIds, _nodeType, _includeBranches, TotalCount, pageIndex, pageSize);
+        return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, TotalCount, pageIndex, pageSize) { _ordered = _ordered };
     }
     public ICollectionData Skip(int skip) {
         var newIds = _def.Sets.Skip(_ids, skip);
-        return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, TotalCount, 0, null);
+        return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, TotalCount, 0, null) { _ordered = _ordered };
     }
     public ICollectionData Take(int take) {
         var newIds = _def.Sets.Take(_ids, take);
-        return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, TotalCount, 0, take);
+        return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, TotalCount, 0, take) { _ordered = _ordered };
     }
     public void BuildTypeScriptTypeInfo(StringBuilder sb) {
         throw new NotImplementedException();
@@ -111,6 +118,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
             _nodes = newNodeDatas;
         }
         _ids = sorted;
+        _ordered = true;
         return true;
     }
     public bool TrySumByIndex(string propertyName, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out object sum) {
@@ -126,6 +134,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         foreach (var pos in newPos) newIds[i++] = oldOrder[pos];
         var orderedSet = new FixedOrderedSet(newIds, _ids.Count);
         _ids = IdSet.UncachableSet(orderedSet);
+        _ordered = true;
         //if(_includeBranches!=null) foreach(var b in _includeBranches) b.Reset();
         if (_nodes != null) {
             var newNodeDatas = new INodeDataExternal[_nodes.Length];

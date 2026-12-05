@@ -612,6 +612,8 @@ namespace Relatude.DB.DataStores.Definitions {
             throw new Exception("Unknown property type. ");
         }
         public abstract void ValidateValue(object value, INodeData node);
+        // stored: the node as the store holds it, for a property that lets through what it holds already
+        public virtual void ValidateValue(object value, INodeData node, INodeData? stored) => ValidateValue(value, node);
         public abstract object ForceValueType(object value, out bool changed);
         public virtual bool CanBeFacet() => false;
         // Facets the query did not name (it asked for none, or asked for all of them with

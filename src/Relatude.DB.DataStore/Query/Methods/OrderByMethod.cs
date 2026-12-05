@@ -5,10 +5,9 @@ public class OrderByMethod(IExpression input, LambdaExpression lambda, bool desc
     public object Evaluate(IVariables vars) {
         var evaluatedInput = input.Evaluate(vars);
         if (evaluatedInput is not ICollectionData coll) throw new("OrderBy statemens only excepts a enumerable node collection as input. ");
-        if (evaluatedInput is IStoreNodeDataCollection sd
-            && lambda.Body is PropertyReferenceExpression propRef
-            && sd.TryOrderByIndexes(propRef.PropertyName, descending)) {
-            return evaluatedInput;
+        if (evaluatedInput is IStoreNodeDataCollection sd) {
+            if (lambda.Body is PropertyReferenceExpression propRef && sd.TryOrderByIndexes(propRef.PropertyName, descending)) return evaluatedInput;
+            if (sd.TryOrderByRows(vars, lambda, descending)) return evaluatedInput;
         }
         var values = Helper.EvaluateLambdaOnCollection(vars, coll, lambda);
         var v = values.Values.FirstOrDefault();

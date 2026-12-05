@@ -19,7 +19,8 @@ internal class ReferenceProperty : ValueProperty<Guid> {
     protected override Guid ReadValue(IReadStream stream) => stream.ReadGuid();
     public Guid DefaultValue;
     public override PropertyType PropertyType => PropertyType.Reference;
-    public override void ValidateValue(object value, INodeData node) {
+    public override void ValidateValue(object value, INodeData node) => ValidateValue(value, node, null);
+    public override void ValidateValue(object value, INodeData node, INodeData? stored) {
         if (value is not Guid guid) throw new ArgumentException("Value must be a Guid.");
         if (guid == Guid.Empty) return;
         // validate type:
@@ -30,6 +31,8 @@ internal class ReferenceProperty : ValueProperty<Guid> {
             if(Definition.Store.TryGetNodeType(guid, out var typeId)) {
                 suggestedTypeId = typeId;
             } else {
+                // the node may have been deleted since the reference was written
+                if (stored != null && stored.TryGetValue(Id, out var held) && held is Guid heldGuid && heldGuid == guid) return;
                 throw new ArgumentException($"Property '{CodeName}' expects a reference to a node of type '{string.Join(", ", _nodeTypes.Select(t => Definition.NodeTypes[t].CodeName))}', but the provided value is not a valid node.");
             }
         }

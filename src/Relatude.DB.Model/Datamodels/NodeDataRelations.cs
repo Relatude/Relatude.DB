@@ -26,6 +26,7 @@ public class NodeDataWithRelations : INodeDataExternal { // readonly node data w
     public DateTime CreatedUtc { get => _node.CreatedUtc; set => throwReadOnlyError(); }
     public DateTime ChangedUtc => _node.ChangedUtc;
     public IEnumerable<PropertyEntry<object>> Values => _node.Values;
+    public TypedValues? TypedValues => _node.TypedValues;
 
     public int ValueCount => _node.ValueCount;
     public bool ReadOnly => _node.ReadOnly;

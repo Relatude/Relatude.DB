@@ -2328,9 +2328,11 @@ to set, and the target does not know about it.</p>
 </code></pre></div>
 
 <p>A write checks every target: it must be a stored node of a type the property takes (<code>T</code> and its
-descendants, narrowed by <code>IncludeTypes</code>), or the write fails with an <code>ArgumentException</code>. Deleting a
-target later does not clear the references to it. Such a stale <code>Reference&lt;T&gt;</code> makes <code>TryGet</code> and
-<code>Get</code> throw, while <code>References&lt;T&gt;.Get()</code> skips it (below). Loading a target is a read by id, which
+descendants, narrowed by <code>IncludeTypes</code>), or the write fails, with an <code>ArgumentException</code> inside the
+exception thrown. Deleting a target later does not clear the references to it, and the node can
+still be saved with them: a reference the stored node already holds passes the check when its
+target is gone. A deleted node cannot be referenced anew. Such a stale <code>Reference&lt;T&gt;</code> makes <code>TryGet</code>
+and <code>Get</code> throw, while <code>References&lt;T&gt;.Get()</code> skips it (below). Loading a target is a read by id, which
 applies the store's culture but not its read access (<a href="#read">§13</a>). <code>Set</code>, <code>Clear</code>, <code>Add</code> and
 <code>Remove</code> answer whether anything changed.</p>
 <h3 id="reading-and-writing-a-references">Reading and writing a <code>References&lt;T&gt;</code><a class="anchor" href="#reading-and-writing-a-references" aria-label="Link to this section">#</a></h3>
@@ -5605,10 +5607,11 @@ type inherits from <code>T</code> counts as a <code>T</code>. A read by id appli
 access. To find out what a user may read, use a query
 (<a href="#29-cultures-visibility-and-scoped-stores">chapter 29</a>).</p>
 <h3 id="update-upsert-delete">Update, upsert, delete<a class="anchor" href="#update-upsert-delete" aria-label="Link to this section">#</a></h3>
-<p><code>Update</code> writes every property of the node object back. It does not change relations: use the
-methods of <a href="#14-relating-nodes">chapter 14</a> for those. <code>Upsert</code> inserts the node when its id is
-unknown and updates it otherwise; unlike <code>Insert</code>, it ignores related node objects that are not
-stored.</p>
+<p><code>Update</code> writes every property of the node object back. A string or an array that is <code>null</code> in the
+object leaves the node without that value, and the property reads as its default from then on.
+<code>Update</code> does not change relations: use the methods of <a href="#14-relating-nodes">chapter 14</a> for those.
+<code>Upsert</code> inserts the node when its id is unknown and updates it otherwise; unlike <code>Insert</code>, it
+ignores related node objects that are not stored.</p>
 <div class="codehilite"><pre><span></span><code><span class="n">venue</span><span class="p">.</span><span class="n">Capacity</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1800</span><span class="p">;</span>
 <span class="n">db</span><span class="p">.</span><span class="n">Update</span><span class="p">(</span><span class="n">venue</span><span class="p">);</span><span class="w">                    </span><span class="c1">// skips the write when nothing changed</span>
 <span class="n">db</span><span class="p">.</span><span class="n">Upsert</span><span class="p">(</span><span class="n">venue</span><span class="p">);</span><span class="w">                    </span><span class="c1">// inserts, or updates when the id exists</span>
@@ -7134,7 +7137,10 @@ publication (<code>WhereCulture</code>, <code>WhereCultureFallback</code>, <code
 <a href="#29-cultures-visibility-and-scoped-stores">§29</a>.</p>
 <blockquote>
 <p>Declare every property you filter, sort or facet on with <code>Indexed = true</code>. A filter on a property
-without an index still gives the right answer, but it checks the nodes one by one.</p>
+without an index still gives the right answer, but it checks the nodes one by one. Joined with <code>&amp;&amp;</code>
+to conditions that have an index, it checks only the nodes those leave, unless the context reads
+unpublished content or selected revisions: the indexes hold what is published, so there every
+condition is checked on the nodes.</p>
 </blockquote>
 <h3 id="what-a-lambda-can-say">What a lambda can say<a class="anchor" href="#what-a-lambda-can-say" aria-label="Link to this section">#</a></h3>
 <p>The lambda is not run in your process. It is translated into the query language and evaluated by

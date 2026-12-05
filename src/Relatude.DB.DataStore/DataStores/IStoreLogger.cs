@@ -135,6 +135,9 @@ public interface IStoreLogger {
     bool IsStatisticsEnabled(string logKey);
     void RecordAction(long transactionId, string operation, string details);
     void RecordPropertyHit(Guid propertyId);
+    void RecordPropertyHits(Guid propertyId, int count) {
+        for (var i = 0; i < count; i++) RecordPropertyHit(propertyId);
+    }
     void RecordQuery(string query, TimeSpan duration, int resultCount, Metrics metrics);
     void RecordMetrics(StoreMetrics storeMetrics);
     void RecordSystem(SystemLogEntryType type, string text, string? details = null);

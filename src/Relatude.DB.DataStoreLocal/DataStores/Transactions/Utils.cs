@@ -10,7 +10,7 @@ using System.Xml.Linq;
 namespace Relatude.DB.DataStores.Transactions;
 
 internal static class Utils {
-    public static void ForceTypeValidateValuesAndCopyMissing(Definition definition, INodeData node, INodeData? oldNode, bool transformValues) {
+    public static void ForceTypeValidateValuesAndCopyMissing(Definition definition, INodeData node, INodeData? oldNode, bool transformValues, Guid[]? reset = null) {
         // should optimize this method, it is called for every node
         // 1 ready all relevant properties for the node type ( and exclude relations and text index)
         // 2 avoid looking up property for each value, use the property id as key
@@ -18,9 +18,9 @@ internal static class Utils {
         if (!definition.NodeTypes.TryGetValue(node.NodeType, out var nodeType)) {
             throw new("Node with id " + node.Id + " is of unknown type: " + node.NodeType + ". ");
         }
-        ForceTypeValidateValuesAndCopyMissing(nodeType, node, oldNode, transformValues);
+        ForceTypeValidateValuesAndCopyMissing(nodeType, node, oldNode, transformValues, reset);
     }
-    public static void ForceTypeValidateValuesAndCopyMissing(NodeType nodeType, INodeData node, INodeData? oldNode, bool transformValues) {
+    public static void ForceTypeValidateValuesAndCopyMissing(NodeType nodeType, INodeData node, INodeData? oldNode, bool transformValues, Guid[]? reset = null) {
         // should optimize this method, it is called for every node
         // 1 ready all relevant properties for the node type ( and exclude relations and text index)
         // 2 avoid looking up property for each value, use the property id as key
@@ -28,7 +28,9 @@ internal static class Utils {
         var allProps = nodeType.AllProperties;
 
         // forcing type and validating value on given properties in node
-        foreach (var kv in node.Values) {
+        // a forced value moves from beside the fields of typed values into its field: such values are listed from a copy
+        var values = node is NodeDataAbstract { TypedValues.HasValuesBeside: true } ? node.Values.ToArray() : node.Values;
+        foreach (var kv in values) {
             if (allProps.TryGetValue(kv.PropertyId, out var prop)) {
                 var value = prop.ForceValueType(kv.Value, out var changed);
                 var normalized = prop.NormalizeValue(value);
@@ -44,7 +46,7 @@ internal static class Utils {
                         changed = true;
                     }
                 }
-                prop.ValidateValue(value, node);
+                prop.ValidateValue(value, node, oldNode);
                 if (prop is ICountLimitedProperty { MaxCount: > 0 } limited) validateCount(limited, prop, value, oldNode);
                 if (changed) node.AddOrUpdate(kv.PropertyId, value);
             } else {
@@ -57,7 +59,8 @@ internal static class Utils {
                 if (prop.PropertyType != PropertyType.Relation && prop.Id != NodeConstants.SystemTextIndexPropertyId && prop.Id != NodeConstants.SystemVectorIndexPropertyId
                     && !NodeConstants.IsNodeDateProperty(prop.Id)) { // the node's own dates are on the record, never among its values
                     if (!node.Contains(prop.Id)) {
-                        if (oldNode.TryGetValue(prop.Id, out var oldValue)) {
+                        // a property being reset is not copied: it gets the default, as one the node never held
+                        if ((reset == null || !reset.Contains(prop.Id)) && oldNode.TryGetValue(prop.Id, out var oldValue)) {
                             node.Add(prop.Id, oldValue);
                         } else {
                             var value = nodeType.Model.GetDefaultValue(prop.Model); // the type may override the default of a property it inherits
@@ -133,14 +136,14 @@ internal static class Utils {
         }
         return false;
     }
-    internal static NodeDataRevisions CreateNewRevisionsNodeWithUpdatedValues(NodeDataRevisions orginialMainNode, NodeDataRevision newRev, NodeType typeDef, bool transformValues) {
+    internal static NodeDataRevisions CreateNewRevisionsNodeWithUpdatedValues(NodeDataRevisions orginialMainNode, NodeDataRevision newRev, NodeType typeDef, bool transformValues, Guid[]? reset = null) {
 
         // find old revision
         var indexOldRev = orginialMainNode.Revisions.ToList().FindIndex(r => r.RevisionKey == newRev.RevisionKey);
         if (indexOldRev == -1) throw new Exception("Revision with id " + newRev.RevisionKey + " does not exist, cannot update. ");
         var oldRev = orginialMainNode.Revisions[indexOldRev];
         if (newRev.CreatedUtc == DateTime.MinValue) newRev.CreatedUtc = oldRev.CreatedUtc;
-        Utils.ForceTypeValidateValuesAndCopyMissing(typeDef, newRev, oldRev, transformValues); // Fixing values in new data
+        Utils.ForceTypeValidateValuesAndCopyMissing(typeDef, newRev, oldRev, transformValues, reset); // Fixing values in new data
 
         // copy entire object, to ensure it is indepenent
         orginialMainNode = orginialMainNode.CopyRevisions();

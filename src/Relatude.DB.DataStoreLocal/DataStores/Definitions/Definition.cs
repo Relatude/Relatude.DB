@@ -210,6 +210,77 @@ internal sealed class Definition {
         IteratePropertyIndexes(node, (n, index, value) => index.Remove(n.__Id, value));
         _nodeTypeIndex.DeIndex(node);
     }
+    // by slot of a shape, the property it holds; read and written under the store's write lock only
+    readonly Dictionary<ValueShape, Property?[]> _propertiesBySlot = [];
+    Property?[] propertiesBySlot(ValueShape shape) {
+        if (_propertiesBySlot.TryGetValue(shape, out var properties)) return properties;
+        properties = new Property?[shape.Count];
+        for (var slot = 0; slot < properties.Length; slot++) Properties.TryGetValue(shape.Ids[slot], out properties[slot]);
+        _propertiesBySlot.Add(shape, properties);
+        return properties;
+    }
+    /// <summary>
+    /// The slots whose values differ between a node and the one replacing it, when the indexes can be brought from
+    /// the one to the other by those alone: neither has revisions, both hold their values in fields of one shape
+    /// with nothing beside them, and no property that differs is unique (its check reads the index without the old node).
+    /// </summary>
+    internal bool TryCompareForIndexes(INodeData old, INodeData now, List<int> differing) {
+        differing.Clear();
+        if (old is not NodeData { TypedValues: { HasValuesBeside: false } before }) return false;
+        if (now is not NodeData { TypedValues: { HasValuesBeside: false } after }) return false;
+        var shape = before.Shape;
+        if (!ReferenceEquals(shape, after.Shape) || old.NodeType != now.NodeType || old.__Id != now.__Id) return false;
+        var properties = propertiesBySlot(shape);
+        for (var slot = 0; slot < properties.Length; slot++) {
+            var property = properties[slot];
+            if (before.SameAt(slot, after)) {
+                // a unique value kept must be one the unique check takes as kept: that check is not run, the old node being in the index
+                if (property is { UniqueValues: true } && before.Has(slot) && !property.AreValuesEqual(before.ValueAt(slot)!, after.ValueAt(slot)!)) return false;
+                continue;
+            }
+            if (property is not { UniqueValues: false } || before.HoldsNullAt(slot) || after.HoldsNullAt(slot)) return false;
+            differing.Add(slot);
+        }
+        return true;
+    }
+    /// <summary>
+    /// What <see cref="DeIndexNode"/> of the one and <see cref="IndexNode"/> of the other leave, without taking out
+    /// and putting back the entries both have: only the slots <see cref="TryCompareForIndexes"/> found to differ.
+    /// </summary>
+    internal void ReIndexNode(INodeData old, INodeData now, List<int> differing) {
+        var before = old.TypedValues!;
+        var after = now.TypedValues!;
+        var properties = propertiesBySlot(before.Shape);
+        foreach (var slot in differing) {
+            if (before.Has(slot)) indexValue(properties[slot]!, old, before.ValueAt(slot)!, add: false);
+        }
+        foreach (var p in _nodeDateProperties) {
+            var was = p.ValueOf(old);
+            if (was.ToBinary() == p.ValueOf(now).ToBinary()) continue;
+            object value = was;
+            foreach (var index in p.AllIndexes) index.Remove(old.__Id, value);
+        }
+        _nodeTypeIndex.DeIndex(old);
+        foreach (var slot in differing) {
+            if (after.Has(slot)) indexValue(properties[slot]!, now, after.ValueAt(slot)!, add: true);
+        }
+        foreach (var p in _nodeDateProperties) {
+            var date = p.ValueOf(now);
+            if (date.ToBinary() == p.ValueOf(old).ToBinary()) continue;
+            object value = date;
+            foreach (var index in p.AllIndexes) index.Add(now.__Id, value);
+        }
+        _nodeTypeIndex.Index(now);
+    }
+    static void indexValue(Property property, INodeData node, object value, bool add) {
+        if (property is SystemDateTimeProperty || !property.ShouldIndexValue(value)) return;
+        foreach (var index in property.AllIndexes) {
+            if (!property.IsNodeRelevantForIndex(node.NodeType, index)) continue;
+            var indexed = property.ValueForIndex(index, value);
+            if (add) index.Add(node.__Id, indexed);
+            else index.Remove(node.__Id, indexed);
+        }
+    }
     public bool TryGetIndex(string indexUniqueKey, [MaybeNullWhen(false)] out IIndex index) {
         return _indexes.TryGetValue(indexUniqueKey, out index);
     }

@@ -36,6 +36,6 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         var settings = ResolveSearchSettings(_db, ratioSemantic, minimumVectorSimilarity, orSearch, maxWordVariations);
         var searchIds = p.SearchForIdSet(search, settings.RatioSemantic, settings.MinimumVectorSimilarity, settings.OrSearch, settings.MaxWordsEvaluated, _db, _ctx);
         var newSet = _def.Sets.Intersection(searchIds, _ids);
-        return new NodeCollectionData(_db, _ctx, _metrics, newSet, _nodeType, _includeBranches);
+        return narrowedTo(newSet);
     }
 }
