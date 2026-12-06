@@ -12,4 +12,6 @@ public enum GuidValueType {
     Property,
     /// <summary>Relations of the datamodel.</summary>
     Relation,
+    /// <summary>User groups: the database's own (Everyone, Members, Administrators) and the group nodes.</summary>
+    UserGroup,
 }

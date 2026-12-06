@@ -529,7 +529,7 @@ override, rebuilds no state and no index. They are:
 | `Height` | every attribute | A CSS length for a control that has a height to give, such as a text area or an HTML field. The CMS reads a number alone as pixels, and a percentage as a share of the form's height in view |
 | `TextLines` | `[StringProperty]` | How many lines a text area or code editor shows; 0, the editor's own |
 | `StringType` (the plain-text kinds) | `[StringProperty]` | `SingleLineText`, `MultiLineText` and `Code` choose the editor ([Strings](#strings)) |
-| `GuidType` | `[GuidProperty]`, `[GuidArrayProperty]` | Offer ids of node types, properties or relations by name ([Ids](#ids-of-node-types-properties-and-relations)) |
+| `GuidType` | `[GuidProperty]`, `[GuidArrayProperty]` | Offer ids of node types, properties, relations or user groups by name ([Ids](#ids-of-node-types-properties-and-relations)) |
 | `ControlType` | `[StringArrayProperty]` | Show the values as tags, a list or lines of text ([Lists of text](#lists-of-text)) |
 | `Display`, `AllowInlineEditing` | embedded, reference and relation attributes | How lists of nodes are shown ([§10](#how-an-editor-shows-them-display)) |
 
@@ -670,11 +670,15 @@ public Guid SortBy { get; set; }
 
 [GuidProperty(GuidType = GuidValueType.Relation)]
 public Guid Tree { get; set; }
+
+[GuidProperty(GuidType = GuidValueType.UserGroup)]
+public Guid Reviewers { get; set; }
 ```
 
-`GuidValueType` is in `Relatude.DB.Datamodels.Properties`. The default, `AnyGuid`, means any id. The
-store does not check the ids or follow them, so an id can still name a type after that type has been
-removed. The datamodel editor shows `GuidType` as **Id of**, under the property's name.
+`GuidValueType` is in `Relatude.DB.Datamodels.Properties`. The default, `AnyGuid`, means any id.
+`UserGroup` is the id of a user group: one of the database's own (Everyone, Members, Administrators)
+or a group node. The store does not check the ids or follow them, so an id can still name a type
+after that type has been removed. The datamodel editor shows `GuidType` as **Id of**, under the property's name.
 
 ### Lists of text
 
@@ -9661,6 +9665,10 @@ public interface IPage : IItem {
     RTree.Parent Parent { get; }                    // the page above it in the page tree
     RTree.Children Children { get; }                // the pages below it
     Embedded<EmbeddedFile> PageFiles { get; }       // files kept with the page
+    Guid ChildrenReadAccess { get; set; }           // the group that reads pages made below this one
+    Guid ChildrenEditViewAccess { get; set; }       // … sees them in edit view
+    Guid ChildrenEditAccess { get; set; }           // … edits them
+    Guid ChildrenPublishAccess { get; set; }        // … publishes them
 }
 
 [Relation(Id = "…", DisallowCircularReferences = true)]
@@ -9673,6 +9681,21 @@ public class RTree : OneToMany<IPage, IPage> {    // the page tree
 `IItem` and `IPage` are *abstract*: no node is of either type itself, only of a type built on them.
 `ShowInMenu` is yours to read when you build menus, and `ShowInTree` is for an editor's view of the
 tree: Relatude.CMS leaves a page and its branch out of its content tree when it is off.
+
+The four `Children…Access` properties say what access a page made below this one starts with: each
+is the id of a user group, or `Guid.Empty` for none. They are settings only. Nothing in
+Relatude.DB.Web applies them, so code that makes a page reads its parent's and writes them to the
+new page's meta. Relatude.CMS does that for every page its interface and API make:
+
+```csharp
+var parent = db.Get<IPage>(parentId);
+var page = db.Create<IArticle>();
+page.Name = "Spring news";
+db.Insert(page);
+db.SetRelation<IPage>(page.Id, p => p.Parent, parentId);
+if (parent.ChildrenReadAccess != Guid.Empty)
+    db.UpdateMeta(page.Id, nameof(IInnerNodeMeta.ReadAccess), parent.ChildrenReadAccess);
+```
 
 A node's name is its `Name`, from Relatude.DB's `IName` ([Node names](#node-names-iname)). Every
 type with a name inherits that one property: content through `IItem`, and users, groups, cultures

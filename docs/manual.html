@@ -1054,7 +1054,7 @@ override, rebuilds no state and no index. They are:</p>
 <tr>
 <td><code>GuidType</code></td>
 <td><code>[GuidProperty]</code>, <code>[GuidArrayProperty]</code></td>
-<td>Offer ids of node types, properties or relations by name (<a href="#ids-of-node-types-properties-and-relations">Ids</a>)</td>
+<td>Offer ids of node types, properties, relations or user groups by name (<a href="#ids-of-node-types-properties-and-relations">Ids</a>)</td>
 </tr>
 <tr>
 <td><code>ControlType</code></td>
@@ -1218,11 +1218,15 @@ Guids:</p>
 
 <span class="na">[GuidProperty(GuidType = GuidValueType.Relation)]</span>
 <span class="k">public</span><span class="w"> </span><span class="n">Guid</span><span class="w"> </span><span class="n">Tree</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+
+<span class="na">[GuidProperty(GuidType = GuidValueType.UserGroup)]</span>
+<span class="k">public</span><span class="w"> </span><span class="n">Guid</span><span class="w"> </span><span class="n">Reviewers</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
 
-<p><code>GuidValueType</code> is in <code>Relatude.DB.Datamodels.Properties</code>. The default, <code>AnyGuid</code>, means any id. The
-store does not check the ids or follow them, so an id can still name a type after that type has been
-removed. The datamodel editor shows <code>GuidType</code> as <strong>Id of</strong>, under the property's name.</p>
+<p><code>GuidValueType</code> is in <code>Relatude.DB.Datamodels.Properties</code>. The default, <code>AnyGuid</code>, means any id.
+<code>UserGroup</code> is the id of a user group: one of the database's own (Everyone, Members, Administrators)
+or a group node. The store does not check the ids or follow them, so an id can still name a type
+after that type has been removed. The datamodel editor shows <code>GuidType</code> as <strong>Id of</strong>, under the property's name.</p>
 <h3 id="lists-of-text">Lists of text<a class="anchor" href="#lists-of-text" aria-label="Link to this section">#</a></h3>
 <p>A <code>string[]</code> property is shown as tags by default. <code>ControlType</code> picks another control for an editing
 interface such as the CMS:</p>
@@ -12536,6 +12540,10 @@ says what editors then find and what to set before going live.</p>
 <span class="w">    </span><span class="n">RTree</span><span class="p">.</span><span class="n">Parent</span><span class="w"> </span><span class="n">Parent</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">                    </span><span class="c1">// the page above it in the page tree</span>
 <span class="w">    </span><span class="n">RTree</span><span class="p">.</span><span class="n">Children</span><span class="w"> </span><span class="n">Children</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">                </span><span class="c1">// the pages below it</span>
 <span class="w">    </span><span class="n">Embedded</span><span class="o">&lt;</span><span class="n">EmbeddedFile</span><span class="o">&gt;</span><span class="w"> </span><span class="n">PageFiles</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">       </span><span class="c1">// files kept with the page</span>
+<span class="w">    </span><span class="n">Guid</span><span class="w"> </span><span class="n">ChildrenReadAccess</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">           </span><span class="c1">// the group that reads pages made below this one</span>
+<span class="w">    </span><span class="n">Guid</span><span class="w"> </span><span class="n">ChildrenEditViewAccess</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">       </span><span class="c1">// … sees them in edit view</span>
+<span class="w">    </span><span class="n">Guid</span><span class="w"> </span><span class="n">ChildrenEditAccess</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">           </span><span class="c1">// … edits them</span>
+<span class="w">    </span><span class="n">Guid</span><span class="w"> </span><span class="n">ChildrenPublishAccess</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">        </span><span class="c1">// … publishes them</span>
 <span class="p">}</span>
 
 <span class="na">[Relation(Id = &quot;…&quot;, DisallowCircularReferences = true)]</span>
@@ -12548,6 +12556,19 @@ says what editors then find and what to set before going live.</p>
 <p><code>IItem</code> and <code>IPage</code> are <em>abstract</em>: no node is of either type itself, only of a type built on them.
 <code>ShowInMenu</code> is yours to read when you build menus, and <code>ShowInTree</code> is for an editor's view of the
 tree: Relatude.CMS leaves a page and its branch out of its content tree when it is off.</p>
+<p>The four <code>Children…Access</code> properties say what access a page made below this one starts with: each
+is the id of a user group, or <code>Guid.Empty</code> for none. They are settings only. Nothing in
+Relatude.DB.Web applies them, so code that makes a page reads its parent's and writes them to the
+new page's meta. Relatude.CMS does that for every page its interface and API make:</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">var</span><span class="w"> </span><span class="n">parent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">Get</span><span class="o">&lt;</span><span class="n">IPage</span><span class="o">&gt;</span><span class="p">(</span><span class="n">parentId</span><span class="p">);</span>
+<span class="kt">var</span><span class="w"> </span><span class="n">page</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">Create</span><span class="o">&lt;</span><span class="n">IArticle</span><span class="o">&gt;</span><span class="p">();</span>
+<span class="n">page</span><span class="p">.</span><span class="n">Name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Spring news&quot;</span><span class="p">;</span>
+<span class="n">db</span><span class="p">.</span><span class="n">Insert</span><span class="p">(</span><span class="n">page</span><span class="p">);</span>
+<span class="n">db</span><span class="p">.</span><span class="n">SetRelation</span><span class="o">&lt;</span><span class="n">IPage</span><span class="o">&gt;</span><span class="p">(</span><span class="n">page</span><span class="p">.</span><span class="n">Id</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">p</span><span class="p">.</span><span class="n">Parent</span><span class="p">,</span><span class="w"> </span><span class="n">parentId</span><span class="p">);</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">parent</span><span class="p">.</span><span class="n">ChildrenReadAccess</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">Guid</span><span class="p">.</span><span class="n">Empty</span><span class="p">)</span>
+<span class="w">    </span><span class="n">db</span><span class="p">.</span><span class="n">UpdateMeta</span><span class="p">(</span><span class="n">page</span><span class="p">.</span><span class="n">Id</span><span class="p">,</span><span class="w"> </span><span class="k">nameof</span><span class="p">(</span><span class="n">IInnerNodeMeta</span><span class="p">.</span><span class="n">ReadAccess</span><span class="p">),</span><span class="w"> </span><span class="n">parent</span><span class="p">.</span><span class="n">ChildrenReadAccess</span><span class="p">);</span>
+</code></pre></div>
+
 <p>A node's name is its <code>Name</code>, from Relatude.DB's <code>IName</code> (<a href="#node-names-iname">Node names</a>). Every
 type with a name inherits that one property: content through <code>IItem</code>, and users, groups, cultures
 and sites too. So one query sorts or searches them all by name.</p>

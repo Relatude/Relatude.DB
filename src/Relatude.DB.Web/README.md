@@ -71,7 +71,9 @@ public interface IArticle : IPage {
 
 - `IItem` gives every node `Id` and `Name`. `IPage` adds `MetaTitle`, `MetaDescription`, `ShowInMenu`, `ShowInTree`,
   `Template` (a `Reference<ITemplate>`) and its place in the page tree: `Parent` and `Children`, the ends of `RTree`.
-  A page type declares no `Parent` or `Children` of its own.
+  A page type declares no `Parent` or `Children` of its own. `ChildrenReadAccess`, `ChildrenEditViewAccess`,
+  `ChildrenEditAccess` and `ChildrenPublishAccess` each name a user group (a `Guid`, `Guid.Empty` for none) for the
+  pages made below the page. Web only keeps them: whatever makes a page gives it those groups, as Relatude.CMS does.
 - `ISite` is a page that is also a site, a collection of the database that can name its cultures. It has a
   `StartPage` (a `Reference<IPage>`), a `PrimaryDomain` and `SecondaryDomains` (`IDomain` nodes, each with a `Host`),
   which decide what "/" shows. `IInstallation`, one node in a database, names the `DefaultSite`. `IBlocks` is the

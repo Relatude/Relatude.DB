@@ -1,4 +1,5 @@
 ﻿using Relatude.DB.Common;
+using Relatude.DB.Datamodels.Properties;
 using Relatude.DB.Native.Models;
 using Relatude.DB.Nodes;
 namespace Relatude.DB.Web.Models;
@@ -18,6 +19,16 @@ public interface IPage : IItem {
     RTree.Parent Parent { get; }
     RTree.Children Children { get; }
     Embedded<EmbeddedFile> PageFiles { get; }
+    // What a page made below this one starts with: the group for each right, in its own meta. Guid.Empty gives none,
+    // so the new page's type decides. Kept here only; whoever makes the page applies them (the CMS does).
+    [GuidProperty(GuidType = GuidValueType.UserGroup, Title = "New children: read access")]
+    Guid ChildrenReadAccess { get; set; }
+    [GuidProperty(GuidType = GuidValueType.UserGroup, Title = "New children: edit view access")]
+    Guid ChildrenEditViewAccess { get; set; }
+    [GuidProperty(GuidType = GuidValueType.UserGroup, Title = "New children: edit access")]
+    Guid ChildrenEditAccess { get; set; }
+    [GuidProperty(GuidType = GuidValueType.UserGroup, Title = "New children: publish access")]
+    Guid ChildrenPublishAccess { get; set; }
 }
 [Node(Id = "f3d2cf90-8b16-a3b9-20ae-ffaaed05f1c9")]
 [FormerName("Relatude.DB.CMS.Models.EmbeddedFile")]

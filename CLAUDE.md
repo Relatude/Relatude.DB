@@ -37,6 +37,10 @@ package and changing a few calls. Facts that shape the code:
   `IRequestPreviews` (versions, time and older versions a request reads), `IRequestFileReader` (who else may read a
   file a request asks for), `IFieldMarks` (whether a page marks its fields; without one, none is marked) and
   `ITemplateCheck`. Add a seam rather than a reference to anything above.
+- **A page's access for its children.** `IPage.ChildrenReadAccess`, `ChildrenEditViewAccess`, `ChildrenEditAccess`
+  and `ChildrenPublishAccess` are `Guid`s marked `GuidValueType.UserGroup` (an editing interface offers the groups).
+  Web only keeps them: whoever makes a page below one writes them to the new page's meta, as the CMS's `tree.create`
+  and `nodes.insert` do.
 - **Ids are pinned.** Every model type carries `[Node(Id = …)]` and `[FormerName(…)]` naming the full name it had in
   Relatude.CMS (`IWebUser` was `ICMSUser`, `IWebUserGroup` `ICMSUserGroup`), so databases made by the CMS open with
   their data. Never change them.
