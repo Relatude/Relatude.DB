@@ -77,21 +77,33 @@ internal sealed class ContentEndpointMatcherPolicy : MatcherPolicy, IEndpointSel
             if (!candidates.IsValidCandidate(i) || candidates[i].Endpoint.Metadata.GetMetadata<ContentEndpointMetadata>() == null) continue;
             var resolver = httpContext.RequestServices.GetService<ContentResolver>();
             if (resolver != null) await httpContext.RequestServices.GetRequiredService<RelatudeRequest>().AuthenticateAsync();
-            var ours = resolver != null && (resolver.IsDenied(httpContext)
+            var ours = resolver != null && (startAnswer(httpContext) is { RedirectTo: not null } or { Problem: not null } || (resolver.IsDenied(httpContext)
                 ? await canAnswerDenied(httpContext)
-                : resolver.GetFile(httpContext) != null || resolver.GetRender(httpContext)?.Target is ResultTarget);
+                : resolver.GetFile(httpContext) != null || resolver.GetRender(httpContext)?.Target is ResultTarget || nothingRenders(httpContext, resolver) != null));
             if (!ours) candidates.SetValidity(i, false);
         }
     }
 
     public static async Task ExecuteAsync(HttpContext http) {
         var resolver = http.RequestServices.GetRequiredService<ContentResolver>();
-        var result = resolver.IsDenied(http) ? (signedIn(http) ? Results.Forbid() : Results.Challenge())
+        var start = startAnswer(http);
+        var result = start?.RedirectTo is { } to ? Results.Redirect(to)
+            : start?.Problem is { } problem ? (DevelopmentPages.On(http) ? DevelopmentPages.NoStartPage(http, problem)
+                : Results.Text(problem, "text/plain; charset=utf-8", statusCode: StatusCodes.Status500InternalServerError))
+            : resolver.IsDenied(http) ? (signedIn(http) ? Results.Forbid() : Results.Challenge())
             : resolver.GetFile(http) is { } file ? await serveFile(http, file)
             : resolver.GetRender(http) is { Target: ResultTarget target } render ? target.Render(http, render.Content)
+            : nothingRenders(http, resolver) is { } unrendered ? DevelopmentPages.NothingRenders(http, unrendered)
             : Results.NotFound();
         await result.ExecuteAsync(http);
     }
+
+    // a page of the store's that nothing renders, said in Development (a 404 elsewhere, from no endpoint at all)
+    static ContentMatch? nothingRenders(HttpContext http, ContentResolver resolver) =>
+        DevelopmentPages.On(http) && resolver.GetContent(http) is { } content && resolver.GetRender(http) == null ? content : null;
+
+    // "/" sent elsewhere, or with nothing to show and why
+    static StartPageAnswer? startAnswer(HttpContext http) => http.RequestServices.GetRequiredService<RelatudeRequest>().StartPage;
 
     // content the visitor may not read: a login redirect needs an authentication scheme to redirect with
     static async Task<bool> canAnswerDenied(HttpContext http) {
@@ -111,13 +123,15 @@ internal sealed class ContentEndpointMatcherPolicy : MatcherPolicy, IEndpointSel
         if (file is { Target: UrlTarget.PropertyAdjusted, PropertyPath: { } path, Adjustment: { } adjustment }) {
             // a picture made of the file: of the file in the store's context, which GetUrlContentAsync does not hand on to
             // the conversion, so a draft's picture would be made of the published file
-            if (!db.Datastore.TryGetValue<FileValue>(path, out var value, db.QueryContext) || value.IsEmpty) return Results.NotFound();
+            if (!db.Datastore.TryGetValue<object>(path, out var value, db.QueryContext) || value is not FileValue { IsEmpty: false }) return Results.NotFound();
             // a browser waits for it: ahead of background conversions. As a URL asks, which starts nothing that costs credits
             // (a transcript is served once it is made)
             var made = await db.Datastore.GetFileStreamAndStateForUrl(path, adjustment, -1, db.QueryContext, firstInQueue: true);
             var name = Path.GetFileNameWithoutExtension(made.FileValue.Name) + FileFormatUtil.GetExtensionWithDot(made.RequestedFormat);
             return await FileHandler.HandleFileAsync(http, made.Stream, name, null, FileFormatUtil.GetContentType(made.RequestedFormat), made.IsReady);
         }
+        // a node, inner node or property the token names may be gone, or never was
+        if (file is { Target: UrlTarget.Property, PropertyPath: { } stored } && !db.Datastore.TryGetValue<object>(stored, out _, db.QueryContext)) return Results.NotFound();
         var content = await db.GetUrlContentAsync(file, firstInQueue: true);
         if (content.Stream == null) return Results.NotFound(); // the property holds no file
         return await FileHandler.HandleFileAsync(http, content.Stream, content.FileName, content.Attachment, content.ContentType, content.Cacheable);

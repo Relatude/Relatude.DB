@@ -94,8 +94,17 @@ internal class ActionConverter {
         if (model.IsAbstract) throw new NodeTypeConstraintException(model.FullName + " is abstract: no node is of the type itself, only of the types inheriting from it. ", typeId);
         if (model.IsInnerNode) throw new NodeTypeConstraintException(model.FullName + " is an inner node type: its nodes only live inside another node's embedded property, never on their own. ", typeId);
     }
+    // Users, groups, collections and cultures have no versions: the native model store reads each as one node, and one
+    // with versions put the store in its critical error state when it was added. Refused before anything is written.
+    static void ensureNoVersions(DataStoreLocal db, Guid typeId) {
+        if (!db._nativeModelStore.IsNativeType(typeId)) return;
+        var name = db._definition.NodeTypes.TryGetValue(typeId, out var type) ? type.Model.FullName : typeId.ToString();
+        throw new NodeTypeConstraintException(name + " is one of the database's users, groups, collections or cultures, which have no versions "
+            + "and are in no culture: write it as one node. ", typeId);
+    }
     IEnumerable<PrimitiveActionBase> toPrimitiveActions(DataStoreLocal db, NodeAction nodeAction, bool transformValues, List<KeyValuePair<TaskData, string?>> newTasks, Guid[]? doNotRegenTheseProps = null, Guid[]? reset = null) {
         reset ??= nodeAction.ResetProperties;
+        if (nodeAction.Node is NodeDataRevisions withVersions) ensureNoVersions(db, withVersions.NodeType);
         switch (nodeAction.Operation) {
             case NodeOperation.InsertOrFail: {
                     if (nodeAction.Node is not INodeDataInternal node) throw new Exception("NodeAction with operation InsertOrFail requires node to be of type INodeDataInner. ");
@@ -274,6 +283,7 @@ internal class ActionConverter {
                         throw new Exception("Node with id " + idNode.Id + " does not exist, cannot change type. ");
                     } else {
                         if (idNode.NodeType != oldNode.NodeType) ensureCanBeNode(db, idNode.NodeType);
+                        if (oldNode is NodeDataRevisions) ensureNoVersions(db, idNode.NodeType);
                         var oldType = db._definition.NodeTypes[oldNode.NodeType];
                         var newType = db._definition.NodeTypes[idNode.NodeType];
                         INodeDataInternal newNode;
@@ -523,6 +533,15 @@ internal class ActionConverter {
             foreach (var action in actions) yield return action;
             yield break;
         }
+        if (a is NodeFileCopyAction { To.NodePath.Path.Length: > 0 } toInner) {
+            // into an inner node: written through the node holding it, as a property path is
+            if (toInner.Resolved == null) yield break;
+            var holder = db.GetToWrite(toInner.To.NodePath.NodeKey, ctx).CopyExternal();
+            holder.GetInnerNode(toInner.To.NodePath).AddOrUpdate(toInner.To.PropertyId, toInner.Resolved);
+            if (!_lastResultingOperation.HasValue) _lastResultingOperation = ResultingOperation.ChangedProperty;
+            foreach (var action in toPrimitiveActions(db, NodeAction.ForceUpdate(holder), transformValues, newTasks, [])) yield return action;
+            yield break;
+        }
         if (a.NodeIds != null) uints.AddRange(a.NodeIds);
         if (a.NodeGuids != null) uints.AddRange(a.NodeGuids.Select(db._guids.GetId));
         if (a.TypeId != null) {
@@ -726,6 +745,8 @@ internal class ActionConverter {
         const bool _forgivingRevisionActions = true;
         int nodeId = db._guids.ValidateAndReturnIntId(a.NodeIdKey);
         if (!db._nodes.TryGet(nodeId, out var existingNode, out _)) throw new Exception("Node with id " + a.NodeIdKey + " does not exist, cannot perform revision action. ");
+        // the actions that make a node with versions; taking them away (DisableRevisions) repairs one stored before
+        if (a.Operation is NodeRevisionOperation.EnableRevisions or NodeRevisionOperation.CreateRevision && existingNode is not NodeDataRevisions) ensureNoVersions(db, existingNode.NodeType);
         switch (a.Operation) {
             case NodeRevisionOperation.EnableRevisions: {
                     if (existingNode is NodeData nd) {

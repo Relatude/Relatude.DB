@@ -26,6 +26,24 @@ public static class UrlUtil {
     }
 
     /// <summary>The host part of an absolute URL in lower case, or null for a relative URL.</summary>
+    /// <summary>The URL's host with its port when it names one ("localhost:5053"), lower case, without credentials; null for none.</summary>
+    public static string? GetAuthority(string url) {
+        var posScheme = url.IndexOf("://", StringComparison.Ordinal);
+        if (posScheme == -1) return null;
+        var start = posScheme + 3;
+        var end = start;
+        while (end < url.Length && url[end] != '/' && url[end] != '?' && url[end] != '#') end++;
+        if (end == start) return null;
+        var host = url[start..end];
+        var posCredentials = host.IndexOf('@');
+        if (posCredentials != -1) host = host[(posCredentials + 1)..];
+        return host.ToLowerInvariant();
+    }
+    /// <summary>A host without its port: "localhost:5053" is "localhost", "[::1]:80" is "[::1]".</summary>
+    public static string WithoutPort(string host) {
+        var colon = host.LastIndexOf(':');
+        return colon > 0 && host.IndexOf(']', colon) == -1 && (host[0] != '[' || host[colon - 1] == ']') ? host[..colon] : host;
+    }
     public static string? GetHost(string url) {
         var posScheme = url.IndexOf("://", StringComparison.Ordinal);
         if (posScheme == -1) return null;

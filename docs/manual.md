@@ -3234,8 +3234,10 @@ in to a new project at once. Before you share the repository, move both into use
 
 The Web SDK copies every `.json` file in the project folder to the publish folder. That is how
 `relatude.settings/` and the appsettings files reach a server, but it would also deploy your
-machine's data folder over the server's. So the project file leaves the data folder out, as the
-project types of `relatude new` do:
+machine's data folder over the server's. The `Relatude.DB.Server` package leaves `relatude.data/`
+out of the build and the publish itself, in a project that references it directly or through
+another package. A data folder elsewhere in the project needs the same in the project file, as the
+project types of `relatude new` write it for the folders they use:
 
 ```xml
 <PropertyGroup>
@@ -4422,6 +4424,9 @@ FileValue? photo = copy.Result;   // set once the transaction has run
 ```
 
 The source must be stored already; the target may be inserted earlier in the same transaction.
+Either may be a file property of an inner node, named by its path
+(`new PropertyPath(id, embeddedId).CreatePathToInnerNode(innerId).CreatePropertyPath(fileId)`); an
+inner target must be stored already.
 
 ### Very large files
 
@@ -4794,12 +4799,10 @@ Or give `AddRelatudeDB` a factory, which is also where a URL manager of your own
 builder.AddRelatudeDB(options => {
     options.CreateUrlManager = settings => new DefaultUrlManager(new DefaultUrlManagerOptions {
         Parents = [new UrlParentRelation { ParentRelationName = "PageTree" }],
-        Domains = [
-            new UrlDomain { Host = "www.domain1.no", RootId = siteOneRootId },
-            new UrlDomain { Host = "www.domain2.no", RootId = siteTwoRootId },
-        ],
-        FallbackRootId = siteOneRootId,   // localhost and other unknown hosts
-    });
+    }) {
+        // the roots and their hosts; any other host, localhost too, reads below siteOneRootId
+        Roots = new FixedUrlRoots(siteOneRootId, ("www.domain1.no", siteOneRootId), ("www.domain2.no", siteTwoRootId)),
+    };
 });
 ```
 
@@ -4811,8 +4814,6 @@ A store you build yourself takes the manager in its constructor:
 | Option | Meaning |
 | --- | --- |
 | `Parents` | The relations from a node to its parent, in priority order. Empty means flat. |
-| `Domains` | `UrlDomain { Host, RootId }`: each host serves the tree below its root node, and the root is `/`. Empty: the top node's address is the first part of the path. |
-| `FallbackRootId` | The root for unknown hosts: localhost, staging, tests. Default: the first domain's root. |
 | `OwnHosts` | More hosts the site runs at, separated by commas: `"staging.site.com, localhost"` ([§18.2](#182-links-inside-html-and-markdown)). |
 | `Scheme` | Scheme of absolute URLs. Default `https`. |
 | `MaxDepth` | Limit on the walk up the parents, against cycles. Default 32. |
@@ -4821,7 +4822,15 @@ A `UrlParentRelation` names its relation by `ParentRelationName` (CodeName or fu
 `ParentRelationId`; `ParentIsRelationSource` (default `true`) puts the parent on the source side. With
 several `Parents`, the manager follows the first that accepts the node's type and has a parent for it.
 So pages can hang under pages through one relation and documents under pages through another, and one
-URL crosses both. Domains are not stored on nodes, so the same content runs unchanged on localhost.
+URL crosses both.
+
+**Roots** are no option: the manager's `Roots` property (`IUrlRoots`) says them. A root's address is in
+no URL, its pages' paths start below it, and a request's host picks the root its path is read below;
+an absolute URL gets its root's host. With roots, a node below none has no URL. Without them, the top
+node's address is the first part of the path. `FixedUrlRoots(root, (host, root)…)` sets them in code; a
+site on Relatude.DB.Web takes its sites as the roots and their domains as the hosts
+(`SiteUrls.Manager()`, [chapter 40](#40-pages-addresses-and-urls)). Nothing about a host is stored on a
+node, so the same content runs unchanged on localhost.
 
 ```text
 Shop (root)                    →  /
@@ -6496,6 +6505,11 @@ Rules a write must keep:
   `""`. `ChangeRevisionCulture` moves one revision.
 - **A culture has at most one published revision.** To publish another, archive the current one in
   the same transaction.
+- **Users, groups, collections and cultures have no revisions.** The store reads each of them as one
+  node, so `EnableRevisions`, `CreateRevision`, a node with revisions written whole and a change of
+  type of a node with revisions into one of these types are refused with a
+  `NodeTypeConstraintException` before anything is written. Give such a node a culture with
+  `ChangeCulture` if it needs one.
 
 How a culture reads:
 
@@ -9181,10 +9195,9 @@ through a `NodeStore`, as in the rest of this manual. This part assumes Parts I 
 from the page tree, a view per type and a cookie sign-in.
 
 [Relatude.CMS](https://cms.relatude.com) is built on Relatude.DB.Web. It adds the interface editors
-work in, with drafts, previews and editing in place. A site on Relatude.DB.Web takes it by adding
-its package and changing a few calls, and its database, types, views and URLs stay as they are. The
-CMS manual's [Upgrading a site on Relatude.DB.Web](https://cms.relatude.com/manual.html#upgrading-a-site-on-relatudedbweb)
-says which calls.
+work in, with drafts, previews and editing in place. A site on Relatude.DB.Web takes it by changing
+its package and a few calls, and its database, types, views and URLs stay as they are
+([Moving to Relatude.CMS](#moving-to-relatudecms)).
 
 ## 38. Setting up a site
 
@@ -9296,7 +9309,7 @@ yourself, before or after, as often as you like. A site uses these most:
 | Option | Use it to | Example |
 | --- | --- | --- |
 | `OnDatamodelInit` | register content types in code | `(dm, _) => dm.AddWebModel()` |
-| `CreateUrlManager` | shape the URLs: a home page, a page tree, domains ([chapter 40](#40-pages-addresses-and-urls)) | `_ => new DefaultUrlManager(new() { FallbackRootId = homeId })` |
+| `CreateUrlManager` | shape the URLs: the page tree below the sites, their domains ([chapter 40](#40-pages-addresses-and-urls)) | `_ => SiteUrls.Manager()` |
 | `OnStoreInit` | register transaction plugins and task runners before the store opens | `db => db.RegisterTransactionPlugin(new PageAddressPlugin())` |
 | `OnStoreOpenBackground` | seed content and warm caches after the store opens, off the request path | `db => Seeder.SeedIfEmpty(db)` |
 | `DefaultDataFolderPath` | keep `relatude.data/` and `relatude.settings/` outside the project folder | `"D:/sites/bikeshop"` |
@@ -9429,6 +9442,7 @@ Without an authentication scheme, it answers as if it did not exist.
 | `UserId` | the `NameIdentifier` claim as the node id, else the user whose email is in the `Email` claim | find the user another way, such as from a header a gateway sets |
 | `CultureCode` | the URL's culture. For a URL that names none, such as `/`, the page's own: the user's preferred culture when the page has a version in it, none when it has one in no culture, else the first culture it has one in. For a URL that is no page, the user's preferred culture, else none | choose the culture by host name or cookie |
 | `LoginRedirect` | `true` | `false`: content the visitor may not read answers as if it did not exist |
+| `StartPage` | for "/", the start page of the site the host is a domain of, else the only site or the installation's default ([What "/" shows](#what-shows)) | decide by cookie, address or referrer |
 
 ```csharp
 builder.AddRelatudeWeb(o => {
@@ -9440,6 +9454,25 @@ builder.AddRelatudeWeb(o => {
 `UserId` is asked before the request knows its visitor, so it gets the `HttpContext` and the
 application's `IRelatudeDB`. `CultureCode` gets the request, and may read its `User`, `Url` and
 `CultureOfPage`. The request's stores read in the culture, so they throw until it is chosen.
+
+#### The start page in code
+
+`StartPage` answers what "/" shows, whatever its query string: `StartPageAnswer.Show(pageId)`,
+`Redirect(url)` (a 302), `Fail(why)` (a 500 saying why), or null to leave "/" to the URL manager.
+Decide what you need and leave the rest to the default:
+
+```csharp
+builder.AddRelatudeWeb(o => o.StartPage = current => {
+    var request = current.Http.Request;
+    if (request.Cookies["market"] == "se") return StartPageAnswer.Show(swedishHomeId);
+    if (request.Headers.Referer.ToString().Contains("partner.example")) return StartPageAnswer.Redirect("/partners");
+    return StartPages.Default(current);
+});
+```
+
+It is asked while the culture is worked out, so read with `StartPages.StoreOf(current)`, never
+`VisitorDB`. `StartPages.DomainOf`, `DefaultSiteOf` and `Show` are the default's parts, and
+`current.StartPage` is the answer the request got.
 
 ### The request's stores
 
@@ -9527,10 +9560,7 @@ builder.AddRelatudeDB(o => {
         dm.AddWebModel();                            // pages, their tree (RTree) and templates
         dm.AddNamespace<IHomePage>();                // the site's page types
     };
-    o.CreateUrlManager = _ => new DefaultUrlManager(new DefaultUrlManagerOptions {
-        Parents = [new UrlParentRelation { ParentRelationName = nameof(RTree) }],   // /products/bikes/trail-one
-        FallbackRootId = homeId,                                                       // the home page at "/"
-    });
+    o.CreateUrlManager = _ => SiteUrls.Manager();   // /products/bikes/trail-one, below the site
     o.OnStoreOpenBackground = db => {                // the home page, on the first start
         if (!db.TryGet<IHomePage>(homeId, out _)) db.CreateAndInsert<IHomePage>(h => h.Name = "Home", homeId);
     };
@@ -9569,6 +9599,46 @@ Once the tree below the home page is built:
 ```
 
 A template a page names wins over its code default ([Templates](#templates)).
+
+### Moving to Relatude.CMS
+
+[Relatude.CMS](https://cms.relatude.com) adds the interface editors work in to a site set up as this
+chapter sets one up. It needs a license that includes the CMS.
+
+**The package.** The CMS depends on the exact `Relatude.DB.Server` version it was built with and
+brings it along, so remove the site's own reference:
+
+```bash
+dotnet remove package Relatude.DB.Server
+dotnet add package Relatude.DB.CMS
+```
+
+**The calls.** Each CMS call does what the site's call does, then adds the CMS's part:
+
+| Was | Is |
+| --- | --- |
+| `builder.AddRelatudeWeb(o => …)` | `builder.AddRelatudeCMS(o => …)` |
+| `app.UseRelatudeWeb()` | `app.UseRelatudeCMS()` |
+| `app.MapRelatudeWeb()` | `app.MapRelatudeCMS()` |
+
+The CMS adds its own types to the datamodel beside the page model, and `MapRelatudeCMS()` maps the
+CMS's interface and the API it runs on. The rendering calls, `AddRelatudeDB(o => …)` with its model,
+URL manager and seed, and the site's own sign-in and routes stay as they are.
+
+**The license key.** Set `RelatudeDB:ApiKey` to it.
+
+**Who may sign in.** The CMS interface signs in only users whose `AccessToCMS` is on (off by
+default) and administrators, so the site's members stay out. Give editors `AccessToCMS`. The default
+write access is *Everyone* ([Who may write](#who-may-write)): set **Settings › Content › Content
+defaults › Default write access** to *Administrators*, and give editors a group.
+
+Then start the site and open `/relatude.cms`. The first time, sign in as the database's
+administrator: the login screen offers it on localhost, and the admin UI's **Open CMS** anywhere.
+
+The database, the types, the views and the URLs stay as they are, and the `relatude-for` marks
+([chapter 46](#46-field-marks)) let the CMS's preview open the field clicked on. The CMS manual's
+[Upgrading a site on Relatude.DB.Web](https://cms.relatude.com/manual.html#upgrading-a-site-on-relatudedbweb)
+says what editors then find and what to set before going live.
 
 ## 39. The page model
 
@@ -9699,7 +9769,7 @@ type from the start, as above, and never change it. The page model's own types a
 | --- | --- | --- | --- |
 | `ISite` | `ISystemCollection`, `IPage` | `Cultures`, and those of a page | a site: a collection of content with its cultures, and the page at the top of its tree |
 | `IBlocks` | `IItem` | none | an empty abstract base for content that is not a page, such as shared blocks |
-| `IWebUser` | `ISystemUser` | `Name`, `Email`, `Username`, `Password`, `AllowCloudSignIn`, `Forename`, `Surname`, `Company`, `JobTitle`, `Mobile`, `CultureCode`, `Meta` | a person who signs in |
+| `IWebUser` | `ISystemUser` | `Name`, `Email`, `Username`, `Password`, `AllowCloudSignIn`, `AccessToCMS`, `Forename`, `Surname`, `Company`, `JobTitle`, `Mobile`, `CultureCode`, `Meta` | a person who signs in |
 | `IWebUserGroup` | `ISystemUserGroup` | `Name`, and from Relatude.DB `UserMembers`, `GroupMembers`, `GroupMemberships` | a group of users |
 
 A site is both a collection and a page. Let your home page type extend `ISite`, as in
@@ -9715,8 +9785,9 @@ lower-cased when written, so compare it in lower case; `Email` is kept as writte
 the user's preferred culture, such as `nb-NO`, which the request's default culture follows
 ([Who the visitor is](#who-the-visitor-is)). `Name` is Relatude.DB's indexed `IName.Name`, so you
 can query and sort users by name. A user's groups are `Memberships`, from Relatude.DB's
-`ISystemUser`. `AllowCloudSignIn` is read by Relatude.CMS, which can sign a user in with Relatude
-Cloud.
+`ISystemUser`. Relatude.CMS reads two of them: `AccessToCMS`, without which a user who is no
+administrator may not sign in to it (only an administrator changes it), and `AllowCloudSignIn`,
+with which it can sign a user in with Relatude Cloud.
 
 `Password` is Relatude.DB's `PasswordValue` ([Passwords](#passwords)). The store hashes it
 (Argon2id) when the user is written, refuses one shorter than 8 characters, and never sends it out of
@@ -9826,20 +9897,18 @@ nothing configured:
 
 `Parents` names the relation that leads from a page to its parent. For pages that is `RTree`, the
 page tree every `IPage` has ([chapter 39](#39-the-page-model)). A page's URL is then the addresses of
-its ancestors followed by its own, below the root:
+its ancestors followed by its own, below its site:
 
 ```csharp
 using Relatude.DB.Web;
 using Relatude.DB.Web.Models;
 
-builder.AddRelatudeDB(o => o.CreateUrlManager = _ => new DefaultUrlManager(new DefaultUrlManagerOptions {
-    FallbackRootId = HomeId,
-    Parents = [new UrlParentRelation { ParentRelationName = nameof(RTree) }],   // IPage's Parent and Children
-}));
+// the page tree, IPage's Parent and Children, below the sites
+builder.AddRelatudeDB(o => o.CreateUrlManager = _ => SiteUrls.Manager());
 ```
 
 ```text
-Home (the root)            /
+Home (the site)            /
 ├─ Products                /products
 │  └─ Bikes                /products/bikes
 │     └─ Trail One         /products/bikes/trail-one
@@ -9850,19 +9919,13 @@ Home (the root)            /
 - **An address only has to be unique among its siblings.** Both `bikes` pages above are fine.
 - **The path is not stored.** Moving a page, or renaming a section, changes every URL below it at
   once.
-- **The root's own address is not part of the URLs:** `/products`, not `/home/products`.
+- **The site's own address is not part of the URLs:** `/products`, not `/home/products`.
 - **Several relations** can lead to a parent, such as pages under pages and documents under pages.
-  List them all in `Parents`, in priority order.
+  `SiteUrls.Manager(o => o.Parents = [...])` lists them all, in priority order.
 
-The same options can be set in the database's settings, in the admin UI or in `relatude.db.json`
-under `LocalSettings.UrlOptions`. A URL manager made by `CreateUrlManager` replaces them entirely:
-
-```json
-"UrlOptions": {
-  "FallbackRootId": "7e1a0001-5eed-4c0d-9a11-000000000001",
-  "Parents": [ { "ParentRelationName": "RTree" } ]
-}
-```
+`SiteUrls.Manager()` is the store's `DefaultUrlManager` over the page tree, with the sites as its roots
+(`SiteRoots`), kept up to date as sites and domains are written. The rest of its options are its
+argument's: `SiteUrls.Manager(o => o.IncludeTrailingSlash = true)`.
 
 Add the relation before you set the child's address, so the store checks the address against the
 right siblings:
@@ -9874,14 +9937,13 @@ db.UpdateAddress(bikes.Id, "bikes");
 
 ### The home page
 
-`FallbackRootId` makes a page the root of the site. The root answers `/`, so it is the home page.
-The root is chosen by id, so create the home page with a fixed one:
+A page whose type extends `ISite` is a site: the top of its tree, and the root of its pages' URLs
+([The other base types](#the-other-base-types)). Make the home page one, and `/` shows it:
 
 ```csharp
-public static readonly Guid HomeId = new("7e1a0001-5eed-4c0d-9a11-000000000001");
+public interface IHomePage : ISite { }
 
-new DefaultUrlManagerOptions { FallbackRootId = HomeId }
-db.CreateAndInsert<IHomePage>(p => p.Name = "Home", HomeId);
+db.CreateAndInsert<IHomePage>(p => p.Name = "Home");
 ```
 
 ```text
@@ -9889,34 +9951,55 @@ db.CreateAndInsert<IHomePage>(p => p.Name = "Home", HomeId);
 /spring-service    the article, as before
 ```
 
-Let the home page's type extend `ISite`, so the home page is the site as well as the top of its
-tree ([The other base types](#the-other-base-types)).
+Once there is a site, a page below none has no URL.
+
+#### What "/" shows
+
+On a site on Relatude.DB.Web, "/" shows a site's start page, chosen from the content rather than from
+the URL manager:
+
+1. The request's host is one of a site's domains (`IDomain`, by its `Host`): that site. A secondary
+   domain is sent on with a 302 to the site's primary domain, query string and all, but never on
+   this computer (`localhost`, `*.localhost`, a loopback address).
+2. Else the only site, or, with several, the installation's default site (`IInstallation.DefaultSite`).
+3. The site's `StartPage`, else the site page itself.
+
+With no site, or several sites and no default for a host that is no domain, "/" answers a 500 that
+says what is missing: in plain text, and in Development as a page
+([Which route wins](#which-route-wins)).
+
+```csharp
+var www = db.CreateAndInsert<IDomain>(d => d.Host = "www.bikes.no");
+var bare = db.CreateAndInsert<IDomain>(d => d.Host = "bikes.no");
+db.SetRelation<ISite>(bikesHome, s => s.PrimaryDomain, www.Id);
+db.AddRelation<ISite>(bikesHome, s => s.SecondaryDomains, bare.Id);
+```
+
+```text
+https://www.bikes.no/           the start page of bikesHome
+https://bikes.no/?ref=ad        302 to https://www.bikes.no/?ref=ad
+```
+
+A host with a port (`localhost:5053`) matches that port alone; one without matches any port. To
+decide by something else, such as a cookie or the visitor's address, set
+`AddRelatudeWeb(o => o.StartPage = current => … ?? StartPages.Default(current))`
+([The start page in code](#the-start-page-in-code)).
 
 #### Several sites, one per domain
 
-`Domains` gives each host a root, its own home page. A host serves the pages below its root, and the
-root answers `/`:
-
-```csharp
-new DefaultUrlManagerOptions {
-    Parents = [new UrlParentRelation { ParentRelationName = nameof(RTree) }],
-    Domains = [
-        new UrlDomain { Host = "www.bikes.no", RootId = bikesHome },
-        new UrlDomain { Host = "www.skis.no", RootId = skisHome },
-    ],
-    FallbackRootId = bikesHome,   // localhost, staging and any other host
-}
-```
+A host reads the pages of the site it is a domain of, so two sites may both have `/products`. A host
+that is no domain (localhost, staging) reads the only site, else the installation's default one,
+else every site's pages:
 
 ```text
 https://www.bikes.no/products   the products page below bikesHome
 https://www.skis.no/products    the products page below skisHome
-http://localhost:5000/products  the fallback root's: bikesHome
+http://localhost:5000/products  the default site's
 ```
 
-Pages store nothing about their domain, so the same database runs locally unchanged. With domains,
-`db.GetUrl(page, absolute: true)` gives `https://www.skis.no/products`. Without them there is no
-host to add, and the URL stays relative.
+`db.GetUrl(page, absolute: true)` gives the site's primary domain, `https://www.skis.no/products`. A
+site with no primary domain has no host to add, and the URL stays relative. Pages store nothing
+about their domain, so the same database runs locally unchanged.
 
 ### Good addresses
 
@@ -10038,6 +10121,7 @@ GET /products/bikes/trail-one
   the URL manager: what does this URL address?
        │
        ├── a page ──────────────────────►  rendered; a page nothing renders falls through
+       │                                   (in Development: a page saying what to add)
        ├── a stored file ───────────────►  sent, with range requests and caching
        ├── a page or file the visitor ──►  a login redirect, or 403 once signed in
        │   may not read
@@ -10097,6 +10181,11 @@ has a version in no culture, else the first culture it has a version in.
 - **Static files come first** when `UseStaticFiles()` runs before `UseRouting()`. A request for
   `/css/site.css` then never asks the database.
 - **Everything else falls through** to the host's other routes, `MapFallback`, or a 404.
+- **In Development** a page the database has that nothing renders does not fall through: it answers
+  a 404 page naming the page, its type and the line that would render it, such as
+  `.AddRendering(o => o.RenderRazorView<IArticle>("Article"))`. "/" with no site to show answers a
+  500 page with the reason ([What "/" shows](#what-shows)). Elsewhere the
+  first falls through and the second is the reason in plain text. Only GET and HEAD requests get them.
 - **While the database opens**, Relatude.DB answers every request with a progress page.
 
 `MapRelatudeWeb()` maps one route for each rendering system you added (`AddMvcRendering()`,
@@ -10236,6 +10325,7 @@ site alone:
 | `IRequestFileReader` | a user who may read the request's stored files besides its visitor, such as an editor's browser asking for a draft's picture. `FileDB` reads as that user then |
 | `IFieldMarks` | which pages mark the fields they show ([chapter 46](#46-field-marks)) |
 | `ITemplateCheck` | problems of template nodes the rendering checks do not know of, such as a template kind of the editing system's own |
+| `IContentEditorLinks` | where the site's content is edited (`ContentEditorLink`: a name and an address), which the pages a site in Development shows when it has nothing to show link to ([Which route wins](#which-route-wins)) |
 
 A page that reads through the request's stores needs no code of its own for a preview. Code that
 reads through `IRelatudeDB` does not see one.

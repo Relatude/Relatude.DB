@@ -189,8 +189,8 @@ interface on top. To add it:
 2. In `Program.cs`, call `dm.AddCmsContentModel()` in place of `dm.AddWebModel()`,
    `builder.AddRelatudeCMS()` in place of `builder.AddRelatudeWeb()`, `app.UseRelatudeCMS()` in place
    of `app.UseRelatudeWeb()` and `app.MapRelatudeCMS()` in place of `app.MapRelatudeWeb()`.
-3. Add the interface: `.AddApi()` after `AddRelatudeCMS()`, and `app.MapRelatudeCmsApi()` and
-   `app.MapRelatudeCmsUI()` before `app.MapRelatudeCMS()`.
+3. Add the interface: `app.MapRelatudeCmsApi()` and `app.MapRelatudeCmsUI()` before
+   `app.MapRelatudeCMS()`.
 4. Set `RelatudeDB:ApiKey` to a license key that includes the CMS (in user secrets, or as the
    environment variable `RelatudeDB__ApiKey`).
 

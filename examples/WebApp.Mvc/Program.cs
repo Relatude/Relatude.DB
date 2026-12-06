@@ -10,11 +10,8 @@ var builder = WebApplication.CreateBuilder(args);
 // datamodel source: the page types there become node types when the app starts.
 builder.AddRelatudeDB(o => {
     o.OnDatamodelInit = (dm, _) => dm.AddWebModel(); // pages, the page tree, templates, users and groups
-    // URLs follow the page tree (/about, /news/hello), and the home page answers at "/"
-    o.CreateUrlManager = _ => new DefaultUrlManager(new DefaultUrlManagerOptions {
-        Parents = [new UrlParentRelation { ParentRelationName = nameof(RTree) }],
-        FallbackRootId = Seed.HomeId,
-    });
+    // URLs follow the page tree (/about, /news/hello), below the sites, and "/" shows a site's start page
+    o.CreateUrlManager = _ => SiteUrls.Manager();
     o.OnStoreOpen = Seed.IfEmpty; // a home page and a page below it, the first time
 });
 

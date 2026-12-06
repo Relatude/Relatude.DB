@@ -815,12 +815,8 @@ public static class SettingsCatalog {
                             Help = "How far the walk up the parent chain may go before it gives up. It is the guard against a relation cycle turning URL building into an infinite loop.",
                         },
                         new() {
-                            Path = "LocalSettings.UrlOptions.FallbackRootId", Label = "Fallback root node",
-                            Help = "The root used for requests whose host matches no configured domain - local development and staging. Empty falls back to the first domain's root.",
-                        },
-                        new() {
                             Path = "LocalSettings.UrlOptions.OwnHosts", Label = "Other hosts of this site", Placeholder = "staging.site.com, localhost",
-                            Help = "Hosts this site is also served at, besides the domains and the base addresses, separated by commas. A link in HTML or Markdown to one of them is stored by id, so it survives renames. A link to any other host is another site's and is kept as written, even when its path is one of this site's.",
+                            Help = "Hosts this site is also served at, besides the sites' domains and the base addresses, separated by commas. A link in HTML or Markdown to one of them is stored by id, so it survives renames. A link to any other host is another site's and is kept as written, even when its path is one of this site's.",
                         },
                         new() {
                             Path = "LocalSettings.UrlOptions.AssetUrlStyle", Label = "File URL style",
@@ -883,33 +879,6 @@ public static class SettingsCatalog {
                             new() {
                                 Path = "Id", Label = "Entry id", ReadOnly = true,
                                 Help = "Identifies this entry in the settings file so this page can edit and remove it. Generated when the entry is added, and nothing else refers to it.",
-                            },
-                        ],
-                    },
-                },
-                new() {
-                    Id = "url-domains",
-                    Title = "URL domains",
-                    Help = "Maps hosts to the node whose subtree each one serves, so the same path can mean different nodes on different hosts. "
-                        + "A root answers at \"/\" and its own address never appears in a URL. Nothing about the domain is stored on any node, which is what lets the same content run unchanged on localhost. "
-                        + "Read by the built-in manager only, like the rest of this section.",
-                    List = new() {
-                        Path = "LocalSettings.UrlOptions.Domains",
-                        ItemName = "domain",
-                        LabelField = "Host",
-                        EmptyHelp = "No host is mapped, so every node is reachable on any host and the top of the tree is part of the path.",
-                        Fields = [
-                            new() {
-                                Path = "Host", Label = "Host", Placeholder = "www.example.com",
-                                Help = "The host this mapping answers for. Compared without the port and without regard to case. A request whose host matches no mapping here uses the fallback root above.",
-                            },
-                            new() {
-                                Path = "RootId", Label = "Root node",
-                                Help = "The node whose subtree this host serves. Both it and the host are required: a mapping missing either one stops the database from opening rather than being skipped.",
-                            },
-                            new() {
-                                Path = "Id", Label = "Mapping id", ReadOnly = true,
-                                Help = "Identifies this mapping in the settings file so this page can edit and remove it. Generated when the mapping is added, and nothing else refers to it.",
                             },
                         ],
                     },

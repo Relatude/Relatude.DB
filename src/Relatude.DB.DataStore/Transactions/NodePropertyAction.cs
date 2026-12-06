@@ -73,7 +73,8 @@ public class NodePropertyAction : ActionBase {
 /// (SameHashSameFile), else a copy of the bytes in the target's store. The store resolves it before the transaction
 /// takes its lock, so no file is read or written under it, and writes the value as its own: one written from outside
 /// may not name a stored file. A transaction plugin sees it as a property action with the operation CopyFile and no
-/// values. The source must be stored already, the target may be inserted earlier in the same transaction.
+/// values. The source must be stored already, the target may be inserted earlier in the same transaction. Either may
+/// be a property of an inner node, named by its path; an inner target must be stored already.
 /// </summary>
 public sealed class NodeFileCopyAction : NodePropertyAction {
     public NodeFileCopyAction(PropertyPath from, PropertyPath to)
@@ -81,7 +82,6 @@ public sealed class NodeFileCopyAction : NodePropertyAction {
             to.NodePath.NodeKey.HasGuid ? [to.NodePath.NodeKey.Guid] : null,
             to.NodePath.NodeKey.HasGuid ? null : [to.NodePath.NodeKey.Int],
             null, to.PropertyId, null) {
-        if (to.NodePath.Path.Length > 0) throw new ArgumentException("A file is copied to a file property of a node, not of a node held in a property. ");
         From = from;
         To = to;
     }

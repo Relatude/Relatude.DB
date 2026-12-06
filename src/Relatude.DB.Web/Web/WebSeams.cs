@@ -63,3 +63,14 @@ public interface IFieldMarks {
 public interface ITemplateCheck {
     string? ProblemOf(NodeStore db, ITemplate template);
 }
+
+/// <summary>Where a site's content is edited: the editing system's name and the address of its interface.</summary>
+public sealed record ContentEditorLink(string Name, string Url);
+
+/// <summary>
+/// Where the site's content is edited, which the pages a site in Development shows when it has nothing to show name
+/// (see <see cref="Rendering.DevelopmentPages"/>); null when there is nowhere. Without one those pages name none.
+/// </summary>
+public interface IContentEditorLinks {
+    ContentEditorLink? Find(HttpContext http);
+}

@@ -30,6 +30,7 @@ public static class RelatudeWebBuilderExtensions {
         builder.AddRelatudeDB();
         var services = builder.Services;
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, RequestTimerStartupFilter>()); // ?rdebug=timer
+        // the sites as the URLs' roots, kept as they are written (SiteUrls.Manager)
         var web = new RelatudeWebBuilder(services).AddRendering();
         configure?.Invoke(RelatudeWebBuilder.Options<RelatudeRequestOptions>(services));
         return web;
@@ -46,7 +47,7 @@ public static class RelatudeWebAppExtensions {
 
 public static class RelatudeWebDatamodelExtensions {
     /// <summary>
-    /// Adds a site's base model to a datamodel: IItem, IPage, IBlocks, ISite, the page tree RTree, ITemplate and the
+    /// Adds a site's base model to a datamodel: IItem, IPage, IBlocks, ISite with its domains (IDomain) and the installation (IInstallation), the page tree RTree, ITemplate and the
     /// template kinds, and the users and groups (IWebUser, IWebUserGroup), with Relatude.DB's own models they build on
     /// (Relatude.DB.Native.Models: IId, IName and IMeta, the collections ISite is one of, and the engine's users, groups
     /// and cultures).
@@ -60,6 +61,10 @@ public static class RelatudeWebDatamodelExtensions {
         dm.Add<EmbeddedFile>();
         dm.Add<IBlocks>();
         dm.Add<ISite>();
+        dm.Add<IDomain>();
+        dm.Add<RSitePrimaryDomain>();
+        dm.Add<RSiteSecondaryDomains>();
+        dm.Add<IInstallation>();
         dm.Add<RTree>();
         dm.Add<ITemplate>();
         dm.Add<IRazorViewTemplate>();

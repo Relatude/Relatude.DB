@@ -43,6 +43,24 @@ package and changing a few calls. Facts that shape the code:
 - **Resolution is lazy and routed.** `ContentResolver` is a singleton whose per-request answer lives in an
   `HttpContext` feature; two dynamic routes share `{**url}`, each transformer returning null for targets it does not
   own. Do not move resolution into a middleware, and do not add a file middleware: files go through the same routes.
+- **Sites are the URLs' roots** (`SiteRoots.cs`, `StartPages.cs`; `SiteRootsTests`, `StartPageTests`). The engine's
+  `DefaultUrlManager` asks `IUrlRoots` (its `Roots`, set in code, never a setting; `FixedUrlRoots` for a store with
+  no sites): a root's address is in no URL, a host's paths are read below its root (Guid.Empty: below any), absolute
+  URLs get the root's host, and with roots a node below none has no URL. `SiteUrls.Manager()` is the site's manager
+  over `RTree` with `SiteRoots`: every `ISite` a root, a host's site the one it is an `IDomain` of, else the only site,
+  else `IInstallation.DefaultSite`, absolute URLs on the primary domain. It answers from a snapshot (the manager runs
+  inside the store and never reads it), made again by `SiteRootsPlugin` after a write of a site, domain, the
+  installation or the domain relations (its `OnAfter` runs after commit, outside the lock), and when the store opens
+  (`SiteRootsInitializer`, which `AddRendering()` registers, so `AddRelatudeWeb()` too; `SiteRoots.Track(db)` for a store opened by hand).
+  "/" (whatever its query) is `RelatudeRequestOptions.StartPage`, by default `StartPages.Default` over the same
+  snapshot: a secondary domain 302s to the primary one (never on a local host, `StartPages.IsLocal`), then the site's
+  `StartPage` or the site itself; no site, or no way to choose one, is a 500 with the reason, which the content
+  endpoint answers. `IDomain`, `IInstallation`, `RSitePrimaryDomain` (one to one) and `RSiteSecondaryDomains` (one to
+  many) were made in Web: their ids are their own names' (`ModelIdTests`).
+- **Development pages** (`Rendering/DevelopmentPages.cs`; `DevelopmentPageTests` in the CMS repository): in
+  Development, for GET and HEAD, the content endpoint claims a page the store has that nothing renders (404, its type
+  and the `RenderRazorView` line to add; elsewhere no endpoint claims it and it falls through) and answers "/" with no
+  site as a page (500; elsewhere the reason as text). Each links to `IContentEditorLinks` (a seam, the CMS's interface).
 - **Packing.** No package of its own (`IsPackable` false): `Nuget\Relatude.DB.Server.nuspec` in the CMS repository
   takes its dll and XML docs from `bin\Release` with the engine's. It references `Relatude.DB.NodeServer` by project.
 - **Tests** are in the CMS repository (`Relatude.DB.Web.Tests`), beside the CMS's own and the upgrade test, which sets a

@@ -25,6 +25,8 @@ public class NativeModelStore(DataStoreLocal store) {
         _nodeTypeCache[nodeTypeId] = nativeType;
         return nativeType;
     }
+    /// <summary>Whether the type's nodes are the store's users, groups, collections or cultures, which it reads as one value each.</summary>
+    public bool IsNativeType(Guid nodeTypeId) => getNativeNodeType(nodeTypeId) != NativeNodeType.NotRelevant;
     NativeRelationType getNativeRelationType(Guid relationTypeId) {
         if (_relationTypeCache.TryGetValue(relationTypeId, out var nativeType)) return nativeType;
         if (relationTypeId == NodeConstants.RelationUsersToGroups) nativeType = NativeRelationType.UsersToGroups;

@@ -32,14 +32,11 @@ using Relatude.DB.Web.Models;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddRelatudeDB(o => {
     o.OnDatamodelInit = (dm, _) => {
-        dm.AddWebModel();                // IItem, IPage, ISite, the page tree, templates, users and groups
+        dm.AddWebModel();                // IItem, IPage, ISite, IDomain, the page tree, templates, users and groups
         dm.AddNamespace<IArticle>();     // the site's own types
     };
-    // URLs follow the page tree (/news/spring-trips), and the home page answers "/"
-    o.CreateUrlManager = _ => new DefaultUrlManager(new DefaultUrlManagerOptions {
-        Parents = [new UrlParentRelation { ParentRelationName = nameof(RTree) }],
-        FallbackRootId = homeId,
-    });
+    // URLs follow the page tree below the sites (/news/spring-trips), and "/" shows a site's start page
+    o.CreateUrlManager = _ => SiteUrls.Manager();
 });
 builder.AddRelatudeWeb()                 // Relatude.DB, RelatudeRequest, content routing
     .AddMvcRendering()                   // MVC views and controllers; AddRazorPagesRendering() adds Razor Pages
@@ -75,7 +72,9 @@ public interface IArticle : IPage {
 - `IItem` gives every node `Id` and `Name`. `IPage` adds `MetaTitle`, `MetaDescription`, `ShowInMenu`, `ShowInTree`,
   `Template` (a `Reference<ITemplate>`) and its place in the page tree: `Parent` and `Children`, the ends of `RTree`.
   A page type declares no `Parent` or `Children` of its own.
-- `ISite` is a page that is also a site, a collection of the database that can name its cultures. `IBlocks` is the
+- `ISite` is a page that is also a site, a collection of the database that can name its cultures. It has a
+  `StartPage` (a `Reference<IPage>`), a `PrimaryDomain` and `SecondaryDomains` (`IDomain` nodes, each with a `Host`),
+  which decide what "/" shows. `IInstallation`, one node in a database, names the `DefaultSite`. `IBlocks` is the
   base of block types, the inner nodes a page lists in an embedded property.
 - `ITemplate` and its kinds, `IRazorViewTemplate`, `IMvcControllerTemplate` and `IRazorPageTemplate`, are templates as
   data: a page may name one.
@@ -101,7 +100,8 @@ Relation ends are objects, not collections: `page.Parent.IsSet()`, `page.Parent.
 
 ## Pages and URLs
 
-A page's URL is the addresses on the way down the tree from the home page: `trips` below `news` is `/news/trips`. A page
+A page's URL is the addresses on the way down the tree from its site, a page whose type inherits `ISite` and whose
+own address is in no URL: `trips` below `news` is `/news/trips`. Once there is a site, a page below none has no URL. A page
 is made in code, its place in the tree before its address, as the store makes an address unique among its siblings
 (`about`, then `about-2`):
 
@@ -113,6 +113,45 @@ db.UpdateAddress(page.Id, UrlUtil.ToSlug(page.Name));   // "spring-trips"
 
 `db.UpdateAutoAddress(page, true)` keeps the address in step with the name from then on. `db.GetUrl(node)` and
 `db.GetUrl(file)` make URLs; `db.TryParseUrl(url, out var keys)` reads one, both through the store's URL manager.
+
+## The start page and domains
+
+A request for "/" (whatever its query string) shows a site's start page, found in this order (`StartPages.Default`):
+
+1. No site at all: a 500 saying so (in Development a page saying so, see below).
+2. The request's host is an `IDomain` of a site: that site. A secondary domain answers a 302 to the site's primary
+   domain, with the scheme, path base and query string kept. A primary domain stays where it is, and so does
+   any host on this computer (`localhost`, `*.localhost`, a loopback address), which is never redirected.
+3. Else the only site, or with several the installation's default site (`IInstallation.DefaultSite`), else a 500
+   saying the default site must be chosen.
+4. The site's `StartPage`, else the site page itself.
+
+A domain's `Host` is compared without case; one with a port (`localhost:5053`) matches that port alone and wins over
+one without, which matches any port. Every other path is read below the same site (any site, for a host that is no
+domain when there are several and no default), so two sites may both have `/about`, and `GetUrl(page, absolute: true)`
+puts the site's primary domain in front. `SiteUrls.Manager()` makes the URL manager that does this (`SiteRoots`, kept
+up to date as sites and domains are written); its argument sets the rest of `DefaultUrlManagerOptions`.
+
+```csharp
+var site = db.Get<IHomePage>(homeId);                       // a type inheriting ISite
+var www = db.CreateAndInsert<IDomain>(d => d.Host = "www.example.com");
+var bare = db.CreateAndInsert<IDomain>(d => d.Host = "example.com");
+db.SetRelation<ISite>(site.Id, s => s.PrimaryDomain, www.Id);
+db.AddRelation<ISite>(site.Id, s => s.SecondaryDomains, bare.Id);   // example.com/?a=1 → https://www.example.com/?a=1
+site.StartPage.Set(welcomeId);
+db.Update(site);
+```
+
+Code decides in its place with `RelatudeRequestOptions.StartPage`, answering `StartPageAnswer.Show(page)`,
+`Redirect(url)`, `Fail(why)`, or null to leave "/" to the URL manager. Fall back to the default for the rest:
+
+```csharp
+builder.AddRelatudeWeb(o => o.StartPage = current =>
+    current.Http.Request.Cookies.ContainsKey("beta") ? StartPageAnswer.Show(betaHomeId) : StartPages.Default(current));
+```
+
+It runs while the request's culture is still being worked out: read with `StartPages.StoreOf(current)`, not
+`VisitorDB`. `StartPages.DomainOf`, `DefaultSiteOf` and `Show` are the default's parts. `current.StartPage` is the answer.
 
 ## The request (`RelatudeRequest`, namespace `Relatude.DB.Web`)
 
@@ -126,6 +165,7 @@ Inject `RelatudeRequest` (scoped) in views, controllers and endpoints. Each stor
 | `User`, `UserId`, `IsAuthenticated` | the signed-in `IWebUser`, if any |
 | `CultureCode` | the request's culture: the URL's, else the page's own |
 | `Url`, `Node`, `Content`, `Render` | what the URL addresses, the node, the match and what renders it |
+| `StartPage` | for "/", the page, redirect or problem it answers |
 | `GetUrl(node)`, `GetUrl(file)` | URLs, as the visitor's store makes them |
 | `GetDynamicImageHtml(file, maxW, maxH)` | a picture that fills its box, cropped by CSS as the server would crop it |
 
@@ -181,6 +221,11 @@ builder.AddRelatudeWeb()
   Resolution runs once per request, whoever asks first.
 - **Explicit routes win.** The content routes are catch-alls; a URL with no content falls through to `MapFallback` or a
   404. Controllers that render content are conventionally routed (no `[Route]`, no `[ApiController]`).
+- **In Development** (`IHostEnvironment.IsDevelopment()`, a GET or HEAD), a page the store has at the URL that nothing
+  renders answers a page saying so, with its type and the line to add (`.AddRendering(o => o.RenderRazorView<T>("…"))`),
+  and "/" with no site to show answers a page with the reason (`DevelopmentPages`). The status codes are as elsewhere,
+  404 and 500, where the first falls through to `MapFallback` and the second is the reason in plain text. A layer above
+  names where the content is edited on them with an `IContentEditorLinks` service, as Relatude.CMS does.
 
 ## Field marks
 
@@ -207,15 +252,22 @@ timed too.
 
 ## Adding Relatude.CMS
 
-1. Reference `Relatude.DB.CMS` in place of `Relatude.DB.Web`.
-2. `dm.AddCmsContentModel()` in place of `dm.AddWebModel()`, `builder.AddRelatudeCMS()` in place of
-   `builder.AddRelatudeWeb()`, `app.UseRelatudeCMS()` and `app.MapRelatudeCMS()` in place of `UseRelatudeWeb()` and
-   `MapRelatudeWeb()`. The rendering calls stay as they are.
-3. `.AddApi()` after `AddRelatudeCMS()`, and `app.MapRelatudeCmsApi()` and `app.MapRelatudeCmsUI()` before
-   `app.MapRelatudeCMS()`.
-4. Set `RelatudeDB:ApiKey` to a license key that includes the CMS, and open `/relatude.cms`.
+1. `dotnet remove package Relatude.DB.Server`, then `dotnet add package Relatude.DB.CMS`. The CMS depends on the exact
+   Server version it was built with and brings it along, Relatude.DB.Web included.
+2. `builder.AddRelatudeCMS(o => …)` in place of `builder.AddRelatudeWeb(o => …)`, `app.UseRelatudeCMS()` and
+   `app.MapRelatudeCMS()` in place of `UseRelatudeWeb()` and `MapRelatudeWeb()`. The CMS adds its content model beside
+   `AddWebModel()`'s, and `MapRelatudeCMS()` maps the CMS API and interface. The rendering calls, the model, the URL
+   manager, seeds, authentication and the site's own routes stay as they are.
+3. Set `RelatudeDB:ApiKey` to a license key that includes the CMS, and open `/relatude.cms`, signing in as the
+   database's administrator, which its login screen offers on localhost and the admin UI's **Open CMS** anywhere.
+4. Only users with `AccessToCMS` on (off by default) and administrators sign in to the CMS, so the site's members stay
+   out; give editors it. The database's default write access is *Everyone*: set it to *Administrators* (admin UI:
+   Settings › Content › Content defaults) and give editors a group.
 
-The database, the types, the views and the URLs stay as they are.
+The database, the types, the views and the URLs stay as they are; `relatude-for` marks let the CMS's preview open the
+field clicked on. The CMS manual's
+[Upgrading a site on Relatude.DB.Web](https://cms.relatude.com/manual.html#upgrading-a-site-on-relatudedbweb) has the
+whole of it.
 
 ## Notes
 

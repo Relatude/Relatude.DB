@@ -53,6 +53,12 @@ namespace Relatude.DB.Web.Models {
         [BooleanProperty]
         public bool AllowCloudSignIn { get; set; }
 
+        /// <summary>Lets the user sign in to an editing system on the site, such as Relatude.CMS, which refuses users
+        /// without it but administrators. Off by default, so members a site signs in are kept out of it. Only an
+        /// administrator may change it (its write access is the administrators' group).</summary>
+        [BooleanProperty(Title = "Access to the CMS", WriteAccess = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")]
+        public bool AccessToCMS { get; set; }
+
         [StringProperty(Indexed = true, MaxLength = 200)]
         public string Forename { get; set; }
 

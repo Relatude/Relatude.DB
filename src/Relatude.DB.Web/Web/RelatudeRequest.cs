@@ -77,8 +77,23 @@ public sealed class RelatudeRequest(IHttpContextAccessor accessor, IRelatudeDB r
         if (!relatude.IsOpen) return null;
         // as the master admin, so a page the visitor may not read is still told apart from one that does not exist
         var admin = selecting(QueryContext.MasterAdmin);
-        return (previewed(admin) ?? parse(admin) ?? inAnyCulture()) is { } keys && !deleted(keys) ? keys : null;
+        if (previewed(admin) is { } shown) return deleted(shown) ? null : shown;
+        if (StartPage is { } start) return start.Page is { } page && rootKeys(page) is { } keys && !deleted(keys) ? keys : null;
+        return (parse(admin) ?? inAnyCulture()) is { } found && !deleted(found) ? found : null;
     });
+
+    (StartPageAnswer? Value, bool Done) _start;
+    /// <summary>
+    /// What a request for "/" shows, as RelatudeRequestOptions.StartPage decides: by default the start page of the site
+    /// the host is a domain of, a redirect to the site's primary domain, or a problem. Null for any other address, and
+    /// when the option leaves "/" to the URL manager.
+    /// </summary>
+    public StartPageAnswer? StartPage => once(ref _start, () => relatude.IsOpen && StartPages.IsRoot(Http.Request) ? options.StartPage(this) : null);
+
+    // the start page in no culture: the culture it is read in is the page's own (CultureOfPage)
+    UrlKeys? rootKeys(Guid page) => store.Datastore.TryGet(page, out _, QueryContext.MasterAdmin.CultureFallbacks(true))
+        ? new UrlKeys { Target = UrlTarget.Node, NodeKey = new NodeKey(page), CultureId = Guid.Empty }
+        : null;
 
     /// <summary>
     /// A URL that names no culture, as the root's ("/") does, addresses its page in whichever culture the page is in. The
@@ -439,6 +454,16 @@ public sealed class RelatudeRequestOptions {
     /// Url and CultureOfPage; its stores read in the culture, so they throw until it is known.
     /// </summary>
     public Func<RelatudeRequest, string?> CultureCode { get; set; } = DefaultCulture;
+
+    /// <summary>
+    /// What a request for "/" shows, whatever its query string: a page, a redirect or a problem; null leaves "/" to the
+    /// URL manager. The default (<see cref="StartPages.Default"/>) finds the site by the host's domain, else the only
+    /// site or the installation's default one, and shows its start page. Set it to decide by anything else, such as the
+    /// visitor's address, a cookie or the referrer, falling back to the default: <c>o.StartPage = r => mine(r) ??
+    /// StartPages.Default(r)</c>. It is asked while the culture is being worked out, so it may use Http, User and
+    /// StartPages.StoreOf, not VisitorDB or AdminDB.
+    /// </summary>
+    public Func<RelatudeRequest, StartPageAnswer?> StartPage { get; set; } = StartPages.Default;
 
     /// <summary>
     /// What a page or file the visitor may not read answers: on, a login redirect for an anonymous visitor and

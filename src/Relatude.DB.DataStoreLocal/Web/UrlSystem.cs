@@ -121,6 +121,8 @@ internal sealed class UrlSystem {
                 result.Target = UrlTarget.PropertyAdjusted;
                 result.Adjustment = assetMatch.Adjustment;
             }
+            // a token edited by hand may still decode, to a property the datamodel lacks
+            if (result.PropertyPath != null && !_db.Datamodel.Properties.ContainsKey(result.PropertyPath.PropertyId)) { result = null; return false; }
             return true;
         }
         // page lane: the manager proposes candidates, the store filters them through the context

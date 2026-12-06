@@ -5,14 +5,52 @@ using Relatude.DB.FileConversion;
 
 namespace Relatude.DB.Web;
 
-/// <summary>One host served by a <see cref="DefaultUrlManager"/>, mapped to the root node of its tree.</summary>
-public class UrlDomain {
-    /// <summary>Identifies this mapping in the settings file so the admin UI can edit and remove it. Generated when the mapping is added there; nothing resolves by it.</summary>
-    public Guid Id { get; set; }
-    /// <summary>Host name, e.g. "www.domain1.no". Compared case-insensitively, without port.</summary>
-    public string Host { get; set; } = string.Empty;
-    /// <summary>The node whose subtree this host serves. The root itself is served at "/", and its address is not part of any URL.</summary>
-    public Guid RootId { get; set; }
+/// <summary>
+/// The roots of a tree of pages, and the hosts they are served at, as <see cref="DefaultUrlManager.Roots"/> asks them.
+/// A root's address is in no URL: its pages' paths start below it. Asked on every URL made and matched, from inside the
+/// store, so an implementation answers from memory and never reads the store.
+/// </summary>
+public interface IUrlRoots {
+    /// <summary>
+    /// The root a request at the host reads paths below; Guid.Empty to read them below any root. The host is lower case,
+    /// with its port when the URL names one ("localhost:5053"); null for a URL with none.
+    /// </summary>
+    Guid RootOf(string? host);
+    bool IsRoot(Guid nodeId);
+    /// <summary>The host an absolute URL of a page below the root gets, or null to keep it relative.</summary>
+    string? HostOf(Guid rootId);
+    /// <summary>Whether a link to the host, without its port, is to this site.</summary>
+    bool IsOwnHost(string host);
+    /// <summary>Every root. None: the top of the tree is part of the path, and every node has a URL.</summary>
+    IReadOnlyCollection<Guid> All { get; }
+    /// <summary>Called as the URL manager is, with the store it serves, before the store opens.</summary>
+    void Initialize(IDataStore store) { }
+}
+
+/// <summary>Roots set in code, for a store with no sites: one root every other host reads below, and hosts with roots of their own.</summary>
+public sealed class FixedUrlRoots : IUrlRoots {
+    readonly Guid _root;
+    readonly Dictionary<string, Guid> _byHost = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<Guid, string> _hostOf = [];
+    readonly HashSet<Guid> _all = [];
+
+    /// <param name="root">The root of a host with no root of its own; Guid.Empty for none.</param>
+    /// <param name="hosts">Hosts with their roots, a root's first host the one its absolute URLs get.</param>
+    public FixedUrlRoots(Guid root, params (string Host, Guid Root)[] hosts) {
+        _root = root;
+        if (root != Guid.Empty) _all.Add(root);
+        foreach (var (host, id) in hosts) {
+            _byHost[host] = id;
+            _hostOf.TryAdd(id, host);
+            _all.Add(id);
+        }
+    }
+    public Guid RootOf(string? host) =>
+        host != null && (_byHost.TryGetValue(host, out var id) || _byHost.TryGetValue(UrlUtil.WithoutPort(host), out id)) ? id : _root;
+    public bool IsRoot(Guid nodeId) => _all.Contains(nodeId);
+    public string? HostOf(Guid rootId) => _hostOf.GetValueOrDefault(rootId);
+    public bool IsOwnHost(string host) => _byHost.Keys.Any(h => string.Equals(UrlUtil.WithoutPort(h), host, StringComparison.OrdinalIgnoreCase));
+    public IReadOnlyCollection<Guid> All => _all;
 }
 
 /// <summary>How <see cref="DefaultUrlManager"/> renders the page URL of a node.</summary>
@@ -82,12 +120,8 @@ public class DefaultUrlManagerOptions {
     /// flat: every node is top level and its URL is "/{address}".
     /// </summary>
     public UrlParentRelation[] Parents { get; set; } = [];
-    /// <summary>Host to root mappings. When empty, every node is routable and the top of the tree is part of the path.</summary>
-    public UrlDomain[] Domains { get; set; } = [];
-    /// <summary>Root used for requests with an unknown or missing host (local development, staging). Defaults to the first configured domain's root.</summary>
-    public Guid? FallbackRootId { get; set; }
     /// <summary>
-    /// Hosts this site is served at besides those in <see cref="Domains"/> and the absolute base addresses, separated by
+    /// Hosts this site is served at besides its roots' (<see cref="DefaultUrlManager.Roots"/>) and the absolute base addresses, separated by
     /// commas: "staging.site.com, localhost". A link in HTML or Markdown with one of these hosts, or theirs, is kept as
     /// an id based link that survives renames; a link with any other host is another site's and stays as written, even
     /// when its path is one of this site's. Compared case-insensitively, without port. See <see cref="UrlManagerBase.OwnHosts"/>.
@@ -136,11 +170,11 @@ public class DefaultUrlManagerOptions {
 
 /// <summary>
 /// The built-in url manager, and the default when none is configured. URLs follow the node tree:
-/// the address of every node on the path from (but not including) the domain root down to the node
+/// the address of every node on the path from (but not including) its root down to the node
 /// itself, joined by slashes. Addresses only have to be unique among nodes that share the same
 /// parent-chain path, so "tv/sony-x90/info" and "mobile/pixel/info" can both carry the plain
-/// address segment "info". Domains map hosts to root nodes, so the same path can resolve to
-/// different nodes per host, while nothing about the domain is ever stored on the nodes.
+/// address segment "info". <see cref="Roots"/> says the roots and the hosts they are at, so the same
+/// path can resolve to different nodes per host.
 /// Without a parent relation configured the manager runs flat - every node is top level - which is
 /// the plain "/{address}" behavior. <see cref="NodeUrlFormat"/> adds id based URL variants, and
 /// <see cref="AssetUrlStyle"/> lets asset URLs build on top of the owning node's page URL.
@@ -152,9 +186,12 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
     readonly DefaultUrlManagerOptions _o;
     IDataStore _db = default!;
     readonly List<parentRelation> _parents = [];
-    readonly Dictionary<string, Guid> _rootByHost = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<Guid, string> _hostByRoot = new();
-    Guid _fallbackRootId;
+
+    /// <summary>
+    /// The roots of the tree and their hosts; none by default, so the top of the tree is part of the path. A site on
+    /// Relatude.DB.Web has its sites as roots and their domains as hosts.
+    /// </summary>
+    public IUrlRoots? Roots { get; set; }
 
     string _basePages = string.Empty;     // effective page base: primary + pages, no trailing slash
     string _basePagesPath = string.Empty; // the path portion, used to match inbound URLs
@@ -169,11 +206,12 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         (_basePages, _basePagesPath) = CombineBaseAddresses(options.PrimaryBaseAddress, options.BaseAddressPages);
     }
     protected override bool IsOwnHost(string host) {
-        return base.IsOwnHost(host) || _rootByHost.ContainsKey(host)
+        return base.IsOwnHost(host) || Roots?.IsOwnHost(host) == true
             || string.Equals(UrlUtil.GetHost(_basePages), host, StringComparison.OrdinalIgnoreCase);
     }
     public override void Initialize(IDataStore store) {
         _db = store;
+        Roots?.Initialize(store);
         _parents.Clear();
         foreach (var parent in _o.Parents) {
             var relationId = parent.ParentRelationId;
@@ -198,12 +236,6 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
             }
             _parents.Add(new parentRelation(relationId, parent.ParentIsRelationSource, childTypes));
         }
-        foreach (var domain in _o.Domains) {
-            if (string.IsNullOrWhiteSpace(domain.Host) || domain.RootId == Guid.Empty) throw new Exception("TreeUrlManager domains require both Host and RootId.");
-            _rootByHost[domain.Host.Trim()] = domain.RootId;
-            if (!_hostByRoot.ContainsKey(domain.RootId)) _hostByRoot[domain.RootId] = domain.Host.Trim();
-        }
-        _fallbackRootId = _o.FallbackRootId ?? (_o.Domains.Length > 0 ? _o.Domains[0].RootId : Guid.Empty);
     }
     bool isFlat => _parents.Count == 0;
 
@@ -228,8 +260,8 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         if (_o.IncludeTrailingSlash && !url.EndsWith('/')) url += "/";
         url = _basePages + url; // primary base + page base
         if (!absolute || _basePages.Contains("://", StringComparison.Ordinal)) return url; // a base with scheme and host is absolute already
-        if (rootId != Guid.Empty && _hostByRoot.TryGetValue(rootId, out var host)) return _o.Scheme + "://" + host + url;
-        return url; // no domain to make it absolute against
+        if (rootId != Guid.Empty && Roots?.HostOf(rootId) is { Length: > 0 } host) return _o.Scheme + "://" + host + url;
+        return url; // no host to make it absolute against
     }
 
     // pages, inbound ////////////////////////////////////////////////////////////////////////////
@@ -311,8 +343,7 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         return true;
     }
     NodeKeyWithCulture[] matchByTree(string completeUrl, string path) {
-        var host = UrlUtil.GetHost(completeUrl);
-        var rootId = resolveRoot(host);
+        var rootId = Roots?.RootOf(UrlUtil.GetAuthority(completeUrl)) ?? Guid.Empty;
         if (path.Length <= 1) {
             // the root node itself
             if (rootId == Guid.Empty) return [];
@@ -353,8 +384,8 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         var k = 1;
         if (rootId != Guid.Empty) {
             level = [rootId];
-        } else if (hasDomains) {
-            level = [.. _hostByRoot.Keys]; // a host no domain names, and no fallback: under any root
+        } else if (hasRoots) {
+            level = [.. Roots!.All]; // a host with no root of its own: under any root
         } else {
             // no roots: the first address is a top-level node's, and a node whose parent cannot be read counts as top level
             if (segments.Length < 3) return owners;
@@ -543,7 +574,7 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         for (var i = 0; ; i++) {
             var parent = getParentMeta(current, sameCulture && i < above.Count ? above[i].Id : Guid.Empty, out var met);
             if (met) return true; // the chain's own node: the rest of the URL is the same
-            if (parent == null) return i == above.Count && root == Guid.Empty && !hasDomains; // top level, as is the other
+            if (parent == null) return i == above.Count && root == Guid.Empty && !hasRoots; // top level, as is the other
             if (isRoot(parent.Id)) return i == above.Count && root == parent.Id;
             if (i == above.Count) return false; // the owner's URL goes on where the other ends
             if (!string.Equals(parent.Address, above[i].Address, StringComparison.Ordinal)) return false; // an empty one too: no URL at all
@@ -721,14 +752,7 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
 
     // tree walk /////////////////////////////////////////////////////////////////////////////////
 
-    Guid resolveRoot(string? host) {
-        if (host != null && _rootByHost.TryGetValue(host, out var rootId)) return rootId;
-        return _fallbackRootId;
-    }
-    bool isRoot(Guid nodeId) {
-        if (nodeId == Guid.Empty) return false;
-        return _hostByRoot.ContainsKey(nodeId) || nodeId == _fallbackRootId;
-    }
+    bool isRoot(Guid nodeId) => nodeId != Guid.Empty && Roots?.IsRoot(nodeId) == true;
     bool tryGetMeta(NodeKey key, Guid cultureId, out NodeMeta meta) {
         var at = matchingAt;
         if (at != null) {
@@ -819,7 +843,7 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         }
         return null;
     }
-    bool hasDomains => _rootByHost.Count > 0 || _fallbackRootId != Guid.Empty;
+    bool hasRoots => Roots is { All.Count: > 0 };
 
     // address batches (IUrlManagerBatch) ////////////////////////////////////////////////////////
 
@@ -931,7 +955,7 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
     /// <summary>
     /// The relative segment path of the node: ancestor addresses joined from the domain root
     /// (exclusive) down to the node. False when the node has no path: an empty address on the
-    /// chain, a cycle, or domains are configured and the chain does not end in a configured root.
+    /// chain, a cycle, or there are roots and the chain ends in none.
     /// </summary>
     bool tryBuildPath(NodeMeta meta, out string path, out Guid rootId) {
         path = string.Empty;
@@ -964,7 +988,7 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
             current = parent;
             if (++depth > _o.MaxDepth) return false; // cycle guard
         }
-        if (rootId == Guid.Empty && hasDomains) return false; // domains are configured and this node is not under any configured root
+        if (rootId == Guid.Empty && hasRoots) return false; // there are roots, and this node is under none
         return true;
     }
 }
