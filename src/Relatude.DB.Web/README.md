@@ -263,7 +263,8 @@ timed too.
 3. Set `RelatudeDB:ApiKey` to a license key that includes the CMS, and open `/relatude.cms`, signing in as the
    database's administrator, which its login screen offers on localhost and the admin UI's **Open CMS** anywhere.
 4. Only users with `AccessToCMS` on (off by default) and administrators sign in to the CMS, so the site's members stay
-   out; give editors it. The database's default write access is *Everyone*: set it to *Administrators* (admin UI:
+   out; give editors it, and turn on signing in with a password in the CMS settings (Sign-in, off by default). The
+   database's default write access is *Everyone*: set it to *Administrators* (admin UI:
    Settings › Content › Content defaults) and give editors a group.
 
 The database, the types, the views and the URLs stay as they are; `relatude-for` marks let the CMS's preview open the
