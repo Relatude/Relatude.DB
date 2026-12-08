@@ -12,7 +12,7 @@ namespace Relatude.DB.NodeServer;
 /// Where one database keeps its datamodel overrides (<see cref="Datamodel.Overrides"/>), reading them,
 /// and planning to write them. They are kept in two files (see <see cref="DatamodelOverridesLayers"/>):
 /// <list type="bullet">
-/// <item>SETTINGS: datamodel.json in the database's folder in relatude.settings
+/// <item>SETTINGS: datamodel.json in the database's folder in Relatude.Settings
 /// (<see cref="DatabaseShortName.DatamodelFile"/>) - part of the application, in source control and
 /// deployed to every installation. Nothing but moving overrides there writes it;</item>
 /// <item>DATA: <see cref="FileKeyUtility.Datamodel_OverridesFileKey"/> on the database's primary storage
@@ -26,11 +26,11 @@ public sealed class DatamodelOverridesFile {
     public string[] IoKey { get; } = FileKeyUtility.Datamodel_OverridesFileKey;
     /// <summary>False when the database has no primary storage provider to keep the DATA file in.</summary>
     public bool CanWrite => IoId != null;
-    /// <summary>Where the DATA file is, for people: relatude.data/overrides/datamodel.overrides.json on local disk.</summary>
+    /// <summary>Where the DATA file is, for people: Relatude.Data/overrides/datamodel.overrides.json on local disk.</summary>
     public required string DataLocation { get; init; }
     /// <summary>The SETTINGS file on disk.</summary>
     public required string SettingsPath { get; init; }
-    /// <summary>The SETTINGS file relative to the root data folder, for people: relatude.settings/[short name]/datamodel.json.</summary>
+    /// <summary>The SETTINGS file relative to the root data folder, for people: Relatude.Settings/[short name]/datamodel.json.</summary>
     public required string SettingsLocation { get; init; }
 
     const string dataHeader =

@@ -20,8 +20,7 @@ internal static class MapperGen {
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Linq;");
         sb.AppendLine("using System.Collections.Generic;");
-        var nsp = nodeDef.Namespace ?? string.Empty;
-        sb.AppendLine("namespace _" + nsp + ";");
+        sb.AppendLine("namespace _" + InterfaceGen.GeneratedNamespace(nodeDef.Namespace) + ";");
         var attributeName = nameof(TypeGuidAttribute);
         attributeName = typeof(TypeGuidAttribute).Namespace + "." + attributeName.Remove(attributeName.Length - "Attribute".Length);
         sb.AppendLine("[" + attributeName + "(Guid = \"" + nodeDef.Id + "\")]");

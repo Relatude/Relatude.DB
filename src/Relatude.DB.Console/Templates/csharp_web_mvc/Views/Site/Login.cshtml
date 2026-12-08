@@ -7,7 +7,7 @@
 @if (Current.User is { } user && !string.IsNullOrEmpty(Model)) {
     <p>You are logged in as @user.Name, who may not read that page.</p>
 }
-<form method="post" action="/login" class="login">
+<form method="post" action="/login" class="login" asp-antiforgery="true">
     <div asp-validation-summary="All" class="error"></div>
     <input type="hidden" name="returnUrl" value="@Model" />
     <label>Username or e-mail <input name="login" autocomplete="username" required /></label>

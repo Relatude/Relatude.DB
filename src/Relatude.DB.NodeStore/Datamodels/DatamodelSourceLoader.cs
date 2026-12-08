@@ -24,7 +24,7 @@ public static class DatamodelSourceLoader {
     /// (<see cref="DefaultPath"/>). It sits in the default database's folder, beside datamodels/ where the
     /// editor keeps its drafts and history.
     /// </summary>
-    public const string DefaultRuntimeTypesFolder = "relatude.data/" + FileKeyUtility.ModelSourcesFolderName;
+    public const string DefaultRuntimeTypesFolder = InstallationFolders.Data + "/" + FileKeyUtility.ModelSourcesFolderName;
     /// <summary>Where runtime types sources without a Filepath read from before October 2026, named in the
     /// note an empty source leaves when that folder is still there.</summary>
     const string legacyJsonFolder = "Models/Json";
@@ -143,7 +143,7 @@ public static class DatamodelSourceLoader {
     public static string? ResolveSourceCodeFolder(DatamodelSource source, string rootFolder) {
         if (string.IsNullOrEmpty(source.SourceCodePath)) return null;
         var path = source.SourceCodePath;
-        if (!Path.IsPathRooted(path)) path = Path.GetFullPath(Path.Combine(rootFolder, path));
+        if (!Path.IsPathRooted(path)) path = Path.GetFullPath(InstallationFolders.PathIn(rootFolder, path));
         return path;
     }
     static void loadJsonSource(Datamodel dm, DatamodelSource source, string rootFolder, Func<Guid, IIOProvider?>? resolveIO) {
@@ -285,12 +285,12 @@ public static class DatamodelSourceLoader {
         var path = !string.IsNullOrEmpty(source.Filepath) ? source.Filepath
             : !string.IsNullOrEmpty(source.Reference) ? Path.Combine(defaultFolder, source.Reference)
             : defaultFolder;
-        if (!Path.IsPathRooted(path)) path = Path.GetFullPath(Path.Combine(rootFolder, path));
+        if (!Path.IsPathRooted(path)) path = Path.GetFullPath(InstallationFolders.PathIn(rootFolder, path));
         return path;
     }
     /// <summary>
     /// The folder a runtime types source with no Filepath reads from, relative to the application's folder:
-    /// relatude.data/modelsources/{name} (<see cref="DefaultRuntimeTypesFolder"/>, <see cref="FolderNameOf"/>).
+    /// Relatude.Data/modelsources/{name} (<see cref="DefaultRuntimeTypesFolder"/>, <see cref="FolderNameOf"/>).
     /// It follows the name, so a source renamed without a Filepath would look for its files in a folder
     /// of the new name; the data model editor and the settings page write the old folder into the
     /// source's Filepath when they rename one.

@@ -121,7 +121,7 @@ public static class FileKeyUtility {
     const string loggerTextExt = ".txt";
     const string loggerBkUpExt = ".bkup";
     // A log's definition as json (see LogSettings.Save): {key}.json. The server keeps the definitions
-    // of a database's custom logs in relatude.settings/[short name]/logs/ and, for the ones changed in
+    // of a database's custom logs in Relatude.Settings/[short name]/logs/ and, for the ones changed in
     // the admin UI, in overrides/logs/ on the database's storage; kept with the log's files instead,
     // they are {key}.json in the log folder, beside the folder of the log's data - so deleting a log's
     // data never takes its definition along.

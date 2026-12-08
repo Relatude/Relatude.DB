@@ -138,7 +138,7 @@ Here is `IOrganizer`, a company that runs events. **The interface is the whole n
 no class, and none is needed:
 
 ```csharp
-namespace VenueApp.Models;
+namespace VenueApp.Relatude.Models;
 
 public interface IOrganizer : IName {   // IName gives it its Name
     Guid Id { get; set; }
@@ -905,8 +905,8 @@ and `relatude.db.overrides.json` ([§12](#12-registering-the-model--the-admin-ui
 
 | | File | What it is |
 |---|---|---|
-| SHARED | `relatude.settings/datamodel.json`, or `relatude.settings/<ShortName>/datamodel.json` | Part of the application: commit it and deploy it with the code |
-| THIS SERVER | `overrides/datamodel.overrides.json` in the database's storage (`relatude.data/overrides/` by default) | What the editor changed on this installation: survives a redeploy, not in source control |
+| SHARED | `Relatude.Settings/datamodel.json`, or `Relatude.Settings/<ShortName>/datamodel.json` | Part of the application: commit it and deploy it with the code |
+| THIS SERVER | `overrides/datamodel.overrides.json` in the database's storage (`Relatude.Data/overrides/` by default) | What the editor changed on this installation: survives a redeploy, not in source control |
 
 When the database opens, THIS SERVER is merged over SHARED. A value in THIS SERVER replaces the SHARED
 value, and `null` removes it, so the attribute follows the source again on this installation.
@@ -914,11 +914,11 @@ Activating writes only the THIS SERVER file, and only what differs from SHARED. 
 by ids, with names beside them for people to read:
 
 ```jsonc
-// relatude.data/overrides/datamodel.overrides.json (THIS SERVER)
+// Relatude.Data/overrides/datamodel.overrides.json (THIS SERVER)
 {
   "NodeTypes": {
     "3ad77060-788d-21b2-31c1-4305dcae3437": {
-      "Name": "Shop.Models.Product",
+      "Name": "Shop.Relatude.Models.Product",
       "TextIndex": null,                  // SHARED says false; here the source decides
       "Properties": {
         "8b1aa6c4-205e-740c-73ca-26d1e39111dc": { "Name": "Price", "Indexed": true, "DefaultValue": 0 }
@@ -930,7 +930,7 @@ by ids, with names beside them for people to read:
 
 The SHARED file has the same shape, without the `null`s. **Move to shared**, at the top right of the
 editor, moves the overrides you select from THIS SERVER into SHARED, as on the settings pages. Do it
-in the Development environment, where `relatude.settings` is the folder in your project, and commit
+in the Development environment, where `Relatude.Settings` is the folder in your project, and commit
 the file. On a deployed server the next deployment would replace it. The SHARED file is found by the
 database's short name, so set the short name in `relatude.db.json`.
 
@@ -1107,7 +1107,7 @@ var oslo = db.Query<IName>().Where(n => n.Name == "Oslo").Execute();
 
 The datamodel must hold `IName`, as it holds every type a node type inherits. Add it with
 `dm.Add<IName>()`, or the engine's whole model with `dm.AddNamespace<ISystemUser>()`
-([§12](#two-ways-to-register-a-datamodel)).
+([§12](#three-ways-to-register-a-datamodel)).
 
 Nothing else is a name, and nothing is guessed from other properties. A node of a type without
 `IName`, or with an empty `Name`, has no name. What uses the name:
@@ -1477,9 +1477,9 @@ node of an `Abstract` type is refused with a `ValueConstraintException`
 ([§2](#optional-abstract-types-and-inner-node-types)).
 
 An embedded class is part of the model, so register it with your node types
-([§12](#12-registering-the-model--the-admin-ui)): `AddNamespace` picks it up, `Add<T>` on the parent
-does not. On an interface, declare embedded properties getter-only; the store creates the collection.
-On a class, initialise them: declare an `Embedded<T>` getter-only, `{ get; } = [];`, and an
+([§12](#three-ways-to-register-a-datamodel)): put it in the `Relatude.Models` namespace, or add it
+with `AddNamespace`. `Add<T>` on the parent does not pick it up. On an interface, declare embedded
+properties getter-only; the store creates the collection. On a class, initialise them: declare an `Embedded<T>` getter-only, `{ get; } = [];`, and an
 `EmbeddedOne<T>` getter-only, `{ get; } = new();`, which the store fills, and an `EmbeddedMap` with a
 setter, `{ get; set; } = [];`. There are three kinds.
 
@@ -2030,7 +2030,7 @@ using Relatude.DB.Datamodels;
 using Relatude.DB.Native.Models;
 using Relatude.DB.Nodes;
 
-namespace VenueApp.Models;
+namespace VenueApp.Relatude.Models;
 
 public enum EventStatus { Draft = 0, Published = 1, SoldOut = 2, Cancelled = 3 }
 public enum VenueKind   { Indoor = 0, Outdoor = 1, Hybrid = 2 }
@@ -2340,12 +2340,12 @@ process, so a second app in the same process throws.
 
 That is all a first run needs. With no settings file, the first start:
 
-- writes `relatude.settings/relatude.db.json` below the content root, with one database called
-  `MyDatabase` that opens at start, keeps its data in `relatude.data/` and has the bundled demo model
+- writes `Relatude.Settings/relatude.db.json` below the content root, with one database called
+  `MyDatabase` that opens at start, keeps its data in `Relatude.Data/` and has the bundled demo model
   as its datamodel ([relatude.db.json](#relatudedbjson) describes the file and how to point it at
   your own types);
-- creates `relatude.data/` when that database first writes, and creates or empties
-  `relatude.data.temp/`;
+- creates `Relatude.Data/` when that database first writes, and creates or empties
+  `Relatude.Data.Temp/`;
 - serves the admin UI at `/relatude.db`. A browser on the same machine gets in without logging in
   (`NoLoginRequiredForLocalhost`); from anywhere else nobody can, until you set up the admin login
   ([below](#121-every-setting-in-relatudedbjson)).
@@ -2379,28 +2379,35 @@ The options are described in [Options and events in Program.cs](#options-and-eve
 
 ### relatude.db.json
 
-Everything that is not code goes in `relatude.settings/relatude.db.json`: the databases, where they
+Everything that is not code goes in `Relatude.Settings/relatude.db.json`: the databases, where they
 keep their data, the index engines, file stores, AI providers, the admin login and where the
 datamodel comes from. `relatude new` and `relatude init` write the file for you
 ([§31](#31-the-command-line-tool)). If it is missing or empty, the server writes one at start that
 loads the bundled demo model. A store full of `Relatude.DB.Demo.Models` types means the file was never
-set up: change the `DatamodelSources` entry to your own namespace, as in the example below.
+set up: change the `DatamodelSources` entry to your own namespace, as in the example below. The
+application's own models in a `…Relatude.Models` namespace are added whatever the file says
+([Models by convention](#models-by-convention)).
 
-`relatude.settings/` sits in the *root data folder*. That is the app's content root, unless
+`Relatude.Settings/` sits in the *root data folder*. That is the app's content root, unless
 `ServerOptions.DefaultDataFolderPath` names another folder (a relative one is taken from the content
 root). Relative paths in the file resolve against the root data folder, not against
-`relatude.settings/`. The scratch folder `relatude.data.temp/` does not move with it: it stays below
+`Relatude.Settings/`. The scratch folder `Relatude.Data.Temp/` does not move with it: it stays below
 the content root unless `ServerOptions.DefaultTempFolderPath` names another.
 
 ```text
 MyApp/                    the content root and the root data folder
-├── relatude.settings/    the settings: part of the application, committed and deployed
+├── Relatude.Settings/    the settings: part of the application, committed and deployed
 │   └── relatude.db.json
-├── relatude.data/        the database: log, indexes, files; never committed or deployed
-└── relatude.data.temp/   scratch space, emptied at every start
+├── Relatude.Data/        the database: log, indexes, files; never committed or deployed
+└── Relatude.Data.Temp/   scratch space, emptied at every start
 ```
 
-`relatude.settings/` also holds the custom log definitions ([§32.1](#321-defining-a-log)) and the
+The server finds these folders whatever the case of their names, and renames none. An installation
+whose folders are named `relatude.settings`, `relatude.data` and `relatude.data.temp` keeps them, on
+Linux too, and needs no change. A relative path in the settings whose first folder is one of the three,
+such as `"Path": "Relatude.Data"`, is found the same way.
+
+`Relatude.Settings/` also holds the custom log definitions ([§32.1](#321-defining-a-log)) and the
 shared datamodel overrides ([§3.1](#31-overriding-attributes)).
 [§12.2](#122-what-goes-where-source-control-deployment-and-appsettings) shows the whole layout and
 what to commit.
@@ -2427,7 +2434,7 @@ A typical file, with one database on local disk:
       "Name": "MyDatabase",
       "AutoOpen": true,
       "IOSettings": [                         // storage backends, referred to by Id
-        { "Id": "1a2b…", "Name": "Local disk", "IOType": "LocalDisk", "Path": "relatude.data" }
+        { "Id": "1a2b…", "Name": "Local disk", "IOType": "LocalDisk", "Path": "Relatude.Data" }
       ],
       "IoDatabase": "1a2b…",                  // the transaction log: the source of truth
       "IoBackup": "1a2b…",
@@ -2437,7 +2444,7 @@ A typical file, with one database on local disk:
           "SameHashSameFile": true, "HashAlgorithm": "SHA256" }
       ],
       "DatamodelSources": [                   // where the node types come from
-        { "Id": "7e1c…", "Name": "App", "Type": "CompiledTypes", "Namespace": "MyApp.Models" }
+        { "Id": "7e1c…", "Name": "App", "Type": "CompiledTypes", "Namespace": "MyApp.Relatude.Models" }
       ],
       "LocalSettings": {                      // the engine: index engines, caches, backups…
         "EnableTextIndexByDefault": true,
@@ -2531,7 +2538,7 @@ optional: without `ApiKey`, nothing is charged and nothing is reported.
 |---|---|---|
 | `Id` | – | The database's identity. `DefaultStoreId` points at it, and it stays when the name changes. |
 | `Name`, `Description` | null | Labels. `Name` is what the admin UI shows and what the CLI's `--store` matches. |
-| `ShortName` | null | Names the database's folder of shared settings, `relatude.settings/<ShortName>/`. Letters, digits, `-` and `_`. See below. |
+| `ShortName` | null | Names the database's folder of shared settings, `Relatude.Settings/<ShortName>/`. Letters, digits, `-` and `_`. See below. |
 | `AutoOpen` | `false` | Open the database when the app starts. Turn it on for the database your code uses, or it stays closed until someone opens it in the admin UI. |
 | `WaitUntilOpen` | `false` | Hold the app's start until the database is open. When off, the app starts at once and requests during the open get a 503 progress page. Turn it on when a failed open should fail the start. |
 | `IOSettings` | – | The storage backends this database can use. See [below](#iosettings--a-storage-backend). |
@@ -2541,7 +2548,7 @@ optional: without `ApiKey`, nothing is charged and nothing is reported.
 | `IoLog` | `IoDatabase` | Where the activity logs and the logs you define ([§32](#32-logs--recording-what-the-application-does)) are written. |
 | `IoDatabaseSecondary` | null | A second log on other storage. With `LocalSettings.SecondaryBackupLog` it keeps the history that a log rewrite removes, which `FindOlderVersions` reads ([§16](#16-older-versions-of-a-node)). |
 | `FileStoreSettings` | none | The file stores that hold `FileValue` bytes. See [below](#filestoresettings--where-file-bytes-live). |
-| `DatamodelSources` | none | Where the node types come from. See [Two ways to register a datamodel](#two-ways-to-register-a-datamodel). |
+| `DatamodelSources` | none | Where the node types come from. See [Three ways to register a datamodel](#three-ways-to-register-a-datamodel). |
 | `AISettings` | null | The AI provider for embeddings and completions. Required for semantic search. See [below](#aisettings--embeddings-completions-and-the-vector-index). |
 | `ImagingSettings`, `FileToTextSettings`, `TranslationSettings`, `IPLookupSettings` | null | The providers behind `db.Services.Imaging`, `FileToText`, `Translation` and `IPLookup`. Null means the hosted Relatude service, used with the installation's license ([§34](#34-ai-services)). |
 | `SMSSettings` | null | The provider behind `db.Services.SMS` ([§35](#35-relatude-services)). Null means no SMS, and `db.Services.SMS` throws. |
@@ -2550,14 +2557,14 @@ optional: without `ApiKey`, nothing is charged and nothing is reported.
 
 **`ShortName`.** A database's shared settings files are its log definitions, its GraphQL endpoints
 ([§33.2](#332-the-definition-file)) and its datamodel overrides. With a short name they live in
-`relatude.settings/<ShortName>/`; without one, directly in `relatude.settings/`. That is all you need
+`Relatude.Settings/<ShortName>/`; without one, directly in `Relatude.Settings/`. That is all you need
 with one database. Short names must be unique, and only one database can go without one. Set it in
 `relatude.db.json`, so that every installation reads the same folder.
 
 #### `IOSettings` — a storage backend
 
 ```jsonc
-{ "Id": "1a2b…", "Name": "Local disk", "IOType": "LocalDisk", "Path": "relatude.data" }
+{ "Id": "1a2b…", "Name": "Local disk", "IOType": "LocalDisk", "Path": "Relatude.Data" }
 { "Id": "9d8c…", "Name": "Azure",      "IOType": "AzureBlobStorage",
   "BlobConnectionString": "…", "BlobContainerName": "mydb", "LockBlob": true }
 { "Id": "5e6f…", "Name": "In memory",  "IOType": "Memory" }
@@ -2568,14 +2575,14 @@ with one database. Short names must be unique, and only one database can go with
 | `Id` | – | What the `Io…` keys and `FileStoreSettings.IoProviderId` refer to. |
 | `Name` | null | Label. |
 | `IOType` | `Memory` | `LocalDisk`, `AzureBlobStorage`, or `Memory`, where nothing survives a restart (tests and demos). |
-| `Path` | `"~"` | `LocalDisk` only. Relative to the root data folder, which `~` stands for. `relatude.data` is the usual value. |
+| `Path` | `"~"` | `LocalDisk` only. Relative to the root data folder, which `~` stands for. `Relatude.Data` is the usual value. |
 | `BlobConnectionString` | null | `AzureBlobStorage` only. Required. |
 | `BlobContainerName` | null | `AzureBlobStorage` only. Required. |
 | `LockBlob` | `false` | Lock the container against other processes while this one writes it, with one lease on a blob named `_lock`. Reads take no lock. Use it wherever two instances can overlap, such as an overlapped recycle. |
 
 A `LocalDisk` path must stay inside the root data folder, even an absolute one, or the server refuses
 it. To keep the data somewhere else, move the root data folder with
-`ServerOptions.DefaultDataFolderPath`, which moves `relatude.settings/` along with it. Several roles
+`ServerOptions.DefaultDataFolderPath`, which moves `Relatude.Settings/` along with it. Several roles
 can share one backend: inside it, the log, state, backups, logs and indexes each get their own
 folder.
 
@@ -2957,7 +2964,7 @@ administrator changes belongs to the installation. So a save from the settings p
 difference from `relatude.db.json`, into `relatude.db.overrides.json`:
 
 ```jsonc
-// relatude.data/overrides/relatude.db.overrides.json
+// Relatude.Data/overrides/relatude.db.overrides.json
 {
   "Name": "Production",
   "ContainerSettings": [
@@ -3022,7 +3029,7 @@ The same tags and **Move to shared** button are on every page that saves on this
 **Scheduler** ([§36.3](#363-the-scheduler-page)).
 
 **Where the file is.** It is kept with the default database (the one `DefaultStoreId` names), in an
-`overrides/` folder in that database's storage: `relatude.data/overrides/relatude.db.overrides.json`
+`overrides/` folder in that database's storage: `Relatude.Data/overrides/relatude.db.overrides.json`
 on local disk with the default settings, or a blob under `overrides/` on Azure Blob storage. So the
 admin UI's changes go wherever the database's files go. If you move the default database's folder by
 hand in `relatude.db.json`, move the overrides file with it.
@@ -3114,7 +3121,7 @@ The layers, each merged over the one before at every start and soft restart:
 | Layer | Server set | Set per database |
 |---|---|---|
 | defaults | `new T()` | `new T()` |
-| SHARED | `relatude.settings/{FileKey}.json` | `relatude.settings/{short name}/{FileKey}.json`; `relatude.settings/{FileKey}.json` without a short name |
+| SHARED | `Relatude.Settings/{FileKey}.json` | `Relatude.Settings/{short name}/{FileKey}.json`; `Relatude.Settings/{FileKey}.json` without a short name |
 | THIS SERVER | `overrides/{FileKey}.overrides.json`, beside `relatude.db.overrides.json` | `overrides/{FileKey}.overrides.json` in the database's storage |
 | APPSETTINGS | `RelatudeDB:CustomSettings:{FileKey}` | that for every database, then `RelatudeDB:CustomSettings:Databases:{short name or id}:{FileKey}` |
 | CODE | `OnInit` | `OnInit`, told which database |
@@ -3145,7 +3152,7 @@ Mistakes show early:
 ### 12.2 What goes where: source control, deployment and appsettings
 
 An application on Relatude.DB is configured from four places: the **code**, the **settings files**
-in `relatude.settings/` (SHARED), the **configuration** of each environment (`appsettings*.json`,
+in `Relatude.Settings/` (SHARED), the **configuration** of each environment (`appsettings*.json`,
 environment variables, secrets), and the **data folder** of each installation (THIS SERVER). Three
 rules decide what goes where:
 
@@ -3154,7 +3161,7 @@ rules decide what goes where:
   a deployment neither carries it nor overwrites it.
 - What differs between environments comes from configuration, and so does every secret.
 
-**In short:** commit `relatude.settings/`. Never commit `relatude.data/` or `relatude.data.temp/`,
+**In short:** commit `Relatude.Settings/`. Never commit `Relatude.Data/` or `Relatude.Data.Temp/`,
 and exclude both from the project file so that a publish does not deploy them either
 ([Publishing](#publishing)).
 
@@ -3163,18 +3170,18 @@ project folder while you develop, and the folder the application is deployed to 
 
 ```text
 MyApp/                                 content root and root data folder
-├── Program.cs, Models/, …             the code                              committed
+├── Program.cs, Relatude.Models/, …    the code                              committed
 ├── appsettings.json                   configuration for every environment   committed, no secrets
 ├── appsettings.Development.json       what Development changes              committed
 ├── appsettings.Production.json        what Production changes               committed, no secrets
-├── relatude.settings/                 SHARED: what the application says     committed, deployed
+├── Relatude.Settings/                 SHARED: what the application says     committed, deployed
 │   ├── relatude.db.json               databases, storage, index engines, model sources
 │   ├── <FileKey>.json                 custom settings
 │   ├── datamodel.json                 datamodel overrides (§3.1)
 │   ├── logs/                          log definitions, one <key>.json per log (§32.1)
 │   ├── graphql/                       GraphQL endpoints, one <name>.json each (§33.2)
 │   └── <ShortName>/                   the same, per database with a short name
-├── relatude.data/                     THIS SERVER: this installation        never committed or deployed
+├── Relatude.Data/                     THIS SERVER: this installation        never committed or deployed
 │   ├── data/ state/ backup/ logs/ …   transaction log, state, backups, log entries, indexes, files
 │   ├── overrides/                     what the admin UI changed here
 │   │   ├── relatude.db.overrides.json   settings (default database only)
@@ -3184,11 +3191,11 @@ MyApp/                                 content root and root data folder
 │   ├── datamodels/                    the model editor's draft and model history
 │   ├── modelsources/                  model files of RuntimeTypes sources without a Filepath
 │   └── installation/                  this installation's id
-└── relatude.data.temp/                scratch, emptied at every start       never committed or deployed
+└── Relatude.Data.Temp/                scratch, emptied at every start       never committed or deployed
 ```
 
 Other databases keep the folders from `data/` to `datamodels/` in their own storage.
-`relatude.settings/` sits in the root data folder, so `ServerOptions.DefaultDataFolderPath` moves it
+`Relatude.Settings/` sits in the root data folder, so `ServerOptions.DefaultDataFolderPath` moves it
 too. A database's SHARED files are found by its short name, so set each database's `ShortName` in
 `relatude.db.json`, where every installation reads it ([§12.1](#121-every-setting-in-relatudedbjson)).
 
@@ -3199,29 +3206,32 @@ is gone on that installation only.
 #### While you develop
 
 `dotnet run` and Visual Studio start the application with the project folder as its content root. So
-the `relatude.settings/` the application reads is the folder in source control, and what the admin UI
+the `Relatude.Settings/` the application reads is the folder in source control, and what the admin UI
 writes into it is ready to commit:
 
-- **Settings** changed on the settings pages go to the overrides file in `relatude.data/`, outside
+- **Settings** changed on the settings pages go to the overrides file in `Relatude.Data/`, outside
   source control. That is the place to try a value out. To keep a change, choose **Move to shared** →
   **Move into relatude.db.json** on the settings page, and commit the file.
 - **Model changes** in the model editor are written into the model source where it can be written:
   the model files of a `RuntimeTypes` source, or the generated C# files of a `CompiledTypes` source
   (rebuild and restart to see them). Otherwise they are saved as overrides on THIS SERVER, and **Move
-  to shared** in the model editor moves them into `relatude.settings/…/datamodel.json`. Commit that.
+  to shared** in the model editor moves them into `Relatude.Settings/…/datamodel.json`. Commit that.
 - **Log definitions** and **GraphQL endpoints** made in the admin UI go to
-  `relatude.data/overrides/`. **Move to shared** on the Logs and API pages moves them into
-  `relatude.settings/…/logs/` and `…/graphql/`. Commit those.
+  `Relatude.Data/overrides/`. **Move to shared** on the Logs and API pages moves them into
+  `Relatude.Settings/…/logs/` and `…/graphql/`. Commit those.
 - **A `RuntimeTypes` source without a `Filepath`** keeps its model files in
-  `relatude.data/modelsources/`, inside the data folder. For a model that belongs to the application,
+  `Relatude.Data/modelsources/`, inside the data folder. For a model that belongs to the application,
   give the source a `Filepath` in the project, such as `"Models/Json"`, and commit that folder.
 
-The `.gitignore` needs only two entries for Relatude. `relatude.settings/` is committed:
+The `.gitignore` needs only two entries for Relatude. `Relatude.Settings/` is committed:
 
 ```text
-relatude.data/
-relatude.data.temp/
+Relatude.Data/
+Relatude.Data.Temp/
 ```
+
+Git tells the case of letters apart on Linux, so an installation whose folders are named
+`relatude.data` and `relatude.data.temp` lists those names too.
 
 A complete [`.gitignore`](https://github.com/Relatude/Relatude.DB/blob/main/docs/.gitignore) for a
 typical project, with build output, client builds and secret files too, is in the documentation. Put
@@ -3237,33 +3247,34 @@ in to a new project at once. Before you share the repository, move both into use
 #### Publishing
 
 The Web SDK copies every `.json` file in the project folder to the publish folder. That is how
-`relatude.settings/` and the appsettings files reach a server, but it would also deploy your
-machine's data folder over the server's. The `Relatude.DB.Server` package leaves `relatude.data/`
-out of the build and the publish itself, in a project that references it directly or through
+`Relatude.Settings/` and the appsettings files reach a server, but it would also deploy your
+machine's data folder over the server's. The `Relatude.DB.Server` package leaves `Relatude.Data/`
+and `Relatude.Data.Temp/`, by either spelling, out of the build and the publish itself, in a project that references it directly or through
 another package. A data folder elsewhere in the project needs the same in the project file, as the
 project types of `relatude new` write it for the folders they use:
 
 ```xml
 <PropertyGroup>
-  <DefaultItemExcludes>$(DefaultItemExcludes);relatude.data\**;relatude.data.temp\**</DefaultItemExcludes>
+  <DefaultItemExcludes>$(DefaultItemExcludes);Relatude.Data\**;Relatude.Data.Temp\**</DefaultItemExcludes>
 </PropertyGroup>
 ```
 
-Check the publish folder before the first deployment: `relatude.settings/relatude.db.json` must be
-there, and `relatude.data/` must not. A server that finds no settings file creates one that uses the
+Check the publish folder before the first deployment: `Relatude.Settings/relatude.db.json` must be
+there, and `Relatude.Data/` must not. A server that finds no settings file creates one that uses the
 bundled demo model. So a database full of `Relatude.DB.Demo.Models` types means the deployment left
-`relatude.settings/` behind.
+`Relatude.Settings/` behind.
 
 #### On a server
 
-**A deployment leaves the data alone.** It replaces the code, `relatude.settings/` and the appsettings
-files, but nothing in the data folder, which is `relatude.data/` in the application's folder by
+**A deployment leaves the data alone.** It replaces the code, `Relatude.Settings/` and the appsettings
+files, but nothing in the data folder, which is `Relatude.Data/` in the application's folder by
 default. That works on a virtual machine, under IIS or on Azure App Service, as long as the deployment
 never deletes files it did not put there: turn off *Remove additional files at destination*, and keep
-`relatude.data/` out of an `rsync --delete`. Two other setups are common:
+`Relatude.Data/` out of an `rsync --delete`. Two other setups are common:
 
-- **In a container**, mount a volume at `relatude.data/` below the content root. The image carries the
-  code and `relatude.settings/`, and the volume carries the installation.
+- **In a container**, mount a volume at `Relatude.Data/` below the content root, such as
+  `/app/Relatude.Data` for an image whose application is in `/app`. The image carries the code and
+  `Relatude.Settings/`, and the volume carries the installation.
 - **On Azure Blob storage** (an `IOSettings` entry of type `AzureBlobStorage` for `IoDatabase`), the
   database and its `overrides/` live in the blob container, and the application's folder holds only
   what was deployed. Use this with deployment slots: a swap exchanges the slots' folders, so a
@@ -3274,7 +3285,7 @@ GraphQL endpoints changed on a server are kept on THIS SERVER, in the data folde
 deployment, and each deployment's SHARED files still apply beneath them.
 
 **A move to SHARED on a server does not last.** Every **Move to shared** writes into
-`relatude.settings/`, and so does activating a model change in a `RuntimeTypes` source whose
+`Relatude.Settings/`, and so does activating a model change in a `RuntimeTypes` source whose
 `Filepath` is in the application's folder. On a server those files are the deployed copy, which the
 next deployment (or the next container) replaces. The moved entries have left the overrides file too,
 so they are lost. The dialogs warn about this outside the Development environment. Bring a change into
@@ -3287,7 +3298,7 @@ sources. Each entry shows what the application's file has and what it would have
 download a zip. It holds:
 
 - each of the application's own files with the chosen changes in it, at its path in the project, such
-  as `relatude.settings/relatude.db.json` or `relatude.settings/logs/requests.json`. A file is the
+  as `Relatude.Settings/relatude.db.json` or `Relatude.Settings/logs/requests.json`. A file is the
   installation's copy with the changes merged in, as **Move to shared** would write it.
 - `relatude-changes.md`, which says what each file holds, which files to delete by hand (a log or
   endpoint removed on the installation), and which files hold secrets.
@@ -3297,7 +3308,7 @@ Nothing on the server changes. Unzip the files over the project, review the diff
 Entries set by the configuration section are listed but never exported. Secrets are not selected at
 first: a secret chosen anyway is written into the file in plain text, so move it into configuration
 before you commit. `relatude.db.json` is written without its comments. A `RuntimeTypes` source
-without a `Filepath` keeps its files in `relatude.data/`, so give the source a `Filepath` in the
+without a `Filepath` keeps its files in `Relatude.Data/`, so give the source a `Filepath` in the
 project first.
 
 **Overrides that the shared files now match are removed at start.** When an installation starts on
@@ -3307,7 +3318,7 @@ are cleaned when their database opens. A marker that removes a definition the sh
 has is removed too. Each removal is written to the log. An entry set by configuration is never
 removed, and runtime types are never touched.
 
-**A restored data folder brings its changes along.** Production's `relatude.data/` restored on a test
+**A restored data folder brings its changes along.** Production's `Relatude.Data/` restored on a test
 server brings production's settings, datamodel overrides, log definitions and GraphQL endpoints with
 it, on THIS SERVER. Look through the **Move to shared** dialogs after such a restore.
 
@@ -3386,7 +3397,8 @@ builder.AddRelatudeDB(options => {
     // applied at every start, locked on the settings pages, never saved to a file
     options.OnServerSettingsInit = s => s.TokenCookieName = "MyToken";
 
-    options.OnDatamodelInit = (dm, database) => dm.AddNamespace<IVenue>();
+    // the application's *.Relatude.Models types are added with no call; add others here
+    options.OnDatamodelInit = (dm, database) => dm.AddNamespace<ITicket>();
     options.OnStoreInit = db => db.RegisterTransactionPlugin(new AuditPlugin());
     options.OnStoreOpenBackground = db => Seeder.SeedIfEmpty(db);
 });
@@ -3395,14 +3407,15 @@ builder.AddRelatudeDB(options => {
 | Option | What it does |
 |---|---|
 | `FileConverters` | Your own file converters, tried before the built-in image and video converters. |
-| `DefaultDataFolderPath` | The root data folder, relative to the content root or absolute. Default: the content root. `relatude.settings/` and `relatude.data/` are below it. |
-| `DefaultTempFolderPath` | The scratch folder for uploads and conversions, emptied at every start. Default: `relatude.data.temp` below the content root. |
+| `DefaultDataFolderPath` | The root data folder, relative to the content root or absolute. Default: the content root. `Relatude.Settings/` and `Relatude.Data/` are below it. |
+| `DefaultTempFolderPath` | The scratch folder for uploads and conversions, emptied at every start. Default: `Relatude.Data.Temp` below the content root. |
 | `SettingsLoader` | An `ISettingsLoader` that reads and writes the settings somewhere other than `relatude.db.json`. |
 | `ConfigurationSectionName` | The configuration section merged over the settings. Default `RelatudeDB`; `null` turns it off. |
 | `UseSettingsOverridesFile` | `false` makes the settings pages write `relatude.db.json` instead of the overrides file. Default `true`. |
 | `SettingsOverridesFilePath` | Keeps `relatude.db.overrides.json` at this path on disk instead of with the default database. |
 | `CustomSettings`, `AddCustomSettings(…)` | The sets of custom settings ([above](#settings-of-your-own-custom-settings)). |
 | `CreateUrlManager` | Makes each database's URL manager ([§18](#18-urls-and-the-url-manager)). |
+| `ModelsByConvention` | Adds the application's own types in `…Relatude.Models` namespaces to every datamodel ([Models by convention](#models-by-convention)). Default `true`. |
 
 The callbacks run in this order. The two settings callbacks of a database run when the settings are
 loaded: at start, at a soft restart, and for a database added in the admin UI. The ones after them run
@@ -3414,7 +3427,7 @@ change is activated in the admin UI.
 | `OnServerSettingsInit(settings)` | after the settings files and configuration are merged, before any database opens | server settings set by code, the database list |
 | `OnContainerSettingsInit(database)` | per database, when the settings are loaded | storage providers, file stores, model sources |
 | `OnStoreSettingsInit(localSettings, database)` | per database, when the settings are loaded | the engine settings (`LocalSettings`) |
-| `OnDatamodelInit(datamodel, database)` | after the model sources have loaded, before the store is made | adding types from code |
+| `OnDatamodelInit(datamodel, database)` | after the model sources and the models by convention are added, before the store is made | adding types from code |
 | `OnStoreInit(store)` | the store is made but not open | transaction plugins, task runners |
 | `OnStoreOpen(store)` | the store is open; requests wait for it | light work only |
 | `OnStoreOpenBackground(store)` | the store is open, on a thread-pool thread | seeding, warm-up |
@@ -3503,22 +3516,85 @@ An application can also open the admin UI on a type or a property in the datamod
 changes, so a window it is open in moves to the next place without loading again. It still asks for
 its own sign-in.
 
-### Two ways to register a datamodel
+### Three ways to register a datamodel
 
-Register model types in code with `OnDatamodelInit`, or as datamodel sources in `relatude.db.json`.
-The two add up: the server loads the sources first, then runs `OnDatamodelInit` on the same
-`Datamodel`.
+The application's own models are found by their namespace, with no code. Other model types are added
+in code with `OnDatamodelInit`, or as datamodel sources in `relatude.db.json`. The three add up: the
+server loads the sources first, then adds the models it finds by convention, then runs
+`OnDatamodelInit` on the same `Datamodel`.
 
-**In `Program.cs`**, the usual choice when the model ships with the application. It is refactor-safe,
-and a mistake fails at compile time:
+#### Models by convention
+
+Keep the model in a folder named `Relatude.Models` in the project. Its default namespace is then
+`MyApp.Relatude.Models`, and at every start the server adds every class and interface in it to every
+database's datamodel:
+
+```csharp
+// Relatude.Models/IVenue.cs
+using Relatude.DB.Nodes;
+
+namespace VenueApp.Relatude.Models;
+
+public interface IVenue : IName {
+    [StringProperty(Indexed = true)]
+    string City { get; set; }
+}
+```
+
+A namespace counts when it has the parts `Relatude.Models` or `Models.Relatude` next to each other,
+after at least one part of the application's own: `VenueApp.Relatude.Models`,
+`VenueApp.Relatude.Models.Blocks` and `VenueApp.Models.Relatude` all do, `Relatude.Models` alone does
+not. `DatamodelExtensions.IsModelNamespace(ns)` is the test.
+
+- **Only models go there.** Every class and interface in such a namespace becomes a node type or a
+  relation. Keep view models, form models and helpers in another namespace.
+- **Only the application's own assembly is searched.** For a class library that holds models, call
+  `dm.AddModelsByConvention(typeof(IVenue).Assembly)` in `OnDatamodelInit`.
+- **`options.ModelsByConvention = false`** turns it off, for an application that registers everything
+  itself.
+- A datamodel source in `relatude.db.json` may name the same namespace too, as the one `relatude new`
+  writes does. The admin UI lists the types under that source. They are part of the datamodel either
+  way: a type added twice is added once.
+
+**Good to know.** Inside an application whose namespace has a part named `Relatude`
+(`VenueApp.Relatude.Models`), the word `Relatude` written in the application's own namespaces means
+`VenueApp.Relatude`. A `using Relatude.DB.Nodes;` line at the top of a file, above its `namespace`
+line, works as always, and so do `@using` lines in MVC views. A full name written in code needs
+`global::`, as in `global::Relatude.DB.Nodes.NodeStore`, and so does a using that sits inside the
+namespace, as in Razor Pages and Blazor components: `@using global::Relatude.DB.Web`. With
+`ImplicitUsings` on, the `Relatude.DB.Server` package adds global usings for `Relatude.DB.Common`,
+`Relatude.DB.Datamodels`, `Relatude.DB.Nodes`, `Relatude.DB.Web` and `Relatude.DB.Web.Models`, so most
+files need no using for them. `<RelatudeGlobalUsings>false</RelatudeGlobalUsings>` in the project file
+leaves them out.
+
+**Moving models you have into `Relatude.Models`.** A type's id, and the ids of its properties, are
+made from its full name unless an attribute pins them. A type moved to another namespace gets new ids,
+and the database no longer finds its nodes. So pin each type to the id it has, then move it:
+
+```csharp
+[Node(Id = "3ad77060-788d-21b2-31c1-4305dcae3437")]   // the id the admin UI shows for the type
+public interface IVenue : IName { … }
+
+[Relation(Id = "9c41d0e2-5a7b-4f13-8e60-2b9d7c1a4f08")]
+public class VenueEvents : OneToMany<IVenue, IEvent> { … }
+```
+
+The admin UI's datamodel page shows each type's and relation's id. Pin them all, start the
+application once to check that every node is still there, then move the files.
+
+#### Models in code
+
+**In `Program.cs`**, for model types outside the convention's namespaces: a class library's, or
+namespaces of other names. It is refactor-safe, and a mistake fails at compile time:
 
 ```csharp
 options.OnDatamodelInit = (dm, database) => {
     dm.AddNamespace<ISystemUser>();  // the engine's own model: users, groups, cultures, IName
-    dm.AddNamespace<IVenue>();       // every node and relation type in IVenue's namespace
-    dm.Add<IEvent>();                // one type, and the types it references (not embedded ones)
-    dm.Add(typeof(IAttendee));
-    dm.AddAssembly(typeof(IVenue).Assembly, "VenueApp.Models.*");   // a namespace pattern
+    dm.AddNamespace<ITicket>();      // every node and relation type in ITicket's namespace
+    dm.Add<IInvoice>();              // one type, and the types it references (not embedded ones)
+    dm.Add(typeof(IReceipt));
+    dm.AddAssembly(typeof(ITicket).Assembly, "Ticketing.*.Models");   // a namespace pattern
+    dm.AddModelsByConvention(typeof(ITicket).Assembly);   // a class library's *.Relatude.Models
 };
 ```
 
@@ -3541,6 +3617,8 @@ options.OnDatamodelInit = (dm, database) => {
 };
 ```
 
+#### Models in relatude.db.json
+
 **In `relatude.db.json`**, when the model must change without a rebuild, or differs between
 deployments of the same build. You can also edit the sources in the admin UI, on the database's
 **Settings → Data model → Model sources**.
@@ -3552,7 +3630,7 @@ deployments of the same build. You can also edit the sources in the admin UI, on
     "Name": "VenueApp",
     "Type": "CompiledTypes",
     "Reference": "VenueApp",           // the assembly; empty means the application itself
-    "Namespace": "VenueApp.Models.*"   // required: one namespace, or a pattern
+    "Namespace": "VenueApp.Relatude.Models.*"   // required: one namespace, or a pattern
   },
   {
     "Id": "ff05…",
@@ -3579,8 +3657,8 @@ There are two kinds of source:
 | `Name` | A label for the admin UI and error messages. |
 | `Type` | `CompiledTypes` or `RuntimeTypes`. |
 | `Reference` | `CompiledTypes`: the assembly name, without `.dll`. Empty is the entry assembly, the application itself. |
-| `Namespace` | `CompiledTypes`, required: one namespace or a pattern. `VenueApp.Models.*` takes `VenueApp.Models` and every namespace under it; `VenueApp.*.Models` takes `VenueApp.Web.Models` and `VenueApp.Api.Models`. |
-| `Filepath` | `RuntimeTypes`: a `.json` file, or a folder searched recursively. Empty is a folder of the source's own, `relatude.data/modelsources/{Name}`. |
+| `Namespace` | `CompiledTypes`, required: one namespace or a pattern. `VenueApp.Relatude.Models.*` takes `VenueApp.Relatude.Models` and every namespace under it; `VenueApp.*.Models` takes `VenueApp.Web.Models` and `VenueApp.Api.Models`. |
+| `Filepath` | `RuntimeTypes`: a `.json` file, or a folder searched recursively. Empty is a folder of the source's own, `Relatude.Data/modelsources/{Name}`. |
 | `FileIO` | `RuntimeTypes`: the id of a storage provider to read the model from instead of disk, for a model kept in blob storage. `Reference` then names the file. |
 | `SourceCodePath` | `CompiledTypes`: the folder of the model's C# files, for the model editor. |
 | `GenerateModelFile` | `CompiledTypes`: the model editor owns `SourceCodePath` and generates its files. Default `false`. |
@@ -3785,7 +3863,8 @@ app.Services.GetRequiredService<OperationRegistry>().Register(new Operation {
 ### Programmatic / embedded
 
 Outside the server (in tests, an embedded store or an import tool), build the `Datamodel` yourself
-with the same methods, then open a store on it:
+with the same methods, then open a store on it. Nothing is added by convention there; call
+`datamodel.AddModelsByConvention(assembly)` for that:
 
 ```csharp
 var datamodel = new Datamodel();
@@ -6707,6 +6786,10 @@ relatude help
 The tool needs the .NET 11 runtime. It binds your model types to its own copy of Relatude.DB, so keep
 the tool on the same version as the Relatude.DB packages your project uses.
 
+The tool does not include the SQLite and Lucene engines, to keep it small. It does not open a database set
+up to use them, for indexes, the task queue or the AI cache. Commands that only read the model, such as
+`schema`, `validate`, `codegen` and `settings`, work on any project.
+
 ### A typical session
 
 Create a content website, give it a model, and look at it from the outside:
@@ -6714,7 +6797,7 @@ Create a content website, give it a model, and look at it from the outside:
 ```bash
 relatude new MyShop --projecttype csharp_web_mvc
 cd MyShop
-# add a Product class to Models/ (Models/README.md shows one), then build:
+# add a Product class to Relatude.Models/ (its README.md shows one), then build:
 dotnet build
 relatude validate                    # will the model build at startup?
 relatude schema                      # the node types, properties and relations
@@ -6724,7 +6807,7 @@ relatude info                        # node counts and file sizes
 dotnet run                           # start the site; stop it before you use the tool again
 ```
 
-The commands find `relatude.settings/relatude.db.json` from the current folder, and the model in the
+The commands find `Relatude.Settings/relatude.db.json` from the current folder, and the model in the
 newest build under `bin/`, so build again after you change the model. The single quotes around the
 JSON are bash quoting; in other shells, put the JSON in a file and pass `--file products.json`.
 
@@ -6733,7 +6816,7 @@ JSON are bash quoting; in other shells, put the JSON in a file and pass `--file 
 | Command | What it does |
 |---|---|
 | `new` | Create a new application: an API with a React client, or an MVC website |
-| `init` | Write `relatude.settings/relatude.db.json` into an existing application |
+| `init` | Write `Relatude.Settings/relatude.db.json` into an existing application |
 | `info` | Report the database's state, node counts per type, file sizes and log status |
 | `schema` | Print the datamodel: node types, properties, relations and ids |
 | `query` | Run a query and print the result as JSON |
@@ -6746,6 +6829,7 @@ JSON are bash quoting; in other shells, put the JSON in a file and pass `--file 
 | `revert` | Delete every transaction after a timestamp |
 | `maintenance` | Flush, truncate the log, save state, update or clear caches, back up, rebuild indexes |
 | `version` | Print the Relatude.DB version the tool was built against |
+| `ui` | Open the tool as a page in the browser, to publish a site to Relatude hosting |
 | `help` | Describe the commands |
 
 `relatude help <command>` (or `relatude <command> --help`) describes one command and its options.
@@ -6764,13 +6848,13 @@ relatude query "Product.Where(p => p.Price > 100).OrderBy(p => p.Name).Take(10)"
 relatude query "Article.WhereSearch(\"backpack\").Page(0, 20)"
 relatude query "Product.Where(p => p.Name == Name).Take(5)" --param Name=Rucksack
 
-relatude codegen --out Models/Model.g.cs # the model as C#, with every id spelled out
-relatude codegen --out-dir Models        # one file per node type and relation
+relatude codegen --out Relatude.Models/Model.g.cs   # the model as C#, every id spelled out
+relatude codegen --out-dir Relatude.Models          # one file per node type and relation
 relatude codegen --no-attributes         # plain interfaces
 
 relatude validate                        # what would break at startup, and what to worry about
 relatude settings                        # relatude.db.json resolved, without secrets
-relatude init --namespace MyApp.Models   # write relatude.settings/relatude.db.json
+relatude init --namespace MyApp.Relatude.Models   # write Relatude.Settings/relatude.db.json
 
 relatude new --list-types                # the project types and what each is suited for
 relatude new MyApp                       # default type: Backend (API + Relatude.DB) + Client (React)
@@ -6795,22 +6879,47 @@ relatude maintenance clear-cache         # drop the in-memory caches
 relatude maintenance reset-indexes --yes # delete state and index files, rebuild from the log
 ```
 
+### Publishing to Relatude hosting
+
+`relatude ui` opens the tool as a page in your browser. It publishes a site to Relatude hosting:
+
+```bash
+cd MySite
+relatude ui            # or: relatude ui path/to/MySite
+```
+
+The page takes you through three steps:
+
+1. **Connect.** Paste a personal key, which you make in the portal under Hosting, Keys. The tool keeps
+   it in your user folder, never in the project, so it does not end up in a repository.
+2. **Choose the app.** Pick one of your apps on hosting, or make a new one on one of your servers, with
+   the license the site runs under.
+3. **Publish.** The tool runs `dotnet publish` in Release, zips the output and sends it to the app.
+   The page follows the deployment until the site is live, and links to it.
+
+Your local database is not sent: the site on hosting has its own, which a deployment never touches.
+The tool remembers which app each project publishes to, so the next time it is one click.
+
+The page is served from your computer alone, on `127.0.0.1`, and only to the address the command
+prints, which holds a token of its own. `--port` chooses the port, `--no-browser` prints the address
+without opening it, and Ctrl+C stops the tool.
+
 ### Finding the database and the model
 
 Most commands start from the database's `relatude.db.json` (see
 [section 12](#12-registering-the-model--the-admin-ui)). The tool looks for
-`relatude.settings/relatude.db.json` in the current folder and in the folders above it. You can also
+`Relatude.Settings/relatude.db.json` in the current folder and in the folders above it. You can also
 point at it:
 
 ```bash
 relatude info                            # nearest relatude.db.json, from here upwards
 relatude info --project ../MyApp         # application folder or .csproj
-relatude info --settings /srv/app/relatude.settings/relatude.db.json
+relatude info --settings /srv/app/Relatude.Settings/relatude.db.json
 relatude info --store "Reporting"        # when the file holds more than one database
 ```
 
 The tool resolves the settings as the server does. Relative paths resolve against the folder that
-holds `relatude.settings/`. The admin UI's changes (`relatude.db.overrides.json`) apply, and so does
+holds `Relatude.Settings/`. The admin UI's changes (`relatude.db.overrides.json`) apply, and so does
 the `RelatudeDB` section of `appsettings.json`, `appsettings.{environment}.json` and environment
 variables. `--environment` picks the environment; the default comes from `DOTNET_ENVIRONMENT` or
 `ASPNETCORE_ENVIRONMENT`, else `Production`. Three more options change how the settings are read:
@@ -6823,8 +6932,10 @@ variables. `--environment` picks the environment; the default comes from `DOTNET
 
 The datamodel is not stored in the database files. It lives in your code, so the tool loads it. By
 default it follows the `DatamodelSources` in `relatude.db.json` and loads your assemblies from the
-newest build output under `bin/`, so build the project first. These options change where the model
-comes from:
+newest build output under `bin/`, so build the project first. Like the server, it also adds the types
+your project's own assembly has in a namespace with `Relatude.Models` or `Models.Relatude` in it, and
+the model of Relatude.CMS or Relatude.DB.Web when the project references one, which a site adds in
+code. `--no-convention` leaves those out. These options change where the model comes from:
 
 | Option | What it does |
 |---|---|
@@ -6854,9 +6965,12 @@ nothing. `--projecttype` picks the kind of application:
 Both need the .NET 11 SDK, and the React type also needs Node.js 20 or newer.
 `relatude new --list-types` prints the same list, and `--json` makes it machine readable.
 
-Each project has a README that says how to run it and where models, pages or endpoints go. Its
-`relatude.settings/relatude.db.json` points at the `MyApp.Models` namespace, so every class you add
-to the `Models` folder of the C# project becomes a node type.
+Each project has a README that says how to run it and where models, pages or endpoints go. Models go
+in the `Relatude.Models/` folder of the C# project, in the namespace `MyApp.Relatude.Models`, so every
+class and interface you add there becomes a node type at the next start
+([Models by convention](#models-by-convention)). `Relatude.Settings/relatude.db.json` also names that
+namespace as a datamodel source, which is where the admin UI lists those types, and the database
+keeps its data in `Relatude.Data/`.
 
 - `--user` and `--password` set the admin UI login. On localhost you can leave them out.
 - `--out <folder>` writes somewhere other than `./MyApp`. `--force` writes into a folder that is
@@ -6997,10 +7111,10 @@ the log instead. The activity logs' keys are taken: `system`, `query`, `transact
 **Where definitions are kept.** A definition is a `<key>.json` file in one of two folders, like
 everything the admin UI edits:
 
-- **SHARED** is `relatude.settings/logs/`, part of the application: kept in source control and
+- **SHARED** is `Relatude.Settings/logs/`, part of the application: kept in source control and
   deployed with it. A database with a short name (`ShortName`,
-  [§12.1](#121-every-setting-in-relatudedbjson)) uses `relatude.settings/<short name>/logs/`.
-- **THIS SERVER** is `overrides/logs/` on the database's storage, `relatude.data/overrides/logs/` by
+  [§12.1](#121-every-setting-in-relatudedbjson)) uses `Relatude.Settings/<short name>/logs/`.
+- **THIS SERVER** is `overrides/logs/` on the database's storage, `Relatude.Data/overrides/logs/` by
   default. The Logs page, `CustomLogs.Create` and `CustomLogs.Update` save here. A definition here
   replaces the SHARED one with the same key. Deleting a SHARED log writes a marker here that removes
   it on this installation.
@@ -7555,10 +7669,10 @@ across databases. While the database is not open, the url answers `503`.
 An endpoint is a JSON file, `<name>.json`, kept in one of two places like the other definitions
 the admin UI edits ([§12.2](#122-what-goes-where-source-control-deployment-and-appsettings)):
 
-- **SHARED**: `relatude.settings/graphql/`, or `relatude.settings/<ShortName>/graphql/` for a
+- **SHARED**: `Relatude.Settings/graphql/`, or `Relatude.Settings/<ShortName>/graphql/` for a
   database with a short name. Commit it and deploy it with the application.
 - **THIS SERVER**: `overrides/graphql/` on the database's storage, which is
-  `relatude.data/overrides/graphql/` by default. The API page saves here, and an endpoint here
+  `Relatude.Data/overrides/graphql/` by default. The API page saves here, and an endpoint here
   replaces the SHARED one with the same id.
 
 **Move to shared** on the API page moves endpoints into SHARED. Every `.json` file in either folder
@@ -9233,7 +9347,7 @@ The calls are in the global namespace, so they need no `using`. `MapRelatudeWeb(
 
 With this setup the site:
 
-- keeps its database in `relatude.data/` and its settings in `relatude.settings/relatude.db.json`,
+- keeps its database in `Relatude.Data/` and its settings in `Relatude.Settings/relatude.db.json`,
   both in the project folder, and creates them on the first start
   ([chapter 12](#12-registering-the-model--the-admin-ui));
 - serves the admin UI at `/relatude.db`;
@@ -9244,14 +9358,16 @@ With this setup the site:
 
 ### A first page
 
-A page needs three more pieces: a content type, its registration, and something to render it.
+A page needs three more pieces: a content type, the page model it builds on, and something to render
+it. Content types go in the folder `Relatude.Models`, whose namespace makes them part of the datamodel
+with no registration ([Registering content types](#registering-content-types)).
 
 ```csharp
-// Models/IArticle.cs: a content type is an interface; Relatude.DB writes the class
+// Relatude.Models/IArticle.cs: a content type is an interface; Relatude.DB writes the class
 using Relatude.DB.Nodes;
 using Relatude.DB.Web.Models;
 
-namespace BikeShop.Models;
+namespace BikeShop.Relatude.Models;
 
 public interface IArticle : IPage {
     [HtmlProperty] string Body { get; set; }
@@ -9260,13 +9376,12 @@ public interface IArticle : IPage {
 
 ```csharp
 // Program.cs
-using BikeShop.Models;
+using BikeShop.Relatude.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddRelatudeDB(o => o.OnDatamodelInit = (dm, _) => {
     dm.AddWebModel();       // IItem, IPage, the templates and what they build on
-    dm.Add<IArticle>();     // the site's own types
-});
+});                         // the site's own types in BikeShop.Relatude.Models need no call
 builder.AddRelatudeWeb()
     .AddMvcRendering()
     .AddRendering(o => o.RenderRazorView<IArticle>());   // articles render with the view "Article"
@@ -9279,7 +9394,7 @@ app.Run();
 
 ```cshtml
 @* Views/Shared/Article.cshtml *@
-@using BikeShop.Models
+@using BikeShop.Relatude.Models
 @model IArticle
 <h1>@Model.Name</h1>
 @Html.Raw(Model.Body)
@@ -9316,7 +9431,7 @@ yourself, before or after, as often as you like. A site uses these most:
 | `CreateUrlManager` | shape the URLs: the page tree below the sites, their domains ([chapter 40](#40-pages-addresses-and-urls)) | `_ => SiteUrls.Manager()` |
 | `OnStoreInit` | register transaction plugins and task runners before the store opens | `db => db.RegisterTransactionPlugin(new PageAddressPlugin())` |
 | `OnStoreOpenBackground` | seed content and warm caches after the store opens, off the request path | `db => Seeder.SeedIfEmpty(db)` |
-| `DefaultDataFolderPath` | keep `relatude.data/` and `relatude.settings/` outside the project folder | `"D:/sites/bikeshop"` |
+| `DefaultDataFolderPath` | keep `Relatude.Data/` and `Relatude.Settings/` outside the project folder | `"D:/sites/bikeshop"` |
 
 [Options and events in Program.cs](#options-and-events-in-programcs) lists the rest, and
 [A library hooks in with services, not callbacks](#a-library-hooks-in-with-services-not-callbacks)
@@ -9324,8 +9439,15 @@ says how a library adds its own types, plugins and seeds without them.
 
 #### Registering content types
 
-Register content types in code, as above, or as *datamodel sources* in the admin UI. The two add up:
-the sources load first, then `OnDatamodelInit` runs.
+A site's own content types are found by their namespace. Every class and interface of the site's
+assembly in a namespace with the parts `Relatude.Models` next to each other, after a part of the
+site's own, is added to the datamodel at every start: `BikeShop.Relatude.Models`,
+`BikeShop.Relatude.Models.Blocks`. So keep them in a folder named `Relatude.Models` and write no
+registration code. Every class and interface there becomes a node type or a relation, so keep view
+models and form models in another folder ([Models by convention](#models-by-convention)).
+
+Other types are registered in code, or as *datamodel sources* in the admin UI. They add up: the
+sources load first, then the types found by convention are added, then `OnDatamodelInit` runs.
 
 In code:
 
@@ -9334,8 +9456,38 @@ In code:
   - the users and groups, `IWebUser` and `IWebUserGroup`;
   - the Relatude.DB types all of these build on, `Relatude.DB.Native.Models` (`IId`, `IName`,
     users, groups, collections, cultures).
-- `dm.AddNamespace<IArticle>()` adds every type in the namespace of `IArticle`. `dm.Add<IArticle>()`
-  adds that type and the types it refers to.
+- `dm.AddNamespace<IProduct>()` adds every type in the namespace of `IProduct`, for types outside
+  `Relatude.Models`. `dm.Add<IProduct>()` adds that type and the types it refers to.
+- `dm.AddModelsByConvention(typeof(IProduct).Assembly)` adds a class library's types in its own
+  `…Relatude.Models` namespaces.
+
+**Good to know: the word `Relatude` in a site's code.** In a site whose namespace has a part named
+`Relatude` (`BikeShop.Relatude.Models`), the word `Relatude` written inside the site's own namespaces
+means `BikeShop.Relatude`. What works as always:
+
+- `using Relatude.DB.Web;` lines at the top of a `.cs` file, above its `namespace` line;
+- `@using Relatude.DB.Web` lines in MVC views and `_ViewImports.cshtml`.
+
+What needs `global::`:
+
+- `@using` lines in Razor Pages and Blazor components: `@using global::Relatude.DB.Web`;
+- a full name written in code: `global::Relatude.DB.Nodes.NodeStore`.
+
+With `ImplicitUsings` on, the `Relatude.DB.Server` package adds global usings for
+`Relatude.DB.Common`, `Relatude.DB.Datamodels`, `Relatude.DB.Nodes`, `Relatude.DB.Web` and
+`Relatude.DB.Web.Models`, so most files need no using for them at all.
+`<RelatudeGlobalUsings>false</RelatudeGlobalUsings>` in the project file leaves them out.
+
+**Moving content types you have into `Relatude.Models`.** A type's id, and its properties' ids, are
+made from its full name unless `[Node(Id = "…")]` pins it (a relation: `[Relation(Id = "…")]`). A type
+moved to another namespace without a pinned id gets new ids, and the database no longer finds its
+nodes. The admin UI's datamodel page shows each type's id: pin every type and relation to the id it
+has, then move the files into `Relatude.Models` and change their namespace.
+
+```csharp
+[Node(Id = "6f1e2c9a-0b47-4d8e-9a3f-5c7d1e2b4a60")]   // the id it had in BikeShop.Models
+public interface IArticle : IPage { … }
+```
 
 A datamodel source takes the node types of one namespace in one assembly, so the page model and the
 Relatude.DB types it builds on each need a source of their own:
@@ -9344,11 +9496,11 @@ Relatude.DB types it builds on each need a source of their own:
 "DatamodelSources": [
   { "Id": "<unique guid>", "Name": "Native",    "Namespace": "Relatude.DB.Native.Models", "Type": "CompiledTypes", "Reference": "Relatude.DB.NodeStore" },
   { "Id": "<unique guid>", "Name": "Web",       "Namespace": "Relatude.DB.Web.Models",    "Type": "CompiledTypes", "Reference": "Relatude.DB.Web" },
-  { "Id": "<unique guid>", "Name": "Bike shop", "Namespace": "BikeShop.Models",           "Type": "CompiledTypes", "Reference": null }
+  { "Id": "<unique guid>", "Name": "Bike shop", "Namespace": "BikeShop.Relatude.Models",           "Type": "CompiledTypes", "Reference": null }
 ]
 ```
 
-[Two ways to register a datamodel](#two-ways-to-register-a-datamodel) has the rules: every source
+[Three ways to register a datamodel](#three-ways-to-register-a-datamodel) has the rules: every source
 needs a unique `Id`, and every base interface of a type must be in the datamodel, or the store does
 not start.
 
@@ -9550,7 +9702,7 @@ selector. Its page types are `IHomePage : ISite` (a site, at the top of its page
 `ISectionPage`, `IProductPage` (with a `bool InStock`) and `ILandingPage`, each an `IPage`.
 
 ```csharp
-using BikeShop.Models;
+using BikeShop.Relatude.Models;
 using Relatude.DB.Web;
 using Relatude.DB.Web.Models;
 using Relatude.DB.Web.Rendering;
@@ -9562,8 +9714,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddRelatudeDB(o => {
     o.OnDatamodelInit = (dm, _) => {
         dm.AddWebModel();                            // pages, their tree (RTree) and templates
-        dm.AddNamespace<IHomePage>();                // the site's page types
-    };
+    };                                               // the page types in BikeShop.Relatude.Models need no call
     o.CreateUrlManager = _ => SiteUrls.Manager();   // /products/bikes/trail-one, below the site
     o.OnStoreOpenBackground = db => {                // the home page, on the first start
         if (!db.TryGet<IHomePage>(homeId, out _)) db.CreateAndInsert<IHomePage>(h => h.Name = "Home", homeId);
@@ -9707,7 +9858,7 @@ A site declares its own content types on top of them:
 using Relatude.DB.Nodes;
 using Relatude.DB.Web.Models;
 
-namespace BikeShop.Models;
+namespace BikeShop.Relatude.Models;
 
 public interface IArticle : IPage {
     string Intro { get; set; }
@@ -10573,7 +10724,7 @@ such as `@inject RelatudeRequest Current` for the visitor's store.
 
 ```cshtml
 @* Views/Shared/Article.cshtml, from RenderRazorView<IArticle>() or a view template *@
-@using BikeShop.Models
+@using BikeShop.Relatude.Models
 @model IArticle
 
 <article>
@@ -10586,7 +10737,7 @@ such as `@inject RelatudeRequest Current` for the visitor's store.
 Put the namespaces the views share in `Views/_ViewImports.cshtml`:
 
 ```cshtml
-@using BikeShop.Models
+@using BikeShop.Relatude.Models
 @using Relatude.DB.Web
 @using Relatude.DB.Web.Models
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
@@ -10601,7 +10752,7 @@ usual.
 
 ```csharp
 using Microsoft.AspNetCore.Mvc;
-using BikeShop.Models;
+using BikeShop.Relatude.Models;
 using Relatude.DB.Web;
 using Relatude.DB.Web.Rendering;
 
@@ -10633,7 +10784,7 @@ A Razor Page is named by its path below `Pages/`. Its handler gets the page thro
 ```csharp
 // Pages/Landing.cshtml.cs, from RenderRazorPage<ILandingPage>("Landing") or a Razor Page template
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using BikeShop.Models;
+using BikeShop.Relatude.Models;
 using Relatude.DB.Web.Rendering;
 
 public class LandingModel : PageModel {
@@ -10655,6 +10806,11 @@ public class LandingModel : PageModel {
 page also keeps the route Razor Pages gives it, `/Landing`. Requested there it gets whatever
 content that URL addresses, usually none, so `[FromContent]` binds `null`. Handle that case, as
 above, or answer `NotFound()` from the handler.
+
+A Razor Page, and a Blazor component, reads its `@using` lines inside the site's namespace, where
+`Relatude` means `BikeShop.Relatude`. Write them with `global::`, as in
+`@using global::Relatude.DB.Web.Rendering`, or rely on the global usings the package adds
+([Good to know](#registering-content-types)).
 
 ## 44. Any IResult: Blazor, JSON and the rest
 
@@ -10681,7 +10837,7 @@ with no `@page`, and gets the page through a parameter named `Content`:
 
 ```razor
 @* Components/ArticlePage.razor *@
-@using BikeShop.Models
+@using BikeShop.Relatude.Models
 <PageTitle>@Content.Name</PageTitle>
 <h1>@Content.Name</h1>
 @((MarkupString)Content.Body)

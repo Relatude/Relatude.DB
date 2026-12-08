@@ -159,7 +159,7 @@ public partial class RelatudeDBServer {
     internal string RootDataFolderPath => _rootDataFolderPath;
     /// <summary>
     /// Where the settings are read from, for people: the file of the default loader relative to the root
-    /// data folder - relatude.settings/relatude.db.json, or an older place while a move out of the
+    /// data folder - Relatude.Settings/relatude.db.json, or an older place while a move out of the
     /// old place fails - unless the settings name a file of their own, as a custom loader's may.
     /// </summary>
     internal string SettingsFileDisplay {
@@ -169,7 +169,7 @@ public partial class RelatudeDBServer {
             return Defaults.SettingsFileName;
         }
     }
-    internal string DefaultSubDataFolderPath => Path.Combine(_rootDataFolderPath, Defaults.DataFolderPath);
+    internal string DefaultSubDataFolderPath => InstallationFolders.PathIn(_rootDataFolderPath, Defaults.DataFolderPath);
     public string ApiUrlRoot { get; private set; } = string.Empty;
     internal string ApiUrlPublic => ApiUrlRoot + "/auth/";
     RelatudeDBServerSettings _serverSettings = new() { Id = Guid.NewGuid(), Name = "Relatude.DB Server" };
@@ -206,6 +206,7 @@ public partial class RelatudeDBServer {
         _environmentName = app.Environment.EnvironmentName;
         registerCustomSettings(app.Services); // a definition that is wrong stops the start before anything is read
         _datamodelInitializers = [.. app.Services.GetServices<IDatamodelInitializer>()];
+        _applicationAssembly = applicationAssemblyOf(app.Environment.ApplicationName);
         _storeInitializers = [.. app.Services.GetServices<IStoreInitializer>()];
         _storeOpenHandlers = [.. app.Services.GetServices<IStoreOpenHandler>()];
         AdminUILinks = [.. app.Services.GetServices<IAdminUILink>()];
@@ -225,7 +226,7 @@ public partial class RelatudeDBServer {
         _rootDataFolderPath = dataFolderPath;
 
         if (tempFolderPath == null) {
-            tempFolderPath = Defaults.TempFolderPath;
+            tempFolderPath = InstallationFolders.NameIn(environmentRoot, Defaults.TempFolderPath);
             DataFolderMigration.RemoveLegacyTempFolder(environmentRoot, Log);
         }
         if (!Path.IsPathRooted(tempFolderPath)) tempFolderPath = environmentRoot.SuperPathCombine(tempFolderPath);
@@ -238,10 +239,10 @@ public partial class RelatudeDBServer {
         foreach (var file in tempFiles) {
             try { TempIO.DeleteFileIfItExists(file.KeyOf()); } catch { }
         }
-        // relatude.settings/relatude.db.json; one an older version kept elsewhere is moved there first
+        // Relatude.Settings/relatude.db.json; one an older version kept elsewhere is moved there first
         _settingsLoader = settings ?? new LocalSettingsLoaderFile(SettingsFileLocation.Find(_rootDataFolderPath,
             msg => { Log(msg); Console.WriteLine("relatude.db: " + msg); }, startupWarning));
-        // and the data folder an older version called relatude.db is relatude.data, before anything reads it
+        // and the data folder an older version called relatude.db is Relatude.Data, before anything reads it
         DataFolderMigration.Run(_rootDataFolderPath, (_settingsLoader as LocalSettingsLoaderFile)?.FilePath,
             msg => { Log(msg); Console.WriteLine("relatude.db: " + msg); }, startupWarning);
         if (tempCount == 0) Log("Loading settings using: " + _settingsLoader.GetType().FullName);
@@ -585,8 +586,25 @@ public partial class RelatudeDBServer {
         }
     }
     IDatamodelInitializer[] _datamodelInitializers = [];
+    System.Reflection.Assembly? _applicationAssembly;
+    static System.Reflection.Assembly? applicationAssemblyOf(string? name) {
+        try {
+            if (!string.IsNullOrEmpty(name)) return System.Reflection.Assembly.Load(new System.Reflection.AssemblyName(name));
+        } catch {
+            // a host named for no assembly: the one the process started in is the application's
+        }
+        return System.Reflection.Assembly.GetEntryAssembly();
+    }
     // A failure stops the open: a model left half built failed later on what it lacked, never saying why.
     internal void RaiseEventDatamodelInit(Datamodel datamodel, NodeStoreContainerSettingsBase containerSettings) {
+        if (Options?.ModelsByConvention != false && _applicationAssembly != null) {
+            try {
+                datamodel.AddModelsByConvention(_applicationAssembly);
+            } catch (Exception err) {
+                throw datamodelInitFailed("adding the models of " + _applicationAssembly.GetName().Name
+                    + " in its *.Relatude.Models.* and *.Models.Relatude.* namespaces", err);
+            }
+        }
         try {
             Options?.OnDatamodelInit?.Invoke(datamodel, containerSettings);
         } catch (Exception err) {
@@ -709,7 +727,7 @@ public class ServerOptions {
     /// <summary>
     /// Gets or sets the callback that is invoked when the server settings are initialized.
     /// This is called after SettingsLoader.ReadAsync() is called, and before any containers are opened.
-    /// The default settings loader reads relatude.settings/relatude.db.json below the root data folder, but can be overridden by setting the SettingsLoader property.
+    /// The default settings loader reads Relatude.Settings/relatude.db.json below the root data folder, but can be overridden by setting the SettingsLoader property.
     /// It is a good place to programmatically modify the server settings before any containers are opened.
     /// </summary>
     public Action<RelatudeDBServerSettings>? OnServerSettingsInit { get; set; }
@@ -717,7 +735,7 @@ public class ServerOptions {
     /// <summary>
     /// Gets or sets the callback that is invoked when the container settings are initialized.
     /// This is called after SettingsLoader.ReadAsync() is called, and before any containers are opened.
-    /// The default settings loader reads relatude.settings/relatude.db.json below the root data folder, but can be overridden by setting the SettingsLoader property.
+    /// The default settings loader reads Relatude.Settings/relatude.db.json below the root data folder, but can be overridden by setting the SettingsLoader property.
     /// It is a good place to programmatically modify the container settings before any containers are opened.
     /// </summary>
     public Action<NodeStoreContainerSettings>? OnContainerSettingsInit { get; set; }
@@ -725,7 +743,7 @@ public class ServerOptions {
     /// <summary>
     /// Gets or sets the callback that is invoked when the store settings are initialized.
     /// This is called after SettingsLoader.ReadAsync() is called, and before any containers are opened.
-    /// The default settings loader reads relatude.settings/relatude.db.json below the root data folder, but can be overridden by setting the SettingsLoader property.
+    /// The default settings loader reads Relatude.Settings/relatude.db.json below the root data folder, but can be overridden by setting the SettingsLoader property.
     /// It is a good place to programmatically modify the store settings before any containers are opened.
     /// </summary>
     public Action<SettingsLocal, NodeStoreContainerSettingsBase>? OnStoreSettingsInit { get; set; }
@@ -737,6 +755,14 @@ public class ServerOptions {
     /// A library adds its model types with an <see cref="IDatamodelInitializer"/> service instead, which runs after this.
     /// </summary>
     public Action<Datamodel, NodeStoreContainerSettingsBase>? OnDatamodelInit { get; set; }
+    /// <summary>
+    /// Whether the application's own models are added to every datamodel with no call: the types of the application's
+    /// assembly in a namespace with the parts <c>Relatude.Models</c> or <c>Models.Relatude</c>, as
+    /// <c>MySite.Relatude.Models</c> (<see cref="DatamodelExtensions.IsModelNamespace"/>), before
+    /// <see cref="OnDatamodelInit"/>. On unless turned off. Models elsewhere, and those of a class library, are added in
+    /// <see cref="OnDatamodelInit"/> (<c>dm.AddNamespace&lt;T&gt;()</c>, <c>dm.AddModelsByConvention(assembly)</c>).
+    /// </summary>
+    public bool ModelsByConvention { get; set; } = true;
     /// <summary>
     /// Callback that is triggered when a new database is initialized. 
     /// This is called every time a database is initialized, and before it it opened.
@@ -776,7 +802,7 @@ public class ServerOptions {
 
     /// <summary>
     /// Custom storage for server settings.
-    /// If not set, settings will be stored in relatude.settings/relatude.db.json below the root data folder
+    /// If not set, settings will be stored in Relatude.Settings/relatude.db.json below the root data folder
     /// (a relatude.db.json older versions kept in the root data folder itself is moved there at start).
     /// </summary>
     public ISettingsLoader? SettingsLoader { get; set; } = null;

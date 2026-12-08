@@ -282,7 +282,7 @@ export interface CustomLogsInfo {
   state: string;
   /** The IO provider the log folder is in, for downloading a log's files as they are. */
   ioId: string | null;
-  /** SHARED: where the definitions every installation has are kept, relatude.settings/[short name]/logs; null when there is none. */
+  /** SHARED: where the definitions every installation has are kept, Relatude.Settings/[short name]/logs; null when there is none. */
   settingsFolder: string | null;
   /** THIS SERVER: where a definition saved here is written, the overrides/logs folder in the database's data folder. */
   dataFolder: string;
@@ -290,7 +290,7 @@ export interface CustomLogsInfo {
   sources: Record<string, "settings" | "data">;
   /** what THIS SERVER holds: logs added, changed or taken away on this installation */
   dataEntries: CustomLogDataEntry[];
-  /** the application runs in the Development environment, where relatude.settings is usually the one in source control */
+  /** the application runs in the Development environment, where Relatude.Settings is usually the one in source control */
   development: boolean;
   environment: string;
   /** The keys of the database's activity logs, which a log defined here cannot take. */

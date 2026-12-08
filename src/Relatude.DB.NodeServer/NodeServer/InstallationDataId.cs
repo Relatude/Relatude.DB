@@ -81,7 +81,7 @@ sealed class InstallationDataId(RelatudeDBServer server) {
                 return new Found(null, place, err.Message);
             }
         }
-        var path = Path.GetFullPath(Path.Combine(server.RootDataFolderPath, FallbackRelativePath));
+        var path = Path.GetFullPath(InstallationFolders.PathIn(server.RootDataFolderPath, FallbackRelativePath));
         try {
             var id = readOrCreate(
                 () => File.Exists(path) ? FileOpenRetry.Open(path, () => File.ReadAllText(path)) : null,

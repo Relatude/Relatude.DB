@@ -28,13 +28,17 @@ internal static class InterfaceGen {
         return datamodel.NodeTypes.Values.Where(c => c.IsInterface && c.Id != NodeConstants.BaseNodeTypeId)
             .Select(c => (c.FullName + "InterfaceImplementation", getImplementationCode(c, datamodel))).ToList();
     }
-    internal static string ClassName(NodeTypeModel nodeDef) => string.IsNullOrEmpty(nodeDef.Namespace) ? "__" + nodeDef.CodeName : nodeDef.Namespace + ".__" + nodeDef.CodeName;
+    internal static string ClassName(NodeTypeModel nodeDef) => GeneratedNamespace(nodeDef.Namespace) + ".__" + nodeDef.CodeName;
+    // One namespace with no dots for each model namespace: generated code names everything in full, and inside the
+    // model's own namespace a part of it named as a root namespace (Site.Relatude.Models) would be found first.
+    internal static string GeneratedNamespace(string? modelNamespace)
+        => "__rdb_" + (modelNamespace ?? string.Empty).Replace("_", "__").Replace('.', '_');
     static string getImplementationCode(NodeTypeModel nodeDef, Datamodel datamodel) {
         StringBuilder sb = new StringBuilder();
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Linq;");
         sb.AppendLine("using System.Collections.Generic;");
-        if (!string.IsNullOrEmpty(nodeDef.Namespace)) sb.AppendLine("namespace " + nodeDef.Namespace + ";");
+        sb.AppendLine("namespace " + GeneratedNamespace(nodeDef.Namespace) + ";");
 
         var valuesType = TypedValuesGen.FullClassName(nodeDef);
         var slots = TypedValuesGen.Slots(nodeDef).ToDictionary(s => s.property.Id);

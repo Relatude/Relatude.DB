@@ -5,10 +5,10 @@ namespace Relatude.DB.NodeServer.Settings;
 /// <summary>
 /// The short name of a database (<see cref="NodeStoreContainerSettingsBase.ShortName"/>): a short,
 /// file-system-safe name the server uses for the folder it keeps the database's settings files in,
-/// below relatude.settings: relatude.settings/{short name}/ holds the definitions of its custom logs
+/// below Relatude.Settings: Relatude.Settings/{short name}/ holds the definitions of its custom logs
 /// (logs/) and GraphQL endpoints (graphql/), its templates (templates/) and its datamodel overrides (datamodel.json) - what every
-/// installation shares. A database without one keeps them directly in relatude.settings
-/// (relatude.settings/logs/, relatude.settings/graphql/, relatude.settings/datamodel.json), which is all
+/// installation shares. A database without one keeps them directly in Relatude.Settings
+/// (Relatude.Settings/logs/, Relatude.Settings/graphql/, Relatude.Settings/datamodel.json), which is all
 /// an installation with one database needs. Short names are unique within an
 /// installation, and only one database can be without one.
 /// </summary>
@@ -20,7 +20,7 @@ public static class DatabaseShortName {
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
-    // the folders relatude.settings has for the database without a short name: a short name naming one
+    // the folders Relatude.Settings has for the database without a short name: a short name naming one
     // of them would put that database's folder inside the other database's
     static readonly HashSet<string> _reservedBySettings = new(StringComparer.OrdinalIgnoreCase) { LogsFolderName, GraphQLFolderName };
     /// <summary>The folder below a database's settings folder holding the definitions of its custom logs.</summary>
@@ -55,17 +55,17 @@ public static class DatabaseShortName {
     public static string Describe(string? shortName) => shortName == null ? "none" : "\"" + shortName + "\"";
 
     /// <summary>The folder of a database's settings files, relative to the root data folder:
-    /// relatude.settings/{short name}, or relatude.settings itself for none.</summary>
+    /// Relatude.Settings/{short name}, or Relatude.Settings itself for none.</summary>
     public static string SettingsFolder(string? shortName) => shortName == null ? Defaults.SettingsFolderPath : Defaults.SettingsFolderPath + "/" + shortName;
 
     /// <summary>The folder of a database's log definitions, relative to the root data folder:
-    /// relatude.settings/{short name}/logs, or relatude.settings/logs for none.</summary>
+    /// Relatude.Settings/{short name}/logs, or Relatude.Settings/logs for none.</summary>
     public static string LogDefinitionsFolder(string? shortName) => SettingsFolder(shortName) + "/" + LogsFolderName;
 
     /// <summary>The folder of a database's GraphQL endpoint definitions, relative to the root data folder.</summary>
     public static string GraphQLFolder(string? shortName) => SettingsFolder(shortName) + "/" + GraphQLFolderName;
 
     /// <summary>The file of a database's shared datamodel overrides, relative to the root data folder:
-    /// relatude.settings/{short name}/datamodel.json, or relatude.settings/datamodel.json for none.</summary>
+    /// Relatude.Settings/{short name}/datamodel.json, or Relatude.Settings/datamodel.json for none.</summary>
     public static string DatamodelFile(string? shortName) => SettingsFolder(shortName) + "/" + DatamodelFileName;
 }

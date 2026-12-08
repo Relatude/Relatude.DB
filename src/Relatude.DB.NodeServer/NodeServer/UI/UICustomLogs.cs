@@ -109,13 +109,13 @@ sealed class UICustomLogs {
             State = c.StateName,
             // the provider the log folder is in, for downloading a log's files as they are
             IoId = logIoId(c),
-            // where the definitions are kept: SETTINGS in relatude.settings, DATA with the database
+            // where the definitions are kept: SETTINGS in Relatude.Settings, DATA with the database
             custom.SettingsFolder,
             custom.DataFolder,
             // the folder each log's definition in force comes from: "settings" or "data"
             Sources = custom.GetDefinitions().ToDictionary(s => s.Key, s => custom.SourceOf(s.Key) == DefinitionSource.Settings ? "settings" : "data"),
             DataEntries = dataEntries(custom),
-            // where relatude.settings is not the one in source control, moving into it is undone by the next deployment
+            // where Relatude.Settings is not the one in source control, moving into it is undone by the next deployment
             Development = _server.IsDevelopment,
             Environment = _server.EnvironmentName,
             ReservedKeys = custom.ReservedKeys.Order(StringComparer.OrdinalIgnoreCase).ToArray(),

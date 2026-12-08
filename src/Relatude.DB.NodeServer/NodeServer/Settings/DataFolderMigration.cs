@@ -15,8 +15,8 @@ public static class DataFolderMigration {
     public const string LegacyTempFolderPath = "relatude.db.temp";
 
     /// <summary>
-    /// Renames <paramref name="rootDataFolder"/>/relatude.db to relatude.data, and points the settings files at
-    /// it. Nothing is moved when relatude.data is there already: the settings then decide which is used, and
+    /// Renames <paramref name="rootDataFolder"/>/relatude.db to Relatude.Data, and points the settings files at
+    /// it. Nothing is moved when Relatude.Data is there already: the settings then decide which is used, and
     /// <paramref name="warn"/> says so. A rename that fails while relatude.db.json still names the old folder
     /// is no reason not to start - the old folder is used as the settings say, and the next start tries again;
     /// one that fails while relatude.db.json names the new folder stops the start, which would otherwise open
@@ -24,7 +24,7 @@ public static class DataFolderMigration {
     /// </summary>
     public static void Run(string rootDataFolder, string? settingsFile, Action<string> info, Action<string> warn) {
         var old = Path.Combine(rootDataFolder, LegacyDataFolderPath);
-        var current = Path.Combine(rootDataFolder, Defaults.DataFolderPath);
+        var current = Relatude.DB.IO.InstallationFolders.PathIn(rootDataFolder, Defaults.DataFolderPath);
         var settingsText = settingsFile != null && File.Exists(settingsFile) ? File.ReadAllText(settingsFile) : null;
         var settingsNameOld = settingsText != null && namesOldFolder(settingsText);
         // the settings that will be read use the new folder: they say so, or there are none and the defaults will
@@ -70,8 +70,8 @@ public static class DataFolderMigration {
     // "relatude.db\\..." - and not relatude.db.json, relatude.db2 or the admin UI's /relatude.db
     static readonly string[] oldValues = ["\"" + LegacyDataFolderPath + "\"", "\"" + LegacyDataFolderPath + "/", "\"" + LegacyDataFolderPath + "\\\\"];
     static bool namesOldFolder(string text) => oldValues.Any(v => text.Contains(v, StringComparison.Ordinal));
-    static bool names(string text, string folder) => text.Contains("\"" + folder + "\"", StringComparison.Ordinal)
-        || text.Contains("\"" + folder + "/", StringComparison.Ordinal) || text.Contains("\"" + folder + "\\\\", StringComparison.Ordinal);
+    static bool names(string text, string folder) => text.Contains("\"" + folder + "\"", StringComparison.OrdinalIgnoreCase)
+        || text.Contains("\"" + folder + "/", StringComparison.OrdinalIgnoreCase) || text.Contains("\"" + folder + "\\\\", StringComparison.OrdinalIgnoreCase);
     public static string Replace(string text) => text
         .Replace(oldValues[0], "\"" + Defaults.DataFolderPath + "\"", StringComparison.Ordinal)
         .Replace(oldValues[1], "\"" + Defaults.DataFolderPath + "/", StringComparison.Ordinal)

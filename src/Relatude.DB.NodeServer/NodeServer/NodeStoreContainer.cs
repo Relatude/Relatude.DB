@@ -264,7 +264,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
     string resolveIndexFolderPath(SettingsLocal local, string localDiskFolder) {
         var path = local.PersistedValueIndexFolderPath;
         if (string.IsNullOrEmpty(path)) path = localDiskFolder;
-        if (!Path.IsPathRooted(path)) path = server.RootDataFolderPath.SuperPathCombine(path);
+        if (!Path.IsPathRooted(path)) path = server.RootDataFolderPath.SuperPathCombine(InstallationFolders.Relative(server.RootDataFolderPath, path));
         return Path.Combine(path, FileKeyUtility.IndexStoreFolderKey);
     }
     /// <summary>The folder one engine writes to: its id, below the index folder. The engine keeps its
@@ -447,7 +447,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
             // the AI embedding cache's folder, which the services' answer caches share (ServiceCaches)
             var aiFolder = settings.AISettings?.FilePath;
             if (string.IsNullOrEmpty(aiFolder)) aiFolder = localDiskFolder;
-            if (!string.IsNullOrEmpty(aiFolder) && !Path.IsPathRooted(aiFolder)) aiFolder = server.RootDataFolderPath.SuperPathCombine(aiFolder);
+            if (!string.IsNullOrEmpty(aiFolder) && !Path.IsPathRooted(aiFolder)) aiFolder = server.RootDataFolderPath.SuperPathCombine(InstallationFolders.Relative(server.RootDataFolderPath, aiFolder));
             var cacheOwner = cacheFileOwner(ioIndexes, ioDatabase); // one file per database in a shared folder
             List<string> cacheWarnings = [];
             // AI answers a request asks to keep (AIChatRequest.CacheAnswer), for the engine below and for an AI
@@ -509,7 +509,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
             if (local.PersistedQueueStoreEngine == PersistedQueueStoreEngine.Sqlite) {
                 var queuePath = local.PersistedQueueStoreFolderPath;
                 if (string.IsNullOrEmpty(queuePath)) queuePath = localDiskFolder;
-                if (!Path.IsPathRooted(queuePath)) queuePath = server.RootDataFolderPath.SuperPathCombine(queuePath);
+                if (!Path.IsPathRooted(queuePath)) queuePath = server.RootDataFolderPath.SuperPathCombine(InstallationFolders.Relative(server.RootDataFolderPath, queuePath));
                 toLog.Add("Queue path: " + queuePath);
                 var queueKey = FileKeyUtility.Queue_GetFileKey("sqlite");
                 var queueBaseFolder = queuePath;

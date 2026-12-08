@@ -28,7 +28,7 @@
             }
             <span class="spacer"></span>
             @if (Current.User is { } user) {
-                <form method="post" action="/logout"><button>Log out @user.Name</button></form>
+                <form method="post" action="/logout" asp-antiforgery="true"><button>Log out @user.Name</button></form>
             } else {
                 <a href="/login">Log in</a>
             }

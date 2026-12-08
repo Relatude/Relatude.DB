@@ -251,7 +251,7 @@ export function propertyHasOverrides(model: ModelJson, typeId: string, propertyI
 
 // ---- the two files: SHARED and THIS SERVER ----
 //
-// The model carries the overrides in force: the SHARED file's (relatude.settings, deployed to every
+// The model carries the overrides in force: the SHARED file's (Relatude.Settings, deployed to every
 // installation) with the THIS SERVER file's (this installation's) merged over them. Activating writes what differs
 // from SHARED into THIS SERVER, and null there for a SHARED value the draft no longer has. So which file an
 // override is in follows from comparing with the SHARED file, which the page gets on its own.

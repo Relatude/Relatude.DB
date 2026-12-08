@@ -43,7 +43,7 @@ sealed partial class UISettings {
     /// title), Database the database's name (null for the server's own), Key a custom set's file key; From is
     /// where THIS SERVER keeps them and Into where a move writes them, for the dialog's questions.</summary>
     sealed record ExportGroup(string Kind, string Title, string Area, Guid? StoreId, string? Database, string? Key, string? From, string? Into, ExportEntry[] Entries);
-    /// <summary>Development: relatude.settings is most likely the one in source control, so what is moved into
+    /// <summary>Development: Relatude.Settings is most likely the one in source control, so what is moved into
     /// it is kept; elsewhere it is the deployed copy the next deployment replaces.</summary>
     sealed record ExportList(string Server, bool Development, string Environment, string? ConfigSection, List<ExportGroup> Groups, List<string> Problems);
 

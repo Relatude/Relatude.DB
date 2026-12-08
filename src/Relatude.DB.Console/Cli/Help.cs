@@ -6,7 +6,7 @@ public static class Help {
 
       Model source (the datamodel lives in your code, not in the database files):
         --project <path>      application folder or .csproj (default: the current folder, or the
-                              nearest folder above it that has relatude.settings/relatude.db.json)
+                              nearest folder above it that has Relatude.Settings/relatude.db.json)
         --assembly <file>     assembly holding the model types, repeatable
         --source <path>       .cs file or folder of model source, compiled in memory, repeatable
         --namespace <ns>      add every model type in this namespace, repeatable
@@ -17,13 +17,17 @@ public static class Help {
         --no-native           leave the engine's own model (Relatude.DB.Native.Models) out of the
                               datamodel, not only out of the output
         --auto-deduce-relations   treat plain node typed members without a relation as relations
+        --no-convention       leave out the models found by convention (below)
       When neither --namespace nor --model-type is given, the model types in the assembly are
       detected by the Relatude attributes and member types they use.
+      With relatude.db.json, the model is its datamodel sources plus, as the server adds them, the types
+      of the project's own build output in a namespace with Relatude.Models or Models.Relatude in it, and
+      the model of Relatude.CMS or Relatude.DB.Web when the project references one.
     """;
     const string databaseOptions = """
 
       Database:
-        --settings <file>     path to relatude.db.json (default: <project>/relatude.settings/
+        --settings <file>     path to relatude.db.json (default: <project>/Relatude.Settings/
                               relatude.db.json, or where older versions kept it - <project>/ or
                               <project>/relatude.settings/db/ - the application moves that one
                               at its next start)
@@ -44,7 +48,7 @@ public static class Help {
     const string settingsFileOptions = """
 
       Settings file:
-        --settings <file>     path to relatude.db.json (default: <project>/relatude.settings/
+        --settings <file>     path to relatude.db.json (default: <project>/Relatude.Settings/
                               relatude.db.json, or where older versions kept it - <project>/ or
                               <project>/relatude.settings/db/ - the application moves that one
                               at its next start)
@@ -124,8 +128,8 @@ public static class Help {
           ids spelled out, which is what you want when you take over a model that was generated, or
           when you want to pin ids that are currently derived from type and member names.
 
-            relatude codegen --out Models/Model.g.cs
-            relatude codegen --out-dir Models --namespace MyApp.Models
+            relatude codegen --out Relatude.Models/Model.g.cs
+            relatude codegen --out-dir Relatude.Models --namespace MyApp.Relatude.Models
             relatude codegen --no-attributes            (plain interfaces, no ids or index settings)
 
           Options:
@@ -163,18 +167,27 @@ public static class Help {
         """,
         ["new"] = $"""
         relatude new <name> [options]
+        relatude new --recipe <code | file> [folder]
         relatude new --list-types
 
           Creates a new application in a folder named after it, from one of the project types below.
-          Source only, nothing is built or installed. relatude.settings/relatude.db.json is written with fresh ids,
-          pointing at the <Name>.Models namespace of the C# project, so every class added there becomes
-          a node type. The README in the folder explains how to run it and where models, pages,
-          endpoints and client code go.
+          Source only, nothing is built or installed. Relatude.Settings/relatude.db.json is written with fresh ids.
+          Model types go in the Relatude.Models folder, in the namespace <Name>.Relatude.Models: every class
+          added there is a node type, found by convention, and relatude.db.json names the namespace as a
+          datamodel source, which is where the admin UI lists them. The README in the folder explains how to
+          run it and where models, pages, endpoints and client code go.
 
             relatude new MyApp                                   (the default type, csharp_web_react_ts)
             relatude new MySite --projecttype csharp_web_mvc
             relatude new MyApp --user admin --password secret
             relatude new MyApp --out ./apps/my-app
+            relatude new --recipe c3t2jhkf                       (a project of the new website wizard)
+
+          With --recipe the project is one the new website wizard made (https://services.relatude.com/start):
+          a starter site with example pages and pictures, with or without Relatude.CMS, set up for AI agents.
+          The wizard shows the code. A recipe file (a project's relatude.json, or one written by hand or by an
+          agent: name, starter, cms, modules, agents, hosting) is sent to the service, which makes the project.
+          The folder is the project's own name unless one is given.
 
           Project types (--projecttype; "relatude new --list-types" prints this list, --json too):
             csharp_web_react_ts   C# ASP.NET Core API + React/TypeScript client (Vite), two folders:
@@ -193,6 +206,8 @@ public static class Help {
           Options:
             --projecttype <type>    which project type to generate (default: csharp_web_react_ts)
             --list-types            print the project types with what each is suited for, and exit
+            --recipe <code | file>  the project of a wizard recipe, by its code or from a recipe file
+            --from <address>        the service that keeps the recipe (default: https://services.relatude.com)
             --out <folder>          where to create it (default: ./<name>)
             --user <name>           admin user for the admin UI (optional: on localhost no login is
                                     needed, so a fresh project runs without one)
@@ -208,7 +223,7 @@ public static class Help {
         ["init"] = $"""
         relatude init [options]
 
-          Writes relatude.settings/relatude.db.json into your application, pointing at a local disk
+          Writes Relatude.Settings/relatude.db.json into your application, pointing at a local disk
           folder and at your own model namespace. Refuses to overwrite an existing file unless --force is
           given; a relatude.db.json replaced in an older place is removed.
 
@@ -216,11 +231,11 @@ public static class Help {
             --name <name>           database name (default: MyDatabase)
             --namespace <ns>        namespace of your model types
             --assembly-name <name>  assembly the model types live in (default: the project name)
-            --path <folder>         data folder, relative to the application folder (default: relatude.data)
+            --path <folder>         data folder, relative to the application folder (default: Relatude.Data)
             --user <name>           admin user for the admin UI
             --password <password>   admin password
             --force                 overwrite an existing file
-            --settings <file>       where to write it (default: <project>/relatude.settings/relatude.db.json)
+            --settings <file>       where to write it (default: <project>/Relatude.Settings/relatude.db.json)
             --project <path>        application folder or .csproj
         {globalOptions}
         """,
@@ -320,6 +335,29 @@ public static class Help {
 
           Prints the Relatude.DB version this tool was built against.
         """,
+        ["ui"] = $"""
+        relatude ui [folder] [options]
+
+          Opens the tool as a page in the browser, served from this computer alone. For now it publishes
+          a site to Relatude hosting: it runs dotnet publish in Release, zips the output and sends it to
+          an app on hosting, then follows the deployment until the site is live. The local database is
+          not sent: the site on hosting has its own.
+
+            relatude ui                        (the project in the current folder)
+            relatude ui ./MySite
+            relatude ui --port 5190 --no-browser
+
+          It asks for a personal key the first time (made in the portal under Hosting, Keys) and keeps
+          it in your user folder, with the app each project publishes to, never in the project. The page
+          is served on 127.0.0.1 alone and answers only the address printed, which holds a token of its
+          own. Ctrl+C stops it.
+
+          Options:
+            --port <port>           the port to serve on (default: any free one)
+            --no-browser            print the address without opening it
+            --from <address>        the Relatude service (default: https://services.relatude.com)
+        {globalOptions}
+        """,
     };
 
     /// <summary>Whether there is help for this command, so a caller knows what to suggest.</summary>
@@ -361,13 +399,14 @@ public static class Help {
           validate      check the model code and report problems worth fixing
           settings      print relatude.db.json, resolved and without secrets
           new           create a new application from a project type: API + React client, or MVC site
-          init          create relatude.settings/relatude.db.json
+          init          create Relatude.Settings/relatude.db.json
           maintenance   flush, truncate the log, save state, back up, rebuild indexes
           timestamp     print the head of the transaction log, to remember before experimenting
           revert        delete every transaction after a timestamp, restoring an earlier state
           insert        insert nodes from JSON
           delete        delete nodes by id
           version       print the Relatude.DB version
+          ui            open the tool in the browser: publish a site to Relatude hosting
           help <command>, help all
 
         A database is named by its relatude.db.json, a datamodel by the code it lives in:
@@ -375,7 +414,7 @@ public static class Help {
           relatude schema --project ../MyApp
           relatude info
           relatude query "Product.Count()"
-          relatude codegen --out Models/Model.g.cs
+          relatude codegen --out Relatude.Models/Model.g.cs
 
         "relatude help all" prints the reference for every command in one go.
         {globalOptions}

@@ -8,7 +8,9 @@ Client/dist/
 Backend/wwwroot/
 
 # The database itself: transaction log, indexes, uploaded files, and the changes made in the admin UI on
-# this machine. Delete the folder to start over. relatude.settings/ is NOT ignored: it is part of the application.
+# this machine. Delete the folder to start over. Relatude.Settings/ is NOT ignored: it is part of the application.
+Backend/Relatude.Data/
+Backend/Relatude.Data.Temp/
 Backend/relatude.data/
 Backend/relatude.data.temp/
 

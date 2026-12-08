@@ -24,7 +24,7 @@ public enum CustomSettingsScope {
 /// before:</para>
 /// <list type="number">
 /// <item>the defaults of the settings class: what a new instance holds;</item>
-/// <item>SHARED - <c>relatude.settings/{FileKey}.json</c>, or <c>relatude.settings/{short name}/{FileKey}.json</c>
+/// <item>SHARED - <c>Relatude.Settings/{FileKey}.json</c>, or <c>Relatude.Settings/{short name}/{FileKey}.json</c>
 /// for a set per database: part of the application, kept in source control and deployed with it;</item>
 /// <item>THIS SERVER - <c>overrides/{FileKey}.overrides.json</c>, beside relatude.db.overrides.json for a server
 /// set and on the database's own storage for a set per database: what the admin UI saved, as the

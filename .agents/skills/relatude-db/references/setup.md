@@ -31,7 +31,7 @@ relatude new MyApp                                 # csharp_web_react_ts (defaul
 relatude new MySite --projecttype csharp_web_mvc   # one server-rendered MVC project
 ```
 
-Ask the user which type fits before generating. `csharp_web_react_ts` writes `./MyApp/Backend` — an ASP.NET Core minimal API with `AddRelatudeDB` / `UseRelatudeDB`, the media-serving middleware, one `/api/hello` endpoint and a `relatude.db.json` pointing at the `MyApp.Models` namespace — and `./MyApp/Client`, a React + TypeScript + Vite app whose dev server proxies `/api` and `/relatude.db` to the Backend and whose production build lands in `Backend/wwwroot`; it suits interactive, app-like user interfaces. `csharp_web_mvc` writes one ASP.NET Core MVC project — controllers, Razor views with a layout that emits `<title>` and `<meta name="description">`, static files, the same middleware and `relatude.db.json` — with the HTML rendered on the server; it suits content websites with traditional page navigation and SEO and needs no Node.js. Both come with a README that explains running, adding models, pages or endpoints, and inspecting the result with the tool. Options: `--out <folder>`, `--user`/`--password` (the admin login, optional on localhost), `--package-version`, `--force`, `--json`. `relatude init` writes only the `relatude.db.json` into an existing project; `relatude help all` lists every command. The tool is built for .NET 11 and needs the .NET 11 runtime, which matters because the tool loads your model assembly.
+Ask the user which type fits before generating. `csharp_web_react_ts` writes `./MyApp/Backend` — an ASP.NET Core minimal API with `AddRelatudeDB` / `UseRelatudeDB`, the media-serving middleware, one `/api/hello` endpoint and models in `Backend/Relatude.Models` (namespace `MyApp.Relatude.Models`), and a `Relatude.Settings/relatude.db.json` that also names that namespace as a datamodel source — and `./MyApp/Client`, a React + TypeScript + Vite app whose dev server proxies `/api` and `/relatude.db` to the Backend and whose production build lands in `Backend/wwwroot`; it suits interactive, app-like user interfaces. `csharp_web_mvc` writes one ASP.NET Core MVC project — controllers, Razor views with a layout that emits `<title>` and `<meta name="description">`, static files, the same middleware and `relatude.db.json` — with the HTML rendered on the server; it suits content websites with traditional page navigation and SEO and needs no Node.js. Both come with a README that explains running, adding models, pages or endpoints, and inspecting the result with the tool. Options: `--out <folder>`, `--user`/`--password` (the admin login, optional on localhost), `--package-version`, `--force`, `--json`. `relatude init` writes only the `relatude.db.json` into an existing project; `relatude help all` lists every command. The tool is built for .NET 11 and needs the .NET 11 runtime, which matters because the tool loads your model assembly.
 
 The rest of this file is what the generated code does, for when you wire an existing project by hand.
 
@@ -58,7 +58,7 @@ app.Run();
 - `AddRelatudeDB` lives in the **default global namespace** — no `using` required.
 - `IRelatudeDB` is injected by DI, and each store it hands out is named for who it reads as: **`relatude.AdminDB` is the `NodeStore` as the master admin** (no access checks, published content, no culture; trusted code only), `relatude.AsUser(userId, cultureCode)` and `relatude.AsAnonymous(cultureCode)` read as a visitor, and `relatude.IsOpen` is false while the database starts. A `NodeStore` is the API surface for everything in `api-quickref.md` and `queries.md`. Without DI, `RelatudeDBRuntime.AdminDB` is the same store; a test passes `new RelatudeDB(store)`. Never dispose a store you are handed: that closes the database.
 - File converters are registered here, at startup. They are what make image and video conversion work when serving files.
-- Runtime settings live in `relatude.settings/relatude.db.json` in the app's folder; a `RelatudeDB` section in standard configuration (appsettings.json, `appsettings.{Environment}.json`, environment variables, user secrets) overrides it key by key and is never written back to the file — the right place for credentials and per-environment differences. Details in `configuration.md`.
+- Runtime settings live in `Relatude.Settings/relatude.db.json` in the app's folder; a `RelatudeDB` section in standard configuration (appsettings.json, `appsettings.{Environment}.json`, environment variables, user secrets) overrides it key by key and is never written back to the file — the right place for credentials and per-environment differences. Details in `configuration.md`.
 
 Move the admin UI by passing a path:
 
@@ -68,7 +68,9 @@ app.UseRelatudeDB("/admin/db");
 
 ## Pointing the server at your model
 
-Two ways, and they compose — JSON sources load first, then `OnDatamodelInit` adds to the same datamodel. Full treatment in `configuration.md`.
+Three ways, and they compose — JSON sources load first, then the models by convention, then `OnDatamodelInit` adds to the same datamodel. Full treatment in `configuration.md`.
+
+**By convention**, the normal way for the app's own model: put it in a folder named `Relatude.Models` (namespace `MyApp.Relatude.Models`). Every class and interface of the application's assembly in a namespace with the parts `Relatude.Models` or `Models.Relatude` next to each other, after a part of its own, is added at every start with no code. Keep only models there. Inside such an app the word `Relatude` in the app's own namespaces means `MyApp.Relatude`: keep `using Relatude.DB…;` lines above the `namespace` line, write `global::Relatude.DB…` for a full name and `@using global::Relatude.DB.Web` in Razor Pages and Blazor components (the `Relatude.DB.Server` package's global usings cover the common namespaces when `ImplicitUsings` is on).
 
 **From `relatude.db.json`** (or the same entry added through the admin UI), when the model should be changeable without a rebuild:
 
@@ -78,7 +80,7 @@ Two ways, and they compose — JSON sources load first, then `OnDatamodelInit` a
     "Id": "...",
     "Name": "VenueApp",
     "Type": "CompiledTypes",           // or RuntimeTypes (model files on disk, always JSON)
-    "Namespace": "VenueApp.Models",    // matched exactly, not by prefix
+    "Namespace": "VenueApp.Relatude.Models",    // matched exactly, not by prefix
     "Reference": "VenueApp"            // assembly name; null means the entry assembly
   },
   {
@@ -93,14 +95,15 @@ Two ways, and they compose — JSON sources load first, then `OnDatamodelInit` a
 
 `CompiledTypes` was called `AssemblyNameReference`, then `TypeReference`, before September 2026, and `RuntimeTypes` was `JsonFile`, then `TextFiles`; all the old names still read, and `TypeNameReference` was removed. On load, a settings file's `TypeReference` is rewritten to `CompiledTypes` and its file-based sources are dropped: compiling C# model files while the database opens is gone, so a model kept in files is added again as a `RuntimeTypes` source.
 
-**From `Program.cs`**, which is the common case when the model ships with the app — refactor-safe, and it fails at compile time rather than at boot:
+**From `Program.cs`**, for models outside the convention's namespaces — refactor-safe, and it fails at compile time rather than at boot:
 
 ```csharp
 builder.AddRelatudeDB(options => {
     options.OnDatamodelInit = (dm, container) => {
         dm.AddNamespace<ISystemUser>(); // the engine's own model: users, groups, cultures, IName
-        dm.AddNamespace<IVenue>();      // every node & relation type in that namespace
-        dm.Add<IEvent>();               // one type, plus everything it references
+        dm.AddNamespace<ITicket>();     // every node & relation type in that namespace
+        dm.Add<IInvoice>();             // one type, plus everything it references
+        dm.AddModelsByConvention(typeof(ITicket).Assembly);   // a class library's *.Relatude.Models
     };
 });
 ```
@@ -131,6 +134,8 @@ Two habits worth forming, and worth recommending to users:
 2. **Take a backup before upgrading.**
 
 ## Programmatic / embedded registration
+
+Nothing is added by convention to a datamodel built by hand; call `datamodel.AddModelsByConvention(assembly)` for that.
 
 ```csharp
 var datamodel = new Datamodel();

@@ -489,7 +489,7 @@ tracks your changes and loads relations lazily. You never write a class.</p>
 
 <p>Here is <code>IOrganizer</code>, a company that runs events. <strong>The interface is the whole node type.</strong> There is
 no class, and none is needed:</p>
-<div class="codehilite"><pre><span></span><code><span class="k">namespace</span><span class="w"> </span><span class="nn">VenueApp.Models</span><span class="p">;</span>
+<div class="codehilite"><pre><span></span><code><span class="k">namespace</span><span class="w"> </span><span class="nn">VenueApp.Relatude.Models</span><span class="p">;</span>
 
 <span class="k">public</span><span class="w"> </span><span class="k">interface</span><span class="w"> </span><span class="n">IOrganizer</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IName</span><span class="w"> </span><span class="p">{</span><span class="w">   </span><span class="c1">// IName gives it its Name</span>
 <span class="w">    </span><span class="n">Guid</span><span class="w"> </span><span class="n">Id</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
@@ -1479,12 +1479,12 @@ and <code>relatude.db.overrides.json</code> (<a href="#12-registering-the-model-
 <tbody>
 <tr>
 <td>SHARED</td>
-<td><code>relatude.settings/datamodel.json</code>, or <code>relatude.settings/&lt;ShortName&gt;/datamodel.json</code></td>
+<td><code>Relatude.Settings/datamodel.json</code>, or <code>Relatude.Settings/&lt;ShortName&gt;/datamodel.json</code></td>
 <td>Part of the application: commit it and deploy it with the code</td>
 </tr>
 <tr>
 <td>THIS SERVER</td>
-<td><code>overrides/datamodel.overrides.json</code> in the database's storage (<code>relatude.data/overrides/</code> by default)</td>
+<td><code>overrides/datamodel.overrides.json</code> in the database's storage (<code>Relatude.Data/overrides/</code> by default)</td>
 <td>What the editor changed on this installation: survives a redeploy, not in source control</td>
 </tr>
 </tbody>
@@ -1493,11 +1493,11 @@ and <code>relatude.db.overrides.json</code> (<a href="#12-registering-the-model-
 value, and <code>null</code> removes it, so the attribute follows the source again on this installation.
 Activating writes only the THIS SERVER file, and only what differs from SHARED. Both files are keyed
 by ids, with names beside them for people to read:</p>
-<div class="codehilite"><pre><span></span><code><span class="c1">// relatude.data/overrides/datamodel.overrides.json (THIS SERVER)</span>
+<div class="codehilite"><pre><span></span><code><span class="c1">// Relatude.Data/overrides/datamodel.overrides.json (THIS SERVER)</span>
 <span class="p">{</span>
 <span class="w">  </span><span class="s">&quot;NodeTypes&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="s">&quot;3ad77060-788d-21b2-31c1-4305dcae3437&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">      </span><span class="s">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;Shop.Models.Product&quot;</span><span class="p">,</span>
+<span class="w">      </span><span class="s">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;Shop.Relatude.Models.Product&quot;</span><span class="p">,</span>
 <span class="w">      </span><span class="s">&quot;TextIndex&quot;</span><span class="p">:</span><span class="w"> </span><span class="nb">null</span><span class="p">,</span><span class="w">                  </span><span class="c1">// SHARED says false; here the source decides</span>
 <span class="w">      </span><span class="s">&quot;Properties&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="s">&quot;8b1aa6c4-205e-740c-73ca-26d1e39111dc&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;Price&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;Indexed&quot;</span><span class="p">:</span><span class="w"> </span><span class="n">true</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;DefaultValue&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">}</span>
@@ -1509,7 +1509,7 @@ by ids, with names beside them for people to read:</p>
 
 <p>The SHARED file has the same shape, without the <code>null</code>s. <strong>Move to shared</strong>, at the top right of the
 editor, moves the overrides you select from THIS SERVER into SHARED, as on the settings pages. Do it
-in the Development environment, where <code>relatude.settings</code> is the folder in your project, and commit
+in the Development environment, where <code>Relatude.Settings</code> is the folder in your project, and commit
 the file. On a deployed server the next deployment would replace it. The SHARED file is found by the
 database's short name, so set the short name in <code>relatude.db.json</code>.</p>
 <p>An override in the database that cannot apply is skipped with a warning in the log and the editor:
@@ -1695,7 +1695,7 @@ Every named type shares that one property, so one index holds the names of all o
 
 <p>The datamodel must hold <code>IName</code>, as it holds every type a node type inherits. Add it with
 <code>dm.Add&lt;IName&gt;()</code>, or the engine's whole model with <code>dm.AddNamespace&lt;ISystemUser&gt;()</code>
-(<a href="#two-ways-to-register-a-datamodel">§12</a>).</p>
+(<a href="#three-ways-to-register-a-datamodel">§12</a>).</p>
 <p>Nothing else is a name, and nothing is guessed from other properties. A node of a type without
 <code>IName</code>, or with an empty <code>Name</code>, has no name. What uses the name:</p>
 <ul>
@@ -2152,9 +2152,9 @@ A type that only ever lives inside another node says so with <code>[Node(InnerNo
 node of an <code>Abstract</code> type is refused with a <code>ValueConstraintException</code>
 (<a href="#optional-abstract-types-and-inner-node-types">§2</a>).</p>
 <p>An embedded class is part of the model, so register it with your node types
-(<a href="#12-registering-the-model-the-admin-ui">§12</a>): <code>AddNamespace</code> picks it up, <code>Add&lt;T&gt;</code> on the parent
-does not. On an interface, declare embedded properties getter-only; the store creates the collection.
-On a class, initialise them: declare an <code>Embedded&lt;T&gt;</code> getter-only, <code>{ get; } = [];</code>, and an
+(<a href="#three-ways-to-register-a-datamodel">§12</a>): put it in the <code>Relatude.Models</code> namespace, or add it
+with <code>AddNamespace</code>. <code>Add&lt;T&gt;</code> on the parent does not pick it up. On an interface, declare embedded
+properties getter-only; the store creates the collection. On a class, initialise them: declare an <code>Embedded&lt;T&gt;</code> getter-only, <code>{ get; } = [];</code>, and an
 <code>EmbeddedOne&lt;T&gt;</code> getter-only, <code>{ get; } = new();</code>, which the store fills, and an <code>EmbeddedMap</code> with a
 setter, <code>{ get; set; } = [];</code>. There are three kinds.</p>
 <h3 id="embedded-a-collection-keyed-by-the-embedded-objects-own-guid-id"><code>Embedded&lt;T&gt;</code> — a collection keyed by the embedded object's own <code>Guid Id</code><a class="anchor" href="#embedded-a-collection-keyed-by-the-embedded-objects-own-guid-id" aria-label="Link to this section">#</a></h3>
@@ -2804,7 +2804,7 @@ it is read-only here: give a node its slug with <code>UpdateAddress</code>.</p>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Native.Models</span><span class="p">;</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Nodes</span><span class="p">;</span>
 
-<span class="k">namespace</span><span class="w"> </span><span class="nn">VenueApp.Models</span><span class="p">;</span>
+<span class="k">namespace</span><span class="w"> </span><span class="nn">VenueApp.Relatude.Models</span><span class="p">;</span>
 
 <span class="k">public</span><span class="w"> </span><span class="k">enum</span><span class="w"> </span><span class="n">EventStatus</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">Draft</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">Published</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">SoldOut</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="n">Cancelled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="p">}</span>
 <span class="k">public</span><span class="w"> </span><span class="k">enum</span><span class="w"> </span><span class="n">VenueKind</span><span class="w">   </span><span class="p">{</span><span class="w"> </span><span class="n">Indoor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">Outdoor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">Hybrid</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="p">}</span>
@@ -3100,12 +3100,12 @@ server and adds its middleware and endpoints. It blocks while the server starts;
 process, so a second app in the same process throws.</p>
 <p>That is all a first run needs. With no settings file, the first start:</p>
 <ul>
-<li>writes <code>relatude.settings/relatude.db.json</code> below the content root, with one database called
-  <code>MyDatabase</code> that opens at start, keeps its data in <code>relatude.data/</code> and has the bundled demo model
+<li>writes <code>Relatude.Settings/relatude.db.json</code> below the content root, with one database called
+  <code>MyDatabase</code> that opens at start, keeps its data in <code>Relatude.Data/</code> and has the bundled demo model
   as its datamodel (<a href="#relatudedbjson">relatude.db.json</a> describes the file and how to point it at
   your own types);</li>
-<li>creates <code>relatude.data/</code> when that database first writes, and creates or empties
-  <code>relatude.data.temp/</code>;</li>
+<li>creates <code>Relatude.Data/</code> when that database first writes, and creates or empties
+  <code>Relatude.Data.Temp/</code>;</li>
 <li>serves the admin UI at <code>/relatude.db</code>. A browser on the same machine gets in without logging in
   (<code>NoLoginRequiredForLocalhost</code>); from anywhere else nobody can, until you set up the admin login
   (<a href="#121-every-setting-in-relatudedbjson">below</a>).</li>
@@ -3152,25 +3152,31 @@ its examples call <code>db</code>. Code with no dependency injection reads the s
 <p>A test hands the same interface a store of its own: <code>new RelatudeDB(store)</code>.</p>
 <p>The options are described in <a href="#options-and-events-in-programcs">Options and events in Program.cs</a>.</p>
 <h3 id="relatudedbjson">relatude.db.json<a class="anchor" href="#relatudedbjson" aria-label="Link to this section">#</a></h3>
-<p>Everything that is not code goes in <code>relatude.settings/relatude.db.json</code>: the databases, where they
+<p>Everything that is not code goes in <code>Relatude.Settings/relatude.db.json</code>: the databases, where they
 keep their data, the index engines, file stores, AI providers, the admin login and where the
 datamodel comes from. <code>relatude new</code> and <code>relatude init</code> write the file for you
 (<a href="#31-the-command-line-tool">§31</a>). If it is missing or empty, the server writes one at start that
 loads the bundled demo model. A store full of <code>Relatude.DB.Demo.Models</code> types means the file was never
-set up: change the <code>DatamodelSources</code> entry to your own namespace, as in the example below.</p>
-<p><code>relatude.settings/</code> sits in the <em>root data folder</em>. That is the app's content root, unless
+set up: change the <code>DatamodelSources</code> entry to your own namespace, as in the example below. The
+application's own models in a <code>…Relatude.Models</code> namespace are added whatever the file says
+(<a href="#models-by-convention">Models by convention</a>).</p>
+<p><code>Relatude.Settings/</code> sits in the <em>root data folder</em>. That is the app's content root, unless
 <code>ServerOptions.DefaultDataFolderPath</code> names another folder (a relative one is taken from the content
 root). Relative paths in the file resolve against the root data folder, not against
-<code>relatude.settings/</code>. The scratch folder <code>relatude.data.temp/</code> does not move with it: it stays below
+<code>Relatude.Settings/</code>. The scratch folder <code>Relatude.Data.Temp/</code> does not move with it: it stays below
 the content root unless <code>ServerOptions.DefaultTempFolderPath</code> names another.</p>
 <div class="codehilite"><pre><span></span><code>MyApp/                    the content root and the root data folder
-├── relatude.settings/    the settings: part of the application, committed and deployed
+├── Relatude.Settings/    the settings: part of the application, committed and deployed
 │   └── relatude.db.json
-├── relatude.data/        the database: log, indexes, files; never committed or deployed
-└── relatude.data.temp/   scratch space, emptied at every start
+├── Relatude.Data/        the database: log, indexes, files; never committed or deployed
+└── Relatude.Data.Temp/   scratch space, emptied at every start
 </code></pre></div>
 
-<p><code>relatude.settings/</code> also holds the custom log definitions (<a href="#321-defining-a-log">§32.1</a>) and the
+<p>The server finds these folders whatever the case of their names, and renames none. An installation
+whose folders are named <code>relatude.settings</code>, <code>relatude.data</code> and <code>relatude.data.temp</code> keeps them, on
+Linux too, and needs no change. A relative path in the settings whose first folder is one of the three,
+such as <code>"Path": "Relatude.Data"</code>, is found the same way.</p>
+<p><code>Relatude.Settings/</code> also holds the custom log definitions (<a href="#321-defining-a-log">§32.1</a>) and the
 shared datamodel overrides (<a href="#31-overriding-attributes">§3.1</a>).
 <a href="#122-what-goes-where-source-control-deployment-and-appsettings">§12.2</a> shows the whole layout and
 what to commit.</p>
@@ -3194,7 +3200,7 @@ what to commit.</p>
 <span class="w">      </span><span class="s2">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;MyDatabase&quot;</span><span class="p">,</span>
 <span class="w">      </span><span class="s2">&quot;AutoOpen&quot;</span><span class="p">:</span><span class="w"> </span><span class="bp">true</span><span class="p">,</span>
 <span class="w">      </span><span class="s2">&quot;IOSettings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w">                         </span><span class="o">//</span><span class="w"> </span><span class="n">storage</span><span class="w"> </span><span class="n">backends</span><span class="p">,</span><span class="w"> </span><span class="n">referred</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">by</span><span class="w"> </span><span class="n">Id</span>
-<span class="w">        </span><span class="p">{</span><span class="w"> </span><span class="s2">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1a2b…&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Local disk&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;IOType&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;LocalDisk&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Path&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;relatude.data&quot;</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">{</span><span class="w"> </span><span class="s2">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1a2b…&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Local disk&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;IOType&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;LocalDisk&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Path&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Relatude.Data&quot;</span><span class="w"> </span><span class="p">}</span>
 <span class="w">      </span><span class="p">],</span>
 <span class="w">      </span><span class="s2">&quot;IoDatabase&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1a2b…&quot;</span><span class="p">,</span><span class="w">                  </span><span class="o">//</span><span class="w"> </span><span class="n">the</span><span class="w"> </span><span class="n">transaction</span><span class="w"> </span><span class="nb">log</span><span class="p">:</span><span class="w"> </span><span class="n">the</span><span class="w"> </span><span class="n">source</span><span class="w"> </span><span class="n">of</span><span class="w"> </span><span class="n">truth</span>
 <span class="w">      </span><span class="s2">&quot;IoBackup&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1a2b…&quot;</span><span class="p">,</span>
@@ -3204,7 +3210,7 @@ what to commit.</p>
 <span class="w">          </span><span class="s2">&quot;SameHashSameFile&quot;</span><span class="p">:</span><span class="w"> </span><span class="bp">true</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;HashAlgorithm&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;SHA256&quot;</span><span class="w"> </span><span class="p">}</span>
 <span class="w">      </span><span class="p">],</span>
 <span class="w">      </span><span class="s2">&quot;DatamodelSources&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w">                   </span><span class="o">//</span><span class="w"> </span><span class="n">where</span><span class="w"> </span><span class="n">the</span><span class="w"> </span><span class="n">node</span><span class="w"> </span><span class="n">types</span><span class="w"> </span><span class="n">come</span><span class="w"> </span><span class="n">from</span>
-<span class="w">        </span><span class="p">{</span><span class="w"> </span><span class="s2">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;7e1c…&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;App&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CompiledTypes&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Namespace&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;MyApp.Models&quot;</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">{</span><span class="w"> </span><span class="s2">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;7e1c…&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;App&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CompiledTypes&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Namespace&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;MyApp.Relatude.Models&quot;</span><span class="w"> </span><span class="p">}</span>
 <span class="w">      </span><span class="p">],</span>
 <span class="w">      </span><span class="s2">&quot;LocalSettings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w">                      </span><span class="o">//</span><span class="w"> </span><span class="n">the</span><span class="w"> </span><span class="n">engine</span><span class="p">:</span><span class="w"> </span><span class="n">index</span><span class="w"> </span><span class="n">engines</span><span class="p">,</span><span class="w"> </span><span class="n">caches</span><span class="p">,</span><span class="w"> </span><span class="n">backups</span><span class="err">…</span>
 <span class="w">        </span><span class="s2">&quot;EnableTextIndexByDefault&quot;</span><span class="p">:</span><span class="w"> </span><span class="bp">true</span><span class="p">,</span>
@@ -3430,7 +3436,7 @@ optional: without <code>ApiKey</code>, nothing is charged and nothing is reporte
 <tr>
 <td><code>ShortName</code></td>
 <td>null</td>
-<td>Names the database's folder of shared settings, <code>relatude.settings/&lt;ShortName&gt;/</code>. Letters, digits, <code>-</code> and <code>_</code>. See below.</td>
+<td>Names the database's folder of shared settings, <code>Relatude.Settings/&lt;ShortName&gt;/</code>. Letters, digits, <code>-</code> and <code>_</code>. See below.</td>
 </tr>
 <tr>
 <td><code>AutoOpen</code></td>
@@ -3480,7 +3486,7 @@ optional: without <code>ApiKey</code>, nothing is charged and nothing is reporte
 <tr>
 <td><code>DatamodelSources</code></td>
 <td>none</td>
-<td>Where the node types come from. See <a href="#two-ways-to-register-a-datamodel">Two ways to register a datamodel</a>.</td>
+<td>Where the node types come from. See <a href="#three-ways-to-register-a-datamodel">Three ways to register a datamodel</a>.</td>
 </tr>
 <tr>
 <td><code>AISettings</code></td>
@@ -3511,11 +3517,11 @@ optional: without <code>ApiKey</code>, nothing is charged and nothing is reporte
 </table>
 <p><strong><code>ShortName</code>.</strong> A database's shared settings files are its log definitions, its GraphQL endpoints
 (<a href="#332-the-definition-file">§33.2</a>) and its datamodel overrides. With a short name they live in
-<code>relatude.settings/&lt;ShortName&gt;/</code>; without one, directly in <code>relatude.settings/</code>. That is all you need
+<code>Relatude.Settings/&lt;ShortName&gt;/</code>; without one, directly in <code>Relatude.Settings/</code>. That is all you need
 with one database. Short names must be unique, and only one database can go without one. Set it in
 <code>relatude.db.json</code>, so that every installation reads the same folder.</p>
 <h4 id="iosettings-a-storage-backend"><code>IOSettings</code> — a storage backend<a class="anchor" href="#iosettings-a-storage-backend" aria-label="Link to this section">#</a></h4>
-<div class="codehilite"><pre><span></span><code>{ &quot;Id&quot;: &quot;1a2b…&quot;, &quot;Name&quot;: &quot;Local disk&quot;, &quot;IOType&quot;: &quot;LocalDisk&quot;, &quot;Path&quot;: &quot;relatude.data&quot; }
+<div class="codehilite"><pre><span></span><code>{ &quot;Id&quot;: &quot;1a2b…&quot;, &quot;Name&quot;: &quot;Local disk&quot;, &quot;IOType&quot;: &quot;LocalDisk&quot;, &quot;Path&quot;: &quot;Relatude.Data&quot; }
 { &quot;Id&quot;: &quot;9d8c…&quot;, &quot;Name&quot;: &quot;Azure&quot;,      &quot;IOType&quot;: &quot;AzureBlobStorage&quot;,
   &quot;BlobConnectionString&quot;: &quot;…&quot;, &quot;BlobContainerName&quot;: &quot;mydb&quot;, &quot;LockBlob&quot;: true }
 { &quot;Id&quot;: &quot;5e6f…&quot;, &quot;Name&quot;: &quot;In memory&quot;,  &quot;IOType&quot;: &quot;Memory&quot; }
@@ -3548,7 +3554,7 @@ with one database. Short names must be unique, and only one database can go with
 <tr>
 <td><code>Path</code></td>
 <td><code>"~"</code></td>
-<td><code>LocalDisk</code> only. Relative to the root data folder, which <code>~</code> stands for. <code>relatude.data</code> is the usual value.</td>
+<td><code>LocalDisk</code> only. Relative to the root data folder, which <code>~</code> stands for. <code>Relatude.Data</code> is the usual value.</td>
 </tr>
 <tr>
 <td><code>BlobConnectionString</code></td>
@@ -3569,7 +3575,7 @@ with one database. Short names must be unique, and only one database can go with
 </table>
 <p>A <code>LocalDisk</code> path must stay inside the root data folder, even an absolute one, or the server refuses
 it. To keep the data somewhere else, move the root data folder with
-<code>ServerOptions.DefaultDataFolderPath</code>, which moves <code>relatude.settings/</code> along with it. Several roles
+<code>ServerOptions.DefaultDataFolderPath</code>, which moves <code>Relatude.Settings/</code> along with it. Several roles
 can share one backend: inside it, the log, state, backups, logs and indexes each get their own
 folder.</p>
 <p><strong>The container lock.</strong> With <code>LockBlob</code>, the first write a process makes to a container takes a lease
@@ -4386,7 +4392,7 @@ is for a host that runs an application it did not build, such as Relatude hostin
 application: you write it, keep it in source control and deploy it with the code. What an
 administrator changes belongs to the installation. So a save from the settings pages writes only the
 difference from <code>relatude.db.json</code>, into <code>relatude.db.overrides.json</code>:</p>
-<div class="codehilite"><pre><span></span><code><span class="c1">// relatude.data/overrides/relatude.db.overrides.json</span>
+<div class="codehilite"><pre><span></span><code><span class="c1">// Relatude.Data/overrides/relatude.db.overrides.json</span>
 <span class="p">{</span>
 <span class="w">  </span><span class="s">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;Production&quot;</span><span class="p">,</span>
 <span class="w">  </span><span class="s">&quot;ContainerSettings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -4475,7 +4481,7 @@ read it.</p>
 <strong>Logs</strong> (<a href="#321-defining-a-log">§32.1</a>), <strong>API</strong> (<a href="#332-the-definition-file">§33.2</a>) and the
 <strong>Scheduler</strong> (<a href="#363-the-scheduler-page">§36.3</a>).</p>
 <p><strong>Where the file is.</strong> It is kept with the default database (the one <code>DefaultStoreId</code> names), in an
-<code>overrides/</code> folder in that database's storage: <code>relatude.data/overrides/relatude.db.overrides.json</code>
+<code>overrides/</code> folder in that database's storage: <code>Relatude.Data/overrides/relatude.db.overrides.json</code>
 on local disk with the default settings, or a blob under <code>overrides/</code> on Azure Blob storage. So the
 admin UI's changes go wherever the database's files go. If you move the default database's folder by
 hand in <code>relatude.db.json</code>, move the overrides file with it.</p>
@@ -4571,8 +4577,8 @@ settings pages:</p>
 </tr>
 <tr>
 <td>SHARED</td>
-<td><code>relatude.settings/{FileKey}.json</code></td>
-<td><code>relatude.settings/{short name}/{FileKey}.json</code>; <code>relatude.settings/{FileKey}.json</code> without a short name</td>
+<td><code>Relatude.Settings/{FileKey}.json</code></td>
+<td><code>Relatude.Settings/{short name}/{FileKey}.json</code>; <code>Relatude.Settings/{FileKey}.json</code> without a short name</td>
 </tr>
 <tr>
 <td>THIS SERVER</td>
@@ -4613,7 +4619,7 @@ result as read only.</p>
 </ul>
 <h3 id="122-what-goes-where-source-control-deployment-and-appsettings">12.2 What goes where: source control, deployment and appsettings<a class="anchor" href="#122-what-goes-where-source-control-deployment-and-appsettings" aria-label="Link to this section">#</a></h3>
 <p>An application on Relatude.DB is configured from four places: the <strong>code</strong>, the <strong>settings files</strong>
-in <code>relatude.settings/</code> (SHARED), the <strong>configuration</strong> of each environment (<code>appsettings*.json</code>,
+in <code>Relatude.Settings/</code> (SHARED), the <strong>configuration</strong> of each environment (<code>appsettings*.json</code>,
 environment variables, secrets), and the <strong>data folder</strong> of each installation (THIS SERVER). Three
 rules decide what goes where:</p>
 <ul>
@@ -4622,24 +4628,24 @@ rules decide what goes where:</p>
   a deployment neither carries it nor overwrites it.</li>
 <li>What differs between environments comes from configuration, and so does every secret.</li>
 </ul>
-<p><strong>In short:</strong> commit <code>relatude.settings/</code>. Never commit <code>relatude.data/</code> or <code>relatude.data.temp/</code>,
+<p><strong>In short:</strong> commit <code>Relatude.Settings/</code>. Never commit <code>Relatude.Data/</code> or <code>Relatude.Data.Temp/</code>,
 and exclude both from the project file so that a publish does not deploy them either
 (<a href="#publishing">Publishing</a>).</p>
 <p><strong>The folders.</strong> With the default <code>ServerOptions</code>, a project looks like this. The content root is the
 project folder while you develop, and the folder the application is deployed to on a server.</p>
 <div class="codehilite"><pre><span></span><code>MyApp/                                 content root and root data folder
-├── Program.cs, Models/, …             the code                              committed
+├── Program.cs, Relatude.Models/, …    the code                              committed
 ├── appsettings.json                   configuration for every environment   committed, no secrets
 ├── appsettings.Development.json       what Development changes              committed
 ├── appsettings.Production.json        what Production changes               committed, no secrets
-├── relatude.settings/                 SHARED: what the application says     committed, deployed
+├── Relatude.Settings/                 SHARED: what the application says     committed, deployed
 │   ├── relatude.db.json               databases, storage, index engines, model sources
 │   ├── &lt;FileKey&gt;.json                 custom settings
 │   ├── datamodel.json                 datamodel overrides (§3.1)
 │   ├── logs/                          log definitions, one &lt;key&gt;.json per log (§32.1)
 │   ├── graphql/                       GraphQL endpoints, one &lt;name&gt;.json each (§33.2)
 │   └── &lt;ShortName&gt;/                   the same, per database with a short name
-├── relatude.data/                     THIS SERVER: this installation        never committed or deployed
+├── Relatude.Data/                     THIS SERVER: this installation        never committed or deployed
 │   ├── data/ state/ backup/ logs/ …   transaction log, state, backups, log entries, indexes, files
 │   ├── overrides/                     what the admin UI changed here
 │   │   ├── relatude.db.overrides.json   settings (default database only)
@@ -4649,11 +4655,11 @@ project folder while you develop, and the folder the application is deployed to 
 │   ├── datamodels/                    the model editor&#39;s draft and model history
 │   ├── modelsources/                  model files of RuntimeTypes sources without a Filepath
 │   └── installation/                  this installation&#39;s id
-└── relatude.data.temp/                scratch, emptied at every start       never committed or deployed
+└── Relatude.Data.Temp/                scratch, emptied at every start       never committed or deployed
 </code></pre></div>
 
 <p>Other databases keep the folders from <code>data/</code> to <code>datamodels/</code> in their own storage.
-<code>relatude.settings/</code> sits in the root data folder, so <code>ServerOptions.DefaultDataFolderPath</code> moves it
+<code>Relatude.Settings/</code> sits in the root data folder, so <code>ServerOptions.DefaultDataFolderPath</code> moves it
 too. A database's SHARED files are found by its short name, so set each database's <code>ShortName</code> in
 <code>relatude.db.json</code>, where every installation reads it (<a href="#121-every-setting-in-relatudedbjson">§12.1</a>).</p>
 <p>At every start, THIS SERVER is merged over SHARED. Logs and GraphQL endpoints are replaced whole: a
@@ -4661,28 +4667,30 @@ definition on THIS SERVER replaces the SHARED one with the same key, and one rem
 is gone on that installation only.</p>
 <h4 id="while-you-develop">While you develop<a class="anchor" href="#while-you-develop" aria-label="Link to this section">#</a></h4>
 <p><code>dotnet run</code> and Visual Studio start the application with the project folder as its content root. So
-the <code>relatude.settings/</code> the application reads is the folder in source control, and what the admin UI
+the <code>Relatude.Settings/</code> the application reads is the folder in source control, and what the admin UI
 writes into it is ready to commit:</p>
 <ul>
-<li><strong>Settings</strong> changed on the settings pages go to the overrides file in <code>relatude.data/</code>, outside
+<li><strong>Settings</strong> changed on the settings pages go to the overrides file in <code>Relatude.Data/</code>, outside
   source control. That is the place to try a value out. To keep a change, choose <strong>Move to shared</strong> →
   <strong>Move into relatude.db.json</strong> on the settings page, and commit the file.</li>
 <li><strong>Model changes</strong> in the model editor are written into the model source where it can be written:
   the model files of a <code>RuntimeTypes</code> source, or the generated C# files of a <code>CompiledTypes</code> source
   (rebuild and restart to see them). Otherwise they are saved as overrides on THIS SERVER, and <strong>Move
-  to shared</strong> in the model editor moves them into <code>relatude.settings/…/datamodel.json</code>. Commit that.</li>
+  to shared</strong> in the model editor moves them into <code>Relatude.Settings/…/datamodel.json</code>. Commit that.</li>
 <li><strong>Log definitions</strong> and <strong>GraphQL endpoints</strong> made in the admin UI go to
-  <code>relatude.data/overrides/</code>. <strong>Move to shared</strong> on the Logs and API pages moves them into
-  <code>relatude.settings/…/logs/</code> and <code>…/graphql/</code>. Commit those.</li>
+  <code>Relatude.Data/overrides/</code>. <strong>Move to shared</strong> on the Logs and API pages moves them into
+  <code>Relatude.Settings/…/logs/</code> and <code>…/graphql/</code>. Commit those.</li>
 <li><strong>A <code>RuntimeTypes</code> source without a <code>Filepath</code></strong> keeps its model files in
-  <code>relatude.data/modelsources/</code>, inside the data folder. For a model that belongs to the application,
+  <code>Relatude.Data/modelsources/</code>, inside the data folder. For a model that belongs to the application,
   give the source a <code>Filepath</code> in the project, such as <code>"Models/Json"</code>, and commit that folder.</li>
 </ul>
-<p>The <code>.gitignore</code> needs only two entries for Relatude. <code>relatude.settings/</code> is committed:</p>
-<div class="codehilite"><pre><span></span><code>relatude.data/
-relatude.data.temp/
+<p>The <code>.gitignore</code> needs only two entries for Relatude. <code>Relatude.Settings/</code> is committed:</p>
+<div class="codehilite"><pre><span></span><code>Relatude.Data/
+Relatude.Data.Temp/
 </code></pre></div>
 
+<p>Git tells the case of letters apart on Linux, so an installation whose folders are named
+<code>relatude.data</code> and <code>relatude.data.temp</code> lists those names too.</p>
 <p>A complete <a href="https://github.com/Relatude/Relatude.DB/blob/main/docs/.gitignore"><code>.gitignore</code></a> for a
 typical project, with build output, client builds and secret files too, is in the documentation. Put
 it in the root of the repository; its patterns match at any depth. The project types of
@@ -4694,29 +4702,30 @@ in to a new project at once. Before you share the repository, move both into use
 (<a href="#appsettings-environment-variables-and-secrets">below</a>) and remove them from the file.</p>
 <h4 id="publishing">Publishing<a class="anchor" href="#publishing" aria-label="Link to this section">#</a></h4>
 <p>The Web SDK copies every <code>.json</code> file in the project folder to the publish folder. That is how
-<code>relatude.settings/</code> and the appsettings files reach a server, but it would also deploy your
-machine's data folder over the server's. The <code>Relatude.DB.Server</code> package leaves <code>relatude.data/</code>
-out of the build and the publish itself, in a project that references it directly or through
+<code>Relatude.Settings/</code> and the appsettings files reach a server, but it would also deploy your
+machine's data folder over the server's. The <code>Relatude.DB.Server</code> package leaves <code>Relatude.Data/</code>
+and <code>Relatude.Data.Temp/</code>, by either spelling, out of the build and the publish itself, in a project that references it directly or through
 another package. A data folder elsewhere in the project needs the same in the project file, as the
 project types of <code>relatude new</code> write it for the folders they use:</p>
 <div class="codehilite"><pre><span></span><code><span class="nt">&lt;PropertyGroup&gt;</span>
-<span class="w">  </span><span class="nt">&lt;DefaultItemExcludes&gt;</span>$(DefaultItemExcludes);relatude.data\**;relatude.data.temp\**<span class="nt">&lt;/DefaultItemExcludes&gt;</span>
+<span class="w">  </span><span class="nt">&lt;DefaultItemExcludes&gt;</span>$(DefaultItemExcludes);Relatude.Data\**;Relatude.Data.Temp\**<span class="nt">&lt;/DefaultItemExcludes&gt;</span>
 <span class="nt">&lt;/PropertyGroup&gt;</span>
 </code></pre></div>
 
-<p>Check the publish folder before the first deployment: <code>relatude.settings/relatude.db.json</code> must be
-there, and <code>relatude.data/</code> must not. A server that finds no settings file creates one that uses the
+<p>Check the publish folder before the first deployment: <code>Relatude.Settings/relatude.db.json</code> must be
+there, and <code>Relatude.Data/</code> must not. A server that finds no settings file creates one that uses the
 bundled demo model. So a database full of <code>Relatude.DB.Demo.Models</code> types means the deployment left
-<code>relatude.settings/</code> behind.</p>
+<code>Relatude.Settings/</code> behind.</p>
 <h4 id="on-a-server">On a server<a class="anchor" href="#on-a-server" aria-label="Link to this section">#</a></h4>
-<p><strong>A deployment leaves the data alone.</strong> It replaces the code, <code>relatude.settings/</code> and the appsettings
-files, but nothing in the data folder, which is <code>relatude.data/</code> in the application's folder by
+<p><strong>A deployment leaves the data alone.</strong> It replaces the code, <code>Relatude.Settings/</code> and the appsettings
+files, but nothing in the data folder, which is <code>Relatude.Data/</code> in the application's folder by
 default. That works on a virtual machine, under IIS or on Azure App Service, as long as the deployment
 never deletes files it did not put there: turn off <em>Remove additional files at destination</em>, and keep
-<code>relatude.data/</code> out of an <code>rsync --delete</code>. Two other setups are common:</p>
+<code>Relatude.Data/</code> out of an <code>rsync --delete</code>. Two other setups are common:</p>
 <ul>
-<li><strong>In a container</strong>, mount a volume at <code>relatude.data/</code> below the content root. The image carries the
-  code and <code>relatude.settings/</code>, and the volume carries the installation.</li>
+<li><strong>In a container</strong>, mount a volume at <code>Relatude.Data/</code> below the content root, such as
+  <code>/app/Relatude.Data</code> for an image whose application is in <code>/app</code>. The image carries the code and
+  <code>Relatude.Settings/</code>, and the volume carries the installation.</li>
 <li><strong>On Azure Blob storage</strong> (an <code>IOSettings</code> entry of type <code>AzureBlobStorage</code> for <code>IoDatabase</code>), the
   database and its <code>overrides/</code> live in the blob container, and the application's folder holds only
   what was deployed. Use this with deployment slots: a swap exchanges the slots' folders, so a
@@ -4726,7 +4735,7 @@ never deletes files it did not put there: turn off <em>Remove additional files a
 GraphQL endpoints changed on a server are kept on THIS SERVER, in the data folder. They survive every
 deployment, and each deployment's SHARED files still apply beneath them.</p>
 <p><strong>A move to SHARED on a server does not last.</strong> Every <strong>Move to shared</strong> writes into
-<code>relatude.settings/</code>, and so does activating a model change in a <code>RuntimeTypes</code> source whose
+<code>Relatude.Settings/</code>, and so does activating a model change in a <code>RuntimeTypes</code> source whose
 <code>Filepath</code> is in the application's folder. On a server those files are the deployed copy, which the
 next deployment (or the next container) replaces. The moved entries have left the overrides file too,
 so they are lost. The dialogs warn about this outside the Development environment. Bring a change into
@@ -4738,7 +4747,7 @@ sources. Each entry shows what the application's file has and what it would have
 download a zip. It holds:</p>
 <ul>
 <li>each of the application's own files with the chosen changes in it, at its path in the project, such
-  as <code>relatude.settings/relatude.db.json</code> or <code>relatude.settings/logs/requests.json</code>. A file is the
+  as <code>Relatude.Settings/relatude.db.json</code> or <code>Relatude.Settings/logs/requests.json</code>. A file is the
   installation's copy with the changes merged in, as <strong>Move to shared</strong> would write it.</li>
 <li><code>relatude-changes.md</code>, which says what each file holds, which files to delete by hand (a log or
   endpoint removed on the installation), and which files hold secrets.</li>
@@ -4747,7 +4756,7 @@ download a zip. It holds:</p>
 <p>Entries set by the configuration section are listed but never exported. Secrets are not selected at
 first: a secret chosen anyway is written into the file in plain text, so move it into configuration
 before you commit. <code>relatude.db.json</code> is written without its comments. A <code>RuntimeTypes</code> source
-without a <code>Filepath</code> keeps its files in <code>relatude.data/</code>, so give the source a <code>Filepath</code> in the
+without a <code>Filepath</code> keeps its files in <code>Relatude.Data/</code>, so give the source a <code>Filepath</code> in the
 project first.</p>
 <p><strong>Overrides that the shared files now match are removed at start.</strong> When an installation starts on
 the new files, it removes every override that the shared files now say the same as. Settings and
@@ -4755,7 +4764,7 @@ custom settings are cleaned when they are read. Datamodel overrides, log definit
 are cleaned when their database opens. A marker that removes a definition the shared folder no longer
 has is removed too. Each removal is written to the log. An entry set by configuration is never
 removed, and runtime types are never touched.</p>
-<p><strong>A restored data folder brings its changes along.</strong> Production's <code>relatude.data/</code> restored on a test
+<p><strong>A restored data folder brings its changes along.</strong> Production's <code>Relatude.Data/</code> restored on a test
 server brings production's settings, datamodel overrides, log definitions and GraphQL endpoints with
 it, on THIS SERVER. Look through the <strong>Move to shared</strong> dialogs after such a restore.</p>
 <h4 id="appsettings-environment-variables-and-secrets">appsettings, environment variables and secrets<a class="anchor" href="#appsettings-environment-variables-and-secrets" aria-label="Link to this section">#</a></h4>
@@ -4845,7 +4854,8 @@ and the lifecycle callbacks. It is the argument of <code>AddRelatudeDB</code>:</
 <span class="w">    </span><span class="c1">// applied at every start, locked on the settings pages, never saved to a file</span>
 <span class="w">    </span><span class="n">options</span><span class="p">.</span><span class="n">OnServerSettingsInit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">TokenCookieName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;MyToken&quot;</span><span class="p">;</span>
 
-<span class="w">    </span><span class="n">options</span><span class="p">.</span><span class="n">OnDatamodelInit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">dm</span><span class="p">,</span><span class="w"> </span><span class="n">database</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">dm</span><span class="p">.</span><span class="n">AddNamespace</span><span class="o">&lt;</span><span class="n">IVenue</span><span class="o">&gt;</span><span class="p">();</span>
+<span class="w">    </span><span class="c1">// the application&#39;s *.Relatude.Models types are added with no call; add others here</span>
+<span class="w">    </span><span class="n">options</span><span class="p">.</span><span class="n">OnDatamodelInit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">dm</span><span class="p">,</span><span class="w"> </span><span class="n">database</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">dm</span><span class="p">.</span><span class="n">AddNamespace</span><span class="o">&lt;</span><span class="n">ITicket</span><span class="o">&gt;</span><span class="p">();</span>
 <span class="w">    </span><span class="n">options</span><span class="p">.</span><span class="n">OnStoreInit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">db</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">RegisterTransactionPlugin</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">AuditPlugin</span><span class="p">());</span>
 <span class="w">    </span><span class="n">options</span><span class="p">.</span><span class="n">OnStoreOpenBackground</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">db</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">Seeder</span><span class="p">.</span><span class="n">SeedIfEmpty</span><span class="p">(</span><span class="n">db</span><span class="p">);</span>
 <span class="p">});</span>
@@ -4865,11 +4875,11 @@ and the lifecycle callbacks. It is the argument of <code>AddRelatudeDB</code>:</
 </tr>
 <tr>
 <td><code>DefaultDataFolderPath</code></td>
-<td>The root data folder, relative to the content root or absolute. Default: the content root. <code>relatude.settings/</code> and <code>relatude.data/</code> are below it.</td>
+<td>The root data folder, relative to the content root or absolute. Default: the content root. <code>Relatude.Settings/</code> and <code>Relatude.Data/</code> are below it.</td>
 </tr>
 <tr>
 <td><code>DefaultTempFolderPath</code></td>
-<td>The scratch folder for uploads and conversions, emptied at every start. Default: <code>relatude.data.temp</code> below the content root.</td>
+<td>The scratch folder for uploads and conversions, emptied at every start. Default: <code>Relatude.Data.Temp</code> below the content root.</td>
 </tr>
 <tr>
 <td><code>SettingsLoader</code></td>
@@ -4894,6 +4904,10 @@ and the lifecycle callbacks. It is the argument of <code>AddRelatudeDB</code>:</
 <tr>
 <td><code>CreateUrlManager</code></td>
 <td>Makes each database's URL manager (<a href="#18-urls-and-the-url-manager">§18</a>).</td>
+</tr>
+<tr>
+<td><code>ModelsByConvention</code></td>
+<td>Adds the application's own types in <code>…Relatude.Models</code> namespaces to every datamodel (<a href="#models-by-convention">Models by convention</a>). Default <code>true</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -4927,7 +4941,7 @@ change is activated in the admin UI.</p>
 </tr>
 <tr>
 <td><code>OnDatamodelInit(datamodel, database)</code></td>
-<td>after the model sources have loaded, before the store is made</td>
+<td>after the model sources and the models by convention are added, before the store is made</td>
 <td>adding types from code</td>
 </tr>
 <tr>
@@ -5056,18 +5070,73 @@ same kind:</p>
 <code>property</code> for the type). The admin UI reads that from its address when it opens and whenever the hash
 changes, so a window it is open in moves to the next place without loading again. It still asks for
 its own sign-in.</p>
-<h3 id="two-ways-to-register-a-datamodel">Two ways to register a datamodel<a class="anchor" href="#two-ways-to-register-a-datamodel" aria-label="Link to this section">#</a></h3>
-<p>Register model types in code with <code>OnDatamodelInit</code>, or as datamodel sources in <code>relatude.db.json</code>.
-The two add up: the server loads the sources first, then runs <code>OnDatamodelInit</code> on the same
-<code>Datamodel</code>.</p>
-<p><strong>In <code>Program.cs</code></strong>, the usual choice when the model ships with the application. It is refactor-safe,
-and a mistake fails at compile time:</p>
+<h3 id="three-ways-to-register-a-datamodel">Three ways to register a datamodel<a class="anchor" href="#three-ways-to-register-a-datamodel" aria-label="Link to this section">#</a></h3>
+<p>The application's own models are found by their namespace, with no code. Other model types are added
+in code with <code>OnDatamodelInit</code>, or as datamodel sources in <code>relatude.db.json</code>. The three add up: the
+server loads the sources first, then adds the models it finds by convention, then runs
+<code>OnDatamodelInit</code> on the same <code>Datamodel</code>.</p>
+<h4 id="models-by-convention">Models by convention<a class="anchor" href="#models-by-convention" aria-label="Link to this section">#</a></h4>
+<p>Keep the model in a folder named <code>Relatude.Models</code> in the project. Its default namespace is then
+<code>MyApp.Relatude.Models</code>, and at every start the server adds every class and interface in it to every
+database's datamodel:</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// Relatude.Models/IVenue.cs</span>
+<span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Nodes</span><span class="p">;</span>
+
+<span class="k">namespace</span><span class="w"> </span><span class="nn">VenueApp.Relatude.Models</span><span class="p">;</span>
+
+<span class="k">public</span><span class="w"> </span><span class="k">interface</span><span class="w"> </span><span class="n">IVenue</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IName</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="na">[StringProperty(Indexed = true)]</span>
+<span class="w">    </span><span class="kt">string</span><span class="w"> </span><span class="n">City</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>A namespace counts when it has the parts <code>Relatude.Models</code> or <code>Models.Relatude</code> next to each other,
+after at least one part of the application's own: <code>VenueApp.Relatude.Models</code>,
+<code>VenueApp.Relatude.Models.Blocks</code> and <code>VenueApp.Models.Relatude</code> all do, <code>Relatude.Models</code> alone does
+not. <code>DatamodelExtensions.IsModelNamespace(ns)</code> is the test.</p>
+<ul>
+<li><strong>Only models go there.</strong> Every class and interface in such a namespace becomes a node type or a
+  relation. Keep view models, form models and helpers in another namespace.</li>
+<li><strong>Only the application's own assembly is searched.</strong> For a class library that holds models, call
+  <code>dm.AddModelsByConvention(typeof(IVenue).Assembly)</code> in <code>OnDatamodelInit</code>.</li>
+<li><strong><code>options.ModelsByConvention = false</code></strong> turns it off, for an application that registers everything
+  itself.</li>
+<li>A datamodel source in <code>relatude.db.json</code> may name the same namespace too, as the one <code>relatude new</code>
+  writes does. The admin UI lists the types under that source. They are part of the datamodel either
+  way: a type added twice is added once.</li>
+</ul>
+<p><strong>Good to know.</strong> Inside an application whose namespace has a part named <code>Relatude</code>
+(<code>VenueApp.Relatude.Models</code>), the word <code>Relatude</code> written in the application's own namespaces means
+<code>VenueApp.Relatude</code>. A <code>using Relatude.DB.Nodes;</code> line at the top of a file, above its <code>namespace</code>
+line, works as always, and so do <code>@using</code> lines in MVC views. A full name written in code needs
+<code>global::</code>, as in <code>global::Relatude.DB.Nodes.NodeStore</code>, and so does a using that sits inside the
+namespace, as in Razor Pages and Blazor components: <code>@using global::Relatude.DB.Web</code>. With
+<code>ImplicitUsings</code> on, the <code>Relatude.DB.Server</code> package adds global usings for <code>Relatude.DB.Common</code>,
+<code>Relatude.DB.Datamodels</code>, <code>Relatude.DB.Nodes</code>, <code>Relatude.DB.Web</code> and <code>Relatude.DB.Web.Models</code>, so most
+files need no using for them. <code>&lt;RelatudeGlobalUsings&gt;false&lt;/RelatudeGlobalUsings&gt;</code> in the project file
+leaves them out.</p>
+<p><strong>Moving models you have into <code>Relatude.Models</code>.</strong> A type's id, and the ids of its properties, are
+made from its full name unless an attribute pins them. A type moved to another namespace gets new ids,
+and the database no longer finds its nodes. So pin each type to the id it has, then move it:</p>
+<div class="codehilite"><pre><span></span><code><span class="na">[Node(Id = &quot;3ad77060-788d-21b2-31c1-4305dcae3437&quot;)]</span><span class="w">   </span><span class="c1">// the id the admin UI shows for the type</span>
+<span class="k">public</span><span class="w"> </span><span class="k">interface</span><span class="w"> </span><span class="n">IVenue</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IName</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="err">…</span><span class="w"> </span><span class="p">}</span>
+
+<span class="na">[Relation(Id = &quot;9c41d0e2-5a7b-4f13-8e60-2b9d7c1a4f08&quot;)]</span>
+<span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">VenueEvents</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">OneToMany</span><span class="o">&lt;</span><span class="n">IVenue</span><span class="p">,</span><span class="w"> </span><span class="n">IEvent</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="err">…</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+
+<p>The admin UI's datamodel page shows each type's and relation's id. Pin them all, start the
+application once to check that every node is still there, then move the files.</p>
+<h4 id="models-in-code">Models in code<a class="anchor" href="#models-in-code" aria-label="Link to this section">#</a></h4>
+<p><strong>In <code>Program.cs</code></strong>, for model types outside the convention's namespaces: a class library's, or
+namespaces of other names. It is refactor-safe, and a mistake fails at compile time:</p>
 <div class="codehilite"><pre><span></span><code><span class="n">options</span><span class="p">.</span><span class="n">OnDatamodelInit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">dm</span><span class="p">,</span><span class="w"> </span><span class="n">database</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">AddNamespace</span><span class="o">&lt;</span><span class="n">ISystemUser</span><span class="o">&gt;</span><span class="p">();</span><span class="w">  </span><span class="c1">// the engine&#39;s own model: users, groups, cultures, IName</span>
-<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">AddNamespace</span><span class="o">&lt;</span><span class="n">IVenue</span><span class="o">&gt;</span><span class="p">();</span><span class="w">       </span><span class="c1">// every node and relation type in IVenue&#39;s namespace</span>
-<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">Add</span><span class="o">&lt;</span><span class="n">IEvent</span><span class="o">&gt;</span><span class="p">();</span><span class="w">                </span><span class="c1">// one type, and the types it references (not embedded ones)</span>
-<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">Add</span><span class="p">(</span><span class="k">typeof</span><span class="p">(</span><span class="n">IAttendee</span><span class="p">));</span>
-<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">AddAssembly</span><span class="p">(</span><span class="k">typeof</span><span class="p">(</span><span class="n">IVenue</span><span class="p">).</span><span class="n">Assembly</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;VenueApp.Models.*&quot;</span><span class="p">);</span><span class="w">   </span><span class="c1">// a namespace pattern</span>
+<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">AddNamespace</span><span class="o">&lt;</span><span class="n">ITicket</span><span class="o">&gt;</span><span class="p">();</span><span class="w">      </span><span class="c1">// every node and relation type in ITicket&#39;s namespace</span>
+<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">Add</span><span class="o">&lt;</span><span class="n">IInvoice</span><span class="o">&gt;</span><span class="p">();</span><span class="w">              </span><span class="c1">// one type, and the types it references (not embedded ones)</span>
+<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">Add</span><span class="p">(</span><span class="k">typeof</span><span class="p">(</span><span class="n">IReceipt</span><span class="p">));</span>
+<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">AddAssembly</span><span class="p">(</span><span class="k">typeof</span><span class="p">(</span><span class="n">ITicket</span><span class="p">).</span><span class="n">Assembly</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;Ticketing.*.Models&quot;</span><span class="p">);</span><span class="w">   </span><span class="c1">// a namespace pattern</span>
+<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">AddModelsByConvention</span><span class="p">(</span><span class="k">typeof</span><span class="p">(</span><span class="n">ITicket</span><span class="p">).</span><span class="n">Assembly</span><span class="p">);</span><span class="w">   </span><span class="c1">// a class library&#39;s *.Relatude.Models</span>
 <span class="p">};</span>
 </code></pre></div>
 
@@ -5089,6 +5158,7 @@ and a mistake fails at compile time:</p>
 <span class="p">};</span>
 </code></pre></div>
 
+<h4 id="models-in-relatudedbjson">Models in relatude.db.json<a class="anchor" href="#models-in-relatudedbjson" aria-label="Link to this section">#</a></h4>
 <p><strong>In <code>relatude.db.json</code></strong>, when the model must change without a rebuild, or differs between
 deployments of the same build. You can also edit the sources in the admin UI, on the database's
 <strong>Settings → Data model → Model sources</strong>.</p>
@@ -5098,7 +5168,7 @@ deployments of the same build. You can also edit the sources in the admin UI, on
     &quot;Name&quot;: &quot;VenueApp&quot;,
     &quot;Type&quot;: &quot;CompiledTypes&quot;,
     &quot;Reference&quot;: &quot;VenueApp&quot;,           // the assembly; empty means the application itself
-    &quot;Namespace&quot;: &quot;VenueApp.Models.*&quot;   // required: one namespace, or a pattern
+    &quot;Namespace&quot;: &quot;VenueApp.Relatude.Models.*&quot;   // required: one namespace, or a pattern
   },
   {
     &quot;Id&quot;: &quot;ff05…&quot;,
@@ -5156,11 +5226,11 @@ deployments of the same build. You can also edit the sources in the admin UI, on
 </tr>
 <tr>
 <td><code>Namespace</code></td>
-<td><code>CompiledTypes</code>, required: one namespace or a pattern. <code>VenueApp.Models.*</code> takes <code>VenueApp.Models</code> and every namespace under it; <code>VenueApp.*.Models</code> takes <code>VenueApp.Web.Models</code> and <code>VenueApp.Api.Models</code>.</td>
+<td><code>CompiledTypes</code>, required: one namespace or a pattern. <code>VenueApp.Relatude.Models.*</code> takes <code>VenueApp.Relatude.Models</code> and every namespace under it; <code>VenueApp.*.Models</code> takes <code>VenueApp.Web.Models</code> and <code>VenueApp.Api.Models</code>.</td>
 </tr>
 <tr>
 <td><code>Filepath</code></td>
-<td><code>RuntimeTypes</code>: a <code>.json</code> file, or a folder searched recursively. Empty is a folder of the source's own, <code>relatude.data/modelsources/{Name}</code>.</td>
+<td><code>RuntimeTypes</code>: a <code>.json</code> file, or a folder searched recursively. Empty is a folder of the source's own, <code>Relatude.Data/modelsources/{Name}</code>.</td>
 </tr>
 <tr>
 <td><code>FileIO</code></td>
@@ -5435,7 +5505,8 @@ Name it after your application: registering a name that is taken replaces that o
 
 <h3 id="programmatic-embedded">Programmatic / embedded<a class="anchor" href="#programmatic-embedded" aria-label="Link to this section">#</a></h3>
 <p>Outside the server (in tests, an embedded store or an import tool), build the <code>Datamodel</code> yourself
-with the same methods, then open a store on it:</p>
+with the same methods, then open a store on it. Nothing is added by convention there; call
+<code>datamodel.AddModelsByConvention(assembly)</code> for that:</p>
 <div class="codehilite"><pre><span></span><code><span class="kt">var</span><span class="w"> </span><span class="n">datamodel</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">Datamodel</span><span class="p">();</span>
 <span class="n">datamodel</span><span class="p">.</span><span class="n">AddNamespace</span><span class="o">&lt;</span><span class="n">ISystemUser</span><span class="o">&gt;</span><span class="p">();</span><span class="w">   </span><span class="c1">// the engine&#39;s own model, IName among it</span>
 <span class="n">datamodel</span><span class="p">.</span><span class="n">AddNamespace</span><span class="o">&lt;</span><span class="n">IVenue</span><span class="o">&gt;</span><span class="p">();</span>
@@ -8592,11 +8663,14 @@ relatude<span class="w"> </span><span class="nb">help</span>
 
 <p>The tool needs the .NET 11 runtime. It binds your model types to its own copy of Relatude.DB, so keep
 the tool on the same version as the Relatude.DB packages your project uses.</p>
+<p>The tool does not include the SQLite and Lucene engines, to keep it small. It does not open a database set
+up to use them, for indexes, the task queue or the AI cache. Commands that only read the model, such as
+<code>schema</code>, <code>validate</code>, <code>codegen</code> and <code>settings</code>, work on any project.</p>
 <h3 id="a-typical-session">A typical session<a class="anchor" href="#a-typical-session" aria-label="Link to this section">#</a></h3>
 <p>Create a content website, give it a model, and look at it from the outside:</p>
 <div class="codehilite"><pre><span></span><code>relatude<span class="w"> </span>new<span class="w"> </span>MyShop<span class="w"> </span>--projecttype<span class="w"> </span>csharp_web_mvc
 <span class="nb">cd</span><span class="w"> </span>MyShop
-<span class="c1"># add a Product class to Models/ (Models/README.md shows one), then build:</span>
+<span class="c1"># add a Product class to Relatude.Models/ (its README.md shows one), then build:</span>
 dotnet<span class="w"> </span>build
 relatude<span class="w"> </span>validate<span class="w">                    </span><span class="c1"># will the model build at startup?</span>
 relatude<span class="w"> </span>schema<span class="w">                      </span><span class="c1"># the node types, properties and relations</span>
@@ -8606,7 +8680,7 @@ relatude<span class="w"> </span>info<span class="w">                        </sp
 dotnet<span class="w"> </span>run<span class="w">                           </span><span class="c1"># start the site; stop it before you use the tool again</span>
 </code></pre></div>
 
-<p>The commands find <code>relatude.settings/relatude.db.json</code> from the current folder, and the model in the
+<p>The commands find <code>Relatude.Settings/relatude.db.json</code> from the current folder, and the model in the
 newest build under <code>bin/</code>, so build again after you change the model. The single quotes around the
 JSON are bash quoting; in other shells, put the JSON in a file and pass <code>--file products.json</code>.</p>
 <h3 id="the-commands">The commands<a class="anchor" href="#the-commands" aria-label="Link to this section">#</a></h3>
@@ -8624,7 +8698,7 @@ JSON are bash quoting; in other shells, put the JSON in a file and pass <code>--
 </tr>
 <tr>
 <td><code>init</code></td>
-<td>Write <code>relatude.settings/relatude.db.json</code> into an existing application</td>
+<td>Write <code>Relatude.Settings/relatude.db.json</code> into an existing application</td>
 </tr>
 <tr>
 <td><code>info</code></td>
@@ -8675,6 +8749,10 @@ JSON are bash quoting; in other shells, put the JSON in a file and pass <code>--
 <td>Print the Relatude.DB version the tool was built against</td>
 </tr>
 <tr>
+<td><code>ui</code></td>
+<td>Open the tool as a page in the browser, to publish a site to Relatude hosting</td>
+</tr>
+<tr>
 <td><code>help</code></td>
 <td>Describe the commands</td>
 </tr>
@@ -8694,13 +8772,13 @@ relatude<span class="w"> </span>query<span class="w"> </span><span class="s2">&q
 relatude<span class="w"> </span>query<span class="w"> </span><span class="s2">&quot;Article.WhereSearch(\&quot;backpack\&quot;).Page(0, 20)&quot;</span>
 relatude<span class="w"> </span>query<span class="w"> </span><span class="s2">&quot;Product.Where(p =&gt; p.Name == Name).Take(5)&quot;</span><span class="w"> </span>--param<span class="w"> </span><span class="nv">Name</span><span class="o">=</span>Rucksack
 
-relatude<span class="w"> </span>codegen<span class="w"> </span>--out<span class="w"> </span>Models/Model.g.cs<span class="w"> </span><span class="c1"># the model as C#, with every id spelled out</span>
-relatude<span class="w"> </span>codegen<span class="w"> </span>--out-dir<span class="w"> </span>Models<span class="w">        </span><span class="c1"># one file per node type and relation</span>
+relatude<span class="w"> </span>codegen<span class="w"> </span>--out<span class="w"> </span>Relatude.Models/Model.g.cs<span class="w">   </span><span class="c1"># the model as C#, every id spelled out</span>
+relatude<span class="w"> </span>codegen<span class="w"> </span>--out-dir<span class="w"> </span>Relatude.Models<span class="w">          </span><span class="c1"># one file per node type and relation</span>
 relatude<span class="w"> </span>codegen<span class="w"> </span>--no-attributes<span class="w">         </span><span class="c1"># plain interfaces</span>
 
 relatude<span class="w"> </span>validate<span class="w">                        </span><span class="c1"># what would break at startup, and what to worry about</span>
 relatude<span class="w"> </span>settings<span class="w">                        </span><span class="c1"># relatude.db.json resolved, without secrets</span>
-relatude<span class="w"> </span>init<span class="w"> </span>--namespace<span class="w"> </span>MyApp.Models<span class="w">   </span><span class="c1"># write relatude.settings/relatude.db.json</span>
+relatude<span class="w"> </span>init<span class="w"> </span>--namespace<span class="w"> </span>MyApp.Relatude.Models<span class="w">   </span><span class="c1"># write Relatude.Settings/relatude.db.json</span>
 
 relatude<span class="w"> </span>new<span class="w"> </span>--list-types<span class="w">                </span><span class="c1"># the project types and what each is suited for</span>
 relatude<span class="w"> </span>new<span class="w"> </span>MyApp<span class="w">                       </span><span class="c1"># default type: Backend (API + Relatude.DB) + Client (React)</span>
@@ -8725,19 +8803,39 @@ relatude<span class="w"> </span>maintenance<span class="w"> </span>clear-cache<s
 relatude<span class="w"> </span>maintenance<span class="w"> </span>reset-indexes<span class="w"> </span>--yes<span class="w"> </span><span class="c1"># delete state and index files, rebuild from the log</span>
 </code></pre></div>
 
+<h3 id="publishing-to-relatude-hosting">Publishing to Relatude hosting<a class="anchor" href="#publishing-to-relatude-hosting" aria-label="Link to this section">#</a></h3>
+<p><code>relatude ui</code> opens the tool as a page in your browser. It publishes a site to Relatude hosting:</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>MySite
+relatude<span class="w"> </span>ui<span class="w">            </span><span class="c1"># or: relatude ui path/to/MySite</span>
+</code></pre></div>
+
+<p>The page takes you through three steps:</p>
+<ol>
+<li><strong>Connect.</strong> Paste a personal key, which you make in the portal under Hosting, Keys. The tool keeps
+   it in your user folder, never in the project, so it does not end up in a repository.</li>
+<li><strong>Choose the app.</strong> Pick one of your apps on hosting, or make a new one on one of your servers, with
+   the license the site runs under.</li>
+<li><strong>Publish.</strong> The tool runs <code>dotnet publish</code> in Release, zips the output and sends it to the app.
+   The page follows the deployment until the site is live, and links to it.</li>
+</ol>
+<p>Your local database is not sent: the site on hosting has its own, which a deployment never touches.
+The tool remembers which app each project publishes to, so the next time it is one click.</p>
+<p>The page is served from your computer alone, on <code>127.0.0.1</code>, and only to the address the command
+prints, which holds a token of its own. <code>--port</code> chooses the port, <code>--no-browser</code> prints the address
+without opening it, and Ctrl+C stops the tool.</p>
 <h3 id="finding-the-database-and-the-model">Finding the database and the model<a class="anchor" href="#finding-the-database-and-the-model" aria-label="Link to this section">#</a></h3>
 <p>Most commands start from the database's <code>relatude.db.json</code> (see
 <a href="#12-registering-the-model-the-admin-ui">section 12</a>). The tool looks for
-<code>relatude.settings/relatude.db.json</code> in the current folder and in the folders above it. You can also
+<code>Relatude.Settings/relatude.db.json</code> in the current folder and in the folders above it. You can also
 point at it:</p>
 <div class="codehilite"><pre><span></span><code>relatude<span class="w"> </span>info<span class="w">                            </span><span class="c1"># nearest relatude.db.json, from here upwards</span>
 relatude<span class="w"> </span>info<span class="w"> </span>--project<span class="w"> </span>../MyApp<span class="w">         </span><span class="c1"># application folder or .csproj</span>
-relatude<span class="w"> </span>info<span class="w"> </span>--settings<span class="w"> </span>/srv/app/relatude.settings/relatude.db.json
+relatude<span class="w"> </span>info<span class="w"> </span>--settings<span class="w"> </span>/srv/app/Relatude.Settings/relatude.db.json
 relatude<span class="w"> </span>info<span class="w"> </span>--store<span class="w"> </span><span class="s2">&quot;Reporting&quot;</span><span class="w">        </span><span class="c1"># when the file holds more than one database</span>
 </code></pre></div>
 
 <p>The tool resolves the settings as the server does. Relative paths resolve against the folder that
-holds <code>relatude.settings/</code>. The admin UI's changes (<code>relatude.db.overrides.json</code>) apply, and so does
+holds <code>Relatude.Settings/</code>. The admin UI's changes (<code>relatude.db.overrides.json</code>) apply, and so does
 the <code>RelatudeDB</code> section of <code>appsettings.json</code>, <code>appsettings.{environment}.json</code> and environment
 variables. <code>--environment</code> picks the environment; the default comes from <code>DOTNET_ENVIRONMENT</code> or
 <code>ASPNETCORE_ENVIRONMENT</code>, else <code>Production</code>. Three more options change how the settings are read:</p>
@@ -8765,8 +8863,10 @@ variables. <code>--environment</code> picks the environment; the default comes f
 </table>
 <p>The datamodel is not stored in the database files. It lives in your code, so the tool loads it. By
 default it follows the <code>DatamodelSources</code> in <code>relatude.db.json</code> and loads your assemblies from the
-newest build output under <code>bin/</code>, so build the project first. These options change where the model
-comes from:</p>
+newest build output under <code>bin/</code>, so build the project first. Like the server, it also adds the types
+your project's own assembly has in a namespace with <code>Relatude.Models</code> or <code>Models.Relatude</code> in it, and
+the model of Relatude.CMS or Relatude.DB.Web when the project references one, which a site adds in
+code. <code>--no-convention</code> leaves those out. These options change where the model comes from:</p>
 <table>
 <thead>
 <tr>
@@ -8835,9 +8935,12 @@ nothing. <code>--projecttype</code> picks the kind of application:</p>
 </table>
 <p>Both need the .NET 11 SDK, and the React type also needs Node.js 20 or newer.
 <code>relatude new --list-types</code> prints the same list, and <code>--json</code> makes it machine readable.</p>
-<p>Each project has a README that says how to run it and where models, pages or endpoints go. Its
-<code>relatude.settings/relatude.db.json</code> points at the <code>MyApp.Models</code> namespace, so every class you add
-to the <code>Models</code> folder of the C# project becomes a node type.</p>
+<p>Each project has a README that says how to run it and where models, pages or endpoints go. Models go
+in the <code>Relatude.Models/</code> folder of the C# project, in the namespace <code>MyApp.Relatude.Models</code>, so every
+class and interface you add there becomes a node type at the next start
+(<a href="#models-by-convention">Models by convention</a>). <code>Relatude.Settings/relatude.db.json</code> also names that
+namespace as a datamodel source, which is where the admin UI lists those types, and the database
+keeps its data in <code>Relatude.Data/</code>.</p>
 <ul>
 <li><code>--user</code> and <code>--password</code> set the admin UI login. On localhost you can leave them out.</li>
 <li><code>--out &lt;folder&gt;</code> writes somewhere other than <code>./MyApp</code>. <code>--force</code> writes into a folder that is
@@ -8996,10 +9099,10 @@ the log instead. The activity logs' keys are taken: <code>system</code>, <code>q
 <p><strong>Where definitions are kept.</strong> A definition is a <code>&lt;key&gt;.json</code> file in one of two folders, like
 everything the admin UI edits:</p>
 <ul>
-<li><strong>SHARED</strong> is <code>relatude.settings/logs/</code>, part of the application: kept in source control and
+<li><strong>SHARED</strong> is <code>Relatude.Settings/logs/</code>, part of the application: kept in source control and
   deployed with it. A database with a short name (<code>ShortName</code>,
-  <a href="#121-every-setting-in-relatudedbjson">§12.1</a>) uses <code>relatude.settings/&lt;short name&gt;/logs/</code>.</li>
-<li><strong>THIS SERVER</strong> is <code>overrides/logs/</code> on the database's storage, <code>relatude.data/overrides/logs/</code> by
+  <a href="#121-every-setting-in-relatudedbjson">§12.1</a>) uses <code>Relatude.Settings/&lt;short name&gt;/logs/</code>.</li>
+<li><strong>THIS SERVER</strong> is <code>overrides/logs/</code> on the database's storage, <code>Relatude.Data/overrides/logs/</code> by
   default. The Logs page, <code>CustomLogs.Create</code> and <code>CustomLogs.Update</code> save here. A definition here
   replaces the SHARED one with the same key. Deleting a SHARED log writes a marker here that removes
   it on this installation.</li>
@@ -9723,10 +9826,10 @@ it at all, give it API keys or put it behind a reverse proxy.</p>
 <p>An endpoint is a JSON file, <code>&lt;name&gt;.json</code>, kept in one of two places like the other definitions
 the admin UI edits (<a href="#122-what-goes-where-source-control-deployment-and-appsettings">§12.2</a>):</p>
 <ul>
-<li><strong>SHARED</strong>: <code>relatude.settings/graphql/</code>, or <code>relatude.settings/&lt;ShortName&gt;/graphql/</code> for a
+<li><strong>SHARED</strong>: <code>Relatude.Settings/graphql/</code>, or <code>Relatude.Settings/&lt;ShortName&gt;/graphql/</code> for a
   database with a short name. Commit it and deploy it with the application.</li>
 <li><strong>THIS SERVER</strong>: <code>overrides/graphql/</code> on the database's storage, which is
-  <code>relatude.data/overrides/graphql/</code> by default. The API page saves here, and an endpoint here
+  <code>Relatude.Data/overrides/graphql/</code> by default. The API page saves here, and an endpoint here
   replaces the SHARED one with the same id.</li>
 </ul>
 <p><strong>Move to shared</strong> on the API page moves endpoints into SHARED. Every <code>.json</code> file in either folder
@@ -12011,7 +12114,7 @@ its package and a few calls, and its database, types, views and URLs stay as the
 <h3 id="what-the-defaults-give-you">What the defaults give you<a class="anchor" href="#what-the-defaults-give-you" aria-label="Link to this section">#</a></h3>
 <p>With this setup the site:</p>
 <ul>
-<li>keeps its database in <code>relatude.data/</code> and its settings in <code>relatude.settings/relatude.db.json</code>,
+<li>keeps its database in <code>Relatude.Data/</code> and its settings in <code>Relatude.Settings/relatude.db.json</code>,
   both in the project folder, and creates them on the first start
   (<a href="#12-registering-the-model-the-admin-ui">chapter 12</a>);</li>
 <li>serves the admin UI at <code>/relatude.db</code>;</li>
@@ -12021,12 +12124,14 @@ its package and a few calls, and its database, types, views and URLs stay as the
 <li>leaves every URL the database does not know to the rest of the application, which ends in a 404.</li>
 </ul>
 <h3 id="a-first-page">A first page<a class="anchor" href="#a-first-page" aria-label="Link to this section">#</a></h3>
-<p>A page needs three more pieces: a content type, its registration, and something to render it.</p>
-<div class="codehilite"><pre><span></span><code><span class="c1">// Models/IArticle.cs: a content type is an interface; Relatude.DB writes the class</span>
+<p>A page needs three more pieces: a content type, the page model it builds on, and something to render
+it. Content types go in the folder <code>Relatude.Models</code>, whose namespace makes them part of the datamodel
+with no registration (<a href="#registering-content-types">Registering content types</a>).</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// Relatude.Models/IArticle.cs: a content type is an interface; Relatude.DB writes the class</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Nodes</span><span class="p">;</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Web.Models</span><span class="p">;</span>
 
-<span class="k">namespace</span><span class="w"> </span><span class="nn">BikeShop.Models</span><span class="p">;</span>
+<span class="k">namespace</span><span class="w"> </span><span class="nn">BikeShop.Relatude.Models</span><span class="p">;</span>
 
 <span class="k">public</span><span class="w"> </span><span class="k">interface</span><span class="w"> </span><span class="n">IArticle</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IPage</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="na">[HtmlProperty]</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="n">Body</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
@@ -12034,13 +12139,12 @@ its package and a few calls, and its database, types, views and URLs stay as the
 </code></pre></div>
 
 <div class="codehilite"><pre><span></span><code><span class="c1">// Program.cs</span>
-<span class="k">using</span><span class="w"> </span><span class="nn">BikeShop.Models</span><span class="p">;</span>
+<span class="k">using</span><span class="w"> </span><span class="nn">BikeShop.Relatude.Models</span><span class="p">;</span>
 
 <span class="kt">var</span><span class="w"> </span><span class="n">builder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WebApplication</span><span class="p">.</span><span class="n">CreateBuilder</span><span class="p">(</span><span class="n">args</span><span class="p">);</span>
 <span class="n">builder</span><span class="p">.</span><span class="n">AddRelatudeDB</span><span class="p">(</span><span class="n">o</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">o</span><span class="p">.</span><span class="n">OnDatamodelInit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">dm</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">AddWebModel</span><span class="p">();</span><span class="w">       </span><span class="c1">// IItem, IPage, the templates and what they build on</span>
-<span class="w">    </span><span class="n">dm</span><span class="p">.</span><span class="n">Add</span><span class="o">&lt;</span><span class="n">IArticle</span><span class="o">&gt;</span><span class="p">();</span><span class="w">     </span><span class="c1">// the site&#39;s own types</span>
-<span class="p">});</span>
+<span class="p">});</span><span class="w">                         </span><span class="c1">// the site&#39;s own types in BikeShop.Relatude.Models need no call</span>
 <span class="n">builder</span><span class="p">.</span><span class="n">AddRelatudeWeb</span><span class="p">()</span>
 <span class="w">    </span><span class="p">.</span><span class="n">AddMvcRendering</span><span class="p">()</span>
 <span class="w">    </span><span class="p">.</span><span class="n">AddRendering</span><span class="p">(</span><span class="n">o</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">o</span><span class="p">.</span><span class="n">RenderRazorView</span><span class="o">&lt;</span><span class="n">IArticle</span><span class="o">&gt;</span><span class="p">());</span><span class="w">   </span><span class="c1">// articles render with the view &quot;Article&quot;</span>
@@ -12052,7 +12156,7 @@ its package and a few calls, and its database, types, views and URLs stay as the
 </code></pre></div>
 
 <div class="codehilite"><pre><span></span><code>@*<span class="w"> </span>Views/Shared/Article.cshtml<span class="w"> </span>*@
-@using<span class="w"> </span>BikeShop.Models
+@using<span class="w"> </span>BikeShop.Relatude.Models
 @model<span class="w"> </span>IArticle
 <span class="nt">&lt;h1&gt;</span>@Model.Name<span class="nt">&lt;/h1&gt;</span>
 @Html.Raw(Model.Body)
@@ -12107,7 +12211,7 @@ yourself, before or after, as often as you like. A site uses these most:</p>
 </tr>
 <tr>
 <td><code>DefaultDataFolderPath</code></td>
-<td>keep <code>relatude.data/</code> and <code>relatude.settings/</code> outside the project folder</td>
+<td>keep <code>Relatude.Data/</code> and <code>Relatude.Settings/</code> outside the project folder</td>
 <td><code>"D:/sites/bikeshop"</code></td>
 </tr>
 </tbody>
@@ -12116,8 +12220,14 @@ yourself, before or after, as often as you like. A site uses these most:</p>
 <a href="#a-library-hooks-in-with-services-not-callbacks">A library hooks in with services, not callbacks</a>
 says how a library adds its own types, plugins and seeds without them.</p>
 <h4 id="registering-content-types">Registering content types<a class="anchor" href="#registering-content-types" aria-label="Link to this section">#</a></h4>
-<p>Register content types in code, as above, or as <em>datamodel sources</em> in the admin UI. The two add up:
-the sources load first, then <code>OnDatamodelInit</code> runs.</p>
+<p>A site's own content types are found by their namespace. Every class and interface of the site's
+assembly in a namespace with the parts <code>Relatude.Models</code> next to each other, after a part of the
+site's own, is added to the datamodel at every start: <code>BikeShop.Relatude.Models</code>,
+<code>BikeShop.Relatude.Models.Blocks</code>. So keep them in a folder named <code>Relatude.Models</code> and write no
+registration code. Every class and interface there becomes a node type or a relation, so keep view
+models and form models in another folder (<a href="#models-by-convention">Models by convention</a>).</p>
+<p>Other types are registered in code, or as <em>datamodel sources</em> in the admin UI. They add up: the
+sources load first, then the types found by convention are added, then <code>OnDatamodelInit</code> runs.</p>
 <p>In code:</p>
 <ul>
 <li><code>dm.AddWebModel()</code> adds the page model:</li>
@@ -12125,19 +12235,46 @@ the sources load first, then <code>OnDatamodelInit</code> runs.</p>
 <li>the users and groups, <code>IWebUser</code> and <code>IWebUserGroup</code>;</li>
 <li>the Relatude.DB types all of these build on, <code>Relatude.DB.Native.Models</code> (<code>IId</code>, <code>IName</code>,
     users, groups, collections, cultures).</li>
-<li><code>dm.AddNamespace&lt;IArticle&gt;()</code> adds every type in the namespace of <code>IArticle</code>. <code>dm.Add&lt;IArticle&gt;()</code>
-  adds that type and the types it refers to.</li>
+<li><code>dm.AddNamespace&lt;IProduct&gt;()</code> adds every type in the namespace of <code>IProduct</code>, for types outside
+  <code>Relatude.Models</code>. <code>dm.Add&lt;IProduct&gt;()</code> adds that type and the types it refers to.</li>
+<li><code>dm.AddModelsByConvention(typeof(IProduct).Assembly)</code> adds a class library's types in its own
+  <code>…Relatude.Models</code> namespaces.</li>
 </ul>
+<p><strong>Good to know: the word <code>Relatude</code> in a site's code.</strong> In a site whose namespace has a part named
+<code>Relatude</code> (<code>BikeShop.Relatude.Models</code>), the word <code>Relatude</code> written inside the site's own namespaces
+means <code>BikeShop.Relatude</code>. What works as always:</p>
+<ul>
+<li><code>using Relatude.DB.Web;</code> lines at the top of a <code>.cs</code> file, above its <code>namespace</code> line;</li>
+<li><code>@using Relatude.DB.Web</code> lines in MVC views and <code>_ViewImports.cshtml</code>.</li>
+</ul>
+<p>What needs <code>global::</code>:</p>
+<ul>
+<li><code>@using</code> lines in Razor Pages and Blazor components: <code>@using global::Relatude.DB.Web</code>;</li>
+<li>a full name written in code: <code>global::Relatude.DB.Nodes.NodeStore</code>.</li>
+</ul>
+<p>With <code>ImplicitUsings</code> on, the <code>Relatude.DB.Server</code> package adds global usings for
+<code>Relatude.DB.Common</code>, <code>Relatude.DB.Datamodels</code>, <code>Relatude.DB.Nodes</code>, <code>Relatude.DB.Web</code> and
+<code>Relatude.DB.Web.Models</code>, so most files need no using for them at all.
+<code>&lt;RelatudeGlobalUsings&gt;false&lt;/RelatudeGlobalUsings&gt;</code> in the project file leaves them out.</p>
+<p><strong>Moving content types you have into <code>Relatude.Models</code>.</strong> A type's id, and its properties' ids, are
+made from its full name unless <code>[Node(Id = "…")]</code> pins it (a relation: <code>[Relation(Id = "…")]</code>). A type
+moved to another namespace without a pinned id gets new ids, and the database no longer finds its
+nodes. The admin UI's datamodel page shows each type's id: pin every type and relation to the id it
+has, then move the files into <code>Relatude.Models</code> and change their namespace.</p>
+<div class="codehilite"><pre><span></span><code><span class="na">[Node(Id = &quot;6f1e2c9a-0b47-4d8e-9a3f-5c7d1e2b4a60&quot;)]</span><span class="w">   </span><span class="c1">// the id it had in BikeShop.Models</span>
+<span class="k">public</span><span class="w"> </span><span class="k">interface</span><span class="w"> </span><span class="n">IArticle</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IPage</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="err">…</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+
 <p>A datamodel source takes the node types of one namespace in one assembly, so the page model and the
 Relatude.DB types it builds on each need a source of their own:</p>
 <div class="codehilite"><pre><span></span><code><span class="nt">&quot;DatamodelSources&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;&lt;unique guid&gt;&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Native&quot;</span><span class="p">,</span><span class="w">    </span><span class="nt">&quot;Namespace&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Relatude.DB.Native.Models&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CompiledTypes&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Reference&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Relatude.DB.NodeStore&quot;</span><span class="w"> </span><span class="p">},</span>
 <span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;&lt;unique guid&gt;&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Web&quot;</span><span class="p">,</span><span class="w">       </span><span class="nt">&quot;Namespace&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Relatude.DB.Web.Models&quot;</span><span class="p">,</span><span class="w">    </span><span class="nt">&quot;Type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CompiledTypes&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Reference&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Relatude.DB.Web&quot;</span><span class="w"> </span><span class="p">},</span>
-<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;&lt;unique guid&gt;&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Bike shop&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Namespace&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;BikeShop.Models&quot;</span><span class="p">,</span><span class="w">           </span><span class="nt">&quot;Type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CompiledTypes&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Reference&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="p">}</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;&lt;unique guid&gt;&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Bike shop&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Namespace&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;BikeShop.Relatude.Models&quot;</span><span class="p">,</span><span class="w">           </span><span class="nt">&quot;Type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CompiledTypes&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Reference&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="p">}</span>
 <span class="p">]</span>
 </code></pre></div>
 
-<p><a href="#two-ways-to-register-a-datamodel">Two ways to register a datamodel</a> has the rules: every source
+<p><a href="#three-ways-to-register-a-datamodel">Three ways to register a datamodel</a> has the rules: every source
 needs a unique <code>Id</code>, and every base interface of a type must be in the datamodel, or the store does
 not start.</p>
 <h4 id="choosing-how-pages-render">Choosing how pages render<a class="anchor" href="#choosing-how-pages-render" aria-label="Link to this section">#</a></h4>
@@ -12426,7 +12563,7 @@ own before or after <code>AddRelatudeWeb()</code>.</p>
 <p>A bike shop with a page tree, its home page at <code>/</code>, a code default for every page type and a
 selector. Its page types are <code>IHomePage : ISite</code> (a site, at the top of its page tree), and
 <code>ISectionPage</code>, <code>IProductPage</code> (with a <code>bool InStock</code>) and <code>ILandingPage</code>, each an <code>IPage</code>.</p>
-<div class="codehilite"><pre><span></span><code><span class="k">using</span><span class="w"> </span><span class="nn">BikeShop.Models</span><span class="p">;</span>
+<div class="codehilite"><pre><span></span><code><span class="k">using</span><span class="w"> </span><span class="nn">BikeShop.Relatude.Models</span><span class="p">;</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Web</span><span class="p">;</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Web.Models</span><span class="p">;</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Web.Rendering</span><span class="p">;</span>
@@ -12438,8 +12575,7 @@ selector. Its page types are <code>IHomePage : ISite</code> (a site, at the top 
 <span class="n">builder</span><span class="p">.</span><span class="n">AddRelatudeDB</span><span class="p">(</span><span class="n">o</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">OnDatamodelInit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">dm</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="n">dm</span><span class="p">.</span><span class="n">AddWebModel</span><span class="p">();</span><span class="w">                            </span><span class="c1">// pages, their tree (RTree) and templates</span>
-<span class="w">        </span><span class="n">dm</span><span class="p">.</span><span class="n">AddNamespace</span><span class="o">&lt;</span><span class="n">IHomePage</span><span class="o">&gt;</span><span class="p">();</span><span class="w">                </span><span class="c1">// the site&#39;s page types</span>
-<span class="w">    </span><span class="p">};</span>
+<span class="w">    </span><span class="p">};</span><span class="w">                                               </span><span class="c1">// the page types in BikeShop.Relatude.Models need no call</span>
 <span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">CreateUrlManager</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">SiteUrls</span><span class="p">.</span><span class="n">Manager</span><span class="p">();</span><span class="w">   </span><span class="c1">// /products/bikes/trail-one, below the site</span>
 <span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">OnStoreOpenBackground</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">db</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span><span class="w">                </span><span class="c1">// the home page, on the first start</span>
 <span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">db</span><span class="p">.</span><span class="n">TryGet</span><span class="o">&lt;</span><span class="n">IHomePage</span><span class="o">&gt;</span><span class="p">(</span><span class="n">homeId</span><span class="p">,</span><span class="w"> </span><span class="k">out</span><span class="w"> </span><span class="n">_</span><span class="p">))</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">CreateAndInsert</span><span class="o">&lt;</span><span class="n">IHomePage</span><span class="o">&gt;</span><span class="p">(</span><span class="n">h</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">h</span><span class="p">.</span><span class="n">Name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Home&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">homeId</span><span class="p">);</span>
@@ -12576,7 +12712,7 @@ and sites too. So one query sorts or searches them all by name.</p>
 <div class="codehilite"><pre><span></span><code><span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Nodes</span><span class="p">;</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Web.Models</span><span class="p">;</span>
 
-<span class="k">namespace</span><span class="w"> </span><span class="nn">BikeShop.Models</span><span class="p">;</span>
+<span class="k">namespace</span><span class="w"> </span><span class="nn">BikeShop.Relatude.Models</span><span class="p">;</span>
 
 <span class="k">public</span><span class="w"> </span><span class="k">interface</span><span class="w"> </span><span class="n">IArticle</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IPage</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kt">string</span><span class="w"> </span><span class="n">Intro</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">set</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
@@ -13503,7 +13639,7 @@ model is the page as the visitor reads it, typed as its own interface, so <code>
 every page rendered as an <code>IArticle</code>, a derived <code>INews</code> too. Other services come with <code>@inject</code>,
 such as <code>@inject RelatudeRequest Current</code> for the visitor's store.</p>
 <div class="codehilite"><pre><span></span><code>@*<span class="w"> </span>Views/Shared/Article.cshtml,<span class="w"> </span>from<span class="w"> </span>RenderRazorView<span class="nt">&lt;IArticle&gt;</span>()<span class="w"> </span>or<span class="w"> </span>a<span class="w"> </span>view<span class="w"> </span>template<span class="w"> </span>*@
-@using<span class="w"> </span>BikeShop.Models
+@using<span class="w"> </span>BikeShop.Relatude.Models
 @model<span class="w"> </span>IArticle
 
 <span class="nt">&lt;article&gt;</span>
@@ -13514,7 +13650,7 @@ such as <code>@inject RelatudeRequest Current</code> for the visitor's store.</p
 </code></pre></div>
 
 <p>Put the namespaces the views share in <code>Views/_ViewImports.cshtml</code>:</p>
-<div class="codehilite"><pre><span></span><code><span class="nv">@using</span><span class="w"> </span><span class="n">BikeShop</span><span class="p">.</span><span class="n">Models</span>
+<div class="codehilite"><pre><span></span><code><span class="nv">@using</span><span class="w"> </span><span class="n">BikeShop</span><span class="p">.</span><span class="n">Relatude</span><span class="p">.</span><span class="n">Models</span>
 <span class="nv">@using</span><span class="w"> </span><span class="n">Relatude</span><span class="p">.</span><span class="n">DB</span><span class="p">.</span><span class="n">Web</span>
 <span class="nv">@using</span><span class="w"> </span><span class="n">Relatude</span><span class="p">.</span><span class="n">DB</span><span class="p">.</span><span class="n">Web</span><span class="p">.</span><span class="n">Models</span>
 <span class="nv">@addTagHelper</span><span class="w"> </span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="n">Microsoft</span><span class="p">.</span><span class="n">AspNetCore</span><span class="p">.</span><span class="n">Mvc</span><span class="p">.</span><span class="n">TagHelpers</span>
@@ -13526,7 +13662,7 @@ such as <code>@inject RelatudeRequest Current</code> for the visitor's store.</p
 queries, a form. The action gets the page through <code>[FromContent]</code>, and other parameters bind as
 usual.</p>
 <div class="codehilite"><pre><span></span><code><span class="k">using</span><span class="w"> </span><span class="nn">Microsoft.AspNetCore.Mvc</span><span class="p">;</span>
-<span class="k">using</span><span class="w"> </span><span class="nn">BikeShop.Models</span><span class="p">;</span>
+<span class="k">using</span><span class="w"> </span><span class="nn">BikeShop.Relatude.Models</span><span class="p">;</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Web</span><span class="p">;</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Web.Rendering</span><span class="p">;</span>
 
@@ -13553,7 +13689,7 @@ parameters works as usual.</p>
 (<a href="#controllers">Controllers</a>), and the <code>@page</code> directive needs no route of its own.</p>
 <div class="codehilite"><pre><span></span><code><span class="c1">// Pages/Landing.cshtml.cs, from RenderRazorPage&lt;ILandingPage&gt;(&quot;Landing&quot;) or a Razor Page template</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Microsoft.AspNetCore.Mvc.RazorPages</span><span class="p">;</span>
-<span class="k">using</span><span class="w"> </span><span class="nn">BikeShop.Models</span><span class="p">;</span>
+<span class="k">using</span><span class="w"> </span><span class="nn">BikeShop.Relatude.Models</span><span class="p">;</span>
 <span class="k">using</span><span class="w"> </span><span class="nn">Relatude.DB.Web.Rendering</span><span class="p">;</span>
 
 <span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">LandingModel</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">PageModel</span><span class="w"> </span><span class="p">{</span>
@@ -13574,6 +13710,10 @@ parameters works as usual.</p>
 page also keeps the route Razor Pages gives it, <code>/Landing</code>. Requested there it gets whatever
 content that URL addresses, usually none, so <code>[FromContent]</code> binds <code>null</code>. Handle that case, as
 above, or answer <code>NotFound()</code> from the handler.</p>
+<p>A Razor Page, and a Blazor component, reads its <code>@using</code> lines inside the site's namespace, where
+<code>Relatude</code> means <code>BikeShop.Relatude</code>. Write them with <code>global::</code>, as in
+<code>@using global::Relatude.DB.Web.Rendering</code>, or rely on the global usings the package adds
+(<a href="#registering-content-types">Good to know</a>).</p>
 <h2 id="44-any-iresult-blazor-json-and-the-rest">44. Any IResult: Blazor, JSON and the rest<a class="anchor" href="#44-any-iresult-blazor-json-and-the-rest" aria-label="Link to this section">#</a></h2>
 <p>A <code>ResultTarget</code> returns any <code>IResult</code>, so it needs neither MVC nor Razor Pages. Use it for JSON to
 a headless client, a file, a template engine of your own, or a Blazor component rendered on the
@@ -13592,7 +13732,7 @@ handed the node would walk into every related node, and on through theirs.</p>
 <p>A Blazor component renders a page through <code>RazorComponentResult</code>. The component is a plain one,
 with no <code>@page</code>, and gets the page through a parameter named <code>Content</code>:</p>
 <div class="codehilite"><pre><span></span><code><span class="err">@</span><span class="o">*</span><span class="w"> </span><span class="n">Components</span><span class="o">/</span><span class="n">ArticlePage</span><span class="p">.</span><span class="n">razor</span><span class="w"> </span><span class="o">*</span><span class="err">@</span>
-<span class="nv">@using</span><span class="w"> </span><span class="n">BikeShop</span><span class="p">.</span><span class="n">Models</span>
+<span class="nv">@using</span><span class="w"> </span><span class="n">BikeShop</span><span class="p">.</span><span class="n">Relatude</span><span class="p">.</span><span class="n">Models</span>
 <span class="o">&lt;</span><span class="n">PageTitle</span><span class="o">&gt;</span><span class="nv">@Content</span><span class="p">.</span><span class="n">Name</span><span class="o">&lt;/</span><span class="n">PageTitle</span><span class="o">&gt;</span>
 <span class="o">&lt;</span><span class="n">h1</span><span class="o">&gt;</span><span class="nv">@Content</span><span class="p">.</span><span class="n">Name</span><span class="o">&lt;/</span><span class="n">h1</span><span class="o">&gt;</span>
 <span class="err">@</span><span class="p">((</span><span class="n">MarkupString</span><span class="p">)</span><span class="n">Content</span><span class="p">.</span><span class="n">Body</span><span class="p">)</span>
@@ -14039,7 +14179,7 @@ engines compared by corpus size and cache budget, with throughput, recall, resta
 (function () {
   "use strict";
 
-  var NAV = [{"level": 1, "text": "Data Modelling & Querying with Relatude.DB", "id": "data-modelling-querying-with-relatudedb", "children": []}, {"level": 1, "text": "Part I — Data modelling", "id": "part-i-data-modelling", "children": [{"level": 2, "text": "1. The mental model", "id": "1-the-mental-model", "children": [{"level": 3, "text": "Interfaces are the model", "id": "interfaces-are-the-model", "children": []}]}, {"level": 2, "text": "2. Your first node type", "id": "2-your-first-node-type", "children": [{"level": 3, "text": "Why interfaces are the better default", "id": "why-interfaces-are-the-better-default", "children": []}, {"level": 3, "text": "Multiple inheritance with interfaces", "id": "multiple-inheritance-with-interfaces", "children": []}, {"level": 3, "text": "Querying across the hierarchy", "id": "querying-across-the-hierarchy", "children": []}, {"level": 3, "text": "Two constraints to design around", "id": "two-constraints-to-design-around", "children": []}, {"level": 3, "text": "When you do want a class", "id": "when-you-do-want-a-class", "children": []}, {"level": 3, "text": "Optional: stable type ids", "id": "optional-stable-type-ids", "children": []}, {"level": 3, "text": "Optional: an icon for the type", "id": "optional-an-icon-for-the-type", "children": []}, {"level": 3, "text": "Optional: a title and a description", "id": "optional-a-title-and-a-description", "children": []}, {"level": 3, "text": "Optional: abstract types and inner node types", "id": "optional-abstract-types-and-inner-node-types", "children": []}, {"level": 3, "text": "The [Node] attribute", "id": "the-node-attribute", "children": []}]}, {"level": 2, "text": "3. Scalar properties and their attributes", "id": "3-scalar-properties-and-their-attributes", "children": [{"level": 3, "text": "The attribute catalogue", "id": "the-attribute-catalogue", "children": []}, {"level": 3, "text": "Strings", "id": "strings", "children": []}, {"level": 3, "text": "Numbers", "id": "numbers", "children": []}, {"level": 3, "text": "Ids of node types, properties and relations", "id": "ids-of-node-types-properties-and-relations", "children": []}, {"level": 3, "text": "Lists of text", "id": "lists-of-text", "children": []}, {"level": 3, "text": "Enums", "id": "enums", "children": []}, {"level": 3, "text": "Validation happens on write", "id": "validation-happens-on-write", "children": []}, {"level": 3, "text": "3.1 Overriding attributes", "id": "31-overriding-attributes", "children": []}, {"level": 3, "text": "Passwords", "id": "passwords", "children": []}]}, {"level": 2, "text": "4. Marker properties", "id": "4-marker-properties", "children": [{"level": 3, "text": "Node names: IName", "id": "node-names-iname", "children": []}, {"level": 3, "text": "What lives in NodeMeta", "id": "what-lives-in-nodemeta", "children": []}, {"level": 3, "text": "Writing meta: UpdateMeta", "id": "writing-meta-updatemeta", "children": []}, {"level": 3, "text": "Querying by the node's own dates", "id": "querying-by-the-nodes-own-dates", "children": []}]}, {"level": 2, "text": "5. Geo coordinates", "id": "5-geo-coordinates", "children": [{"level": 3, "text": "Constructing and reading", "id": "constructing-and-reading", "children": []}, {"level": 3, "text": "The empty value", "id": "the-empty-value", "children": []}, {"level": 3, "text": "Distance and radius tests", "id": "distance-and-radius-tests", "children": []}, {"level": 3, "text": "Precision and sort order", "id": "precision-and-sort-order", "children": []}, {"level": 3, "text": "JSON shape", "id": "json-shape", "children": []}, {"level": 3, "text": "Seeing them", "id": "seeing-them", "children": []}]}, {"level": 2, "text": "6. Files", "id": "6-files", "children": [{"level": 3, "text": "6.1 File analysis", "id": "61-file-analysis", "children": []}]}, {"level": 2, "text": "7. Embedded data", "id": "7-embedded-data", "children": [{"level": 3, "text": "Embedded<T> — a collection keyed by the embedded object's own Guid Id", "id": "embedded-a-collection-keyed-by-the-embedded-objects-own-guid-id", "children": []}, {"level": 3, "text": "EmbeddedOne<T> — one embedded object, or none", "id": "embeddedonet-one-embedded-object-or-none", "children": []}, {"level": 3, "text": "EmbeddedMap<TKey, TValue> — a collection keyed by a property of the value", "id": "embeddedmap-a-collection-keyed-by-a-property-of-the-value", "children": []}, {"level": 3, "text": "Working with an embedded map", "id": "working-with-an-embedded-map", "children": []}, {"level": 3, "text": "Files in embedded objects", "id": "files-in-embedded-objects", "children": []}]}, {"level": 2, "text": "8. References — lightweight pointers", "id": "8-references-lightweight-pointers", "children": [{"level": 3, "text": "Reading and writing a Reference<T>", "id": "reading-and-writing-a-reference", "children": []}, {"level": 3, "text": "Reading and writing a References<T>", "id": "reading-and-writing-a-references", "children": []}]}, {"level": 2, "text": "9. Relations — the graph edges", "id": "9-relations-the-graph-edges", "children": [{"level": 3, "text": "The five shapes", "id": "the-five-shapes", "children": []}, {"level": 3, "text": "Using them on node types", "id": "using-them-on-node-types", "children": []}, {"level": 3, "text": "The \"one\" side API", "id": "the-one-side-api", "children": []}, {"level": 3, "text": "The \"many\" side API", "id": "the-many-side-api", "children": []}, {"level": 3, "text": "9.1 Relation lists are ordered", "id": "91-relation-lists-are-ordered", "children": []}, {"level": 3, "text": "Relation options", "id": "relation-options", "children": []}]}, {"level": 2, "text": "10. Choosing between relation, reference and embedded", "id": "10-choosing-between-relation-reference-and-embedded", "children": [{"level": 3, "text": "How an editor shows them: Display", "id": "how-an-editor-shows-them-display", "children": []}]}, {"level": 2, "text": "11. The complete example model", "id": "11-the-complete-example-model", "children": [{"level": 3, "text": "11.1 The same model with facet interfaces", "id": "111-the-same-model-with-facet-interfaces", "children": []}]}, {"level": 2, "text": "12. Registering the model & the admin UI", "id": "12-registering-the-model-the-admin-ui", "children": [{"level": 3, "text": "Server-hosted (the usual case)", "id": "server-hosted-the-usual-case", "children": []}, {"level": 3, "text": "relatude.db.json", "id": "relatudedbjson", "children": []}, {"level": 3, "text": "12.1 Every setting in relatude.db.json", "id": "121-every-setting-in-relatudedbjson", "children": []}, {"level": 3, "text": "Overriding settings from configuration", "id": "overriding-settings-from-configuration", "children": []}, {"level": 3, "text": "Changes made in the admin UI: relatude.db.overrides.json", "id": "changes-made-in-the-admin-ui-relatudedboverridesjson", "children": []}, {"level": 3, "text": "Settings of your own: custom settings", "id": "settings-of-your-own-custom-settings", "children": []}, {"level": 3, "text": "12.2 What goes where: source control, deployment and appsettings", "id": "122-what-goes-where-source-control-deployment-and-appsettings", "children": []}, {"level": 3, "text": "Options and events in Program.cs", "id": "options-and-events-in-programcs", "children": []}, {"level": 3, "text": "Two ways to register a datamodel", "id": "two-ways-to-register-a-datamodel", "children": []}, {"level": 3, "text": "The admin UI", "id": "the-admin-ui", "children": []}, {"level": 3, "text": "The operation registry", "id": "the-operation-registry", "children": []}, {"level": 3, "text": "Programmatic / embedded", "id": "programmatic-embedded", "children": []}, {"level": 3, "text": "What the model builder validates", "id": "what-the-model-builder-validates", "children": []}, {"level": 3, "text": "Do not redefine the native types", "id": "do-not-redefine-the-native-types", "children": []}]}]}, {"level": 1, "text": "Part II — Writing data", "id": "part-ii-writing-data", "children": [{"level": 2, "text": "13. Create, insert, update, delete", "id": "13-create-insert-update-delete", "children": [{"level": 3, "text": "Read", "id": "read", "children": []}, {"level": 3, "text": "Update, upsert, delete", "id": "update-upsert-delete", "children": []}]}, {"level": 2, "text": "14. Relating nodes", "id": "14-relating-nodes", "children": [{"level": 3, "text": "Which verb", "id": "which-verb", "children": []}]}, {"level": 2, "text": "15. Transactions", "id": "15-transactions", "children": [{"level": 3, "text": "Locks", "id": "locks", "children": []}, {"level": 3, "text": "Transaction plugins", "id": "transaction-plugins", "children": []}]}, {"level": 2, "text": "16. Older versions of a node", "id": "16-older-versions-of-a-node", "children": [{"level": 3, "text": "16.1 Reverting the database to an earlier point", "id": "161-reverting-the-database-to-an-earlier-point", "children": []}, {"level": 3, "text": "16.2 The database's change history", "id": "162-the-databases-change-history", "children": []}]}, {"level": 2, "text": "17. Uploading files", "id": "17-uploading-files", "children": [{"level": 3, "text": "Copying files", "id": "copying-files", "children": []}, {"level": 3, "text": "Very large files", "id": "very-large-files", "children": []}, {"level": 3, "text": "Serving and converting", "id": "serving-and-converting", "children": []}, {"level": 3, "text": "Light and dark mode", "id": "light-and-dark-mode", "children": []}, {"level": 3, "text": "Pictures cropped in the browser", "id": "pictures-cropped-in-the-browser", "children": []}]}, {"level": 2, "text": "18. URLs and the URL manager", "id": "18-urls-and-the-url-manager", "children": [{"level": 3, "text": "Configuring it", "id": "configuring-it", "children": []}, {"level": 3, "text": "Where the path comes from", "id": "where-the-path-comes-from", "children": []}, {"level": 3, "text": "Address uniqueness", "id": "address-uniqueness", "children": []}, {"level": 3, "text": "An address that follows the name", "id": "an-address-that-follows-the-name", "children": []}, {"level": 3, "text": "Page URL formats", "id": "page-url-formats", "children": []}, {"level": 3, "text": "Prefixes", "id": "prefixes", "children": []}, {"level": 3, "text": "18.1 Asset URLs: files, variants and deeplinks", "id": "181-asset-urls-files-variants-and-deeplinks", "children": []}, {"level": 3, "text": "18.2 Links inside HTML and Markdown", "id": "182-links-inside-html-and-markdown", "children": []}, {"level": 3, "text": "Writing your own manager", "id": "writing-your-own-manager", "children": []}, {"level": 3, "text": "The middleware that serves it", "id": "the-middleware-that-serves-it", "children": []}]}]}, {"level": 1, "text": "Part III — Querying", "id": "part-iii-querying", "children": [{"level": 2, "text": "19. Query anatomy", "id": "19-query-anatomy", "children": [{"level": 3, "text": "Queries are immutable", "id": "queries-are-immutable", "children": []}, {"level": 3, "text": "Heavy queries, and stopping one", "id": "heavy-queries-and-stopping-one", "children": []}, {"level": 3, "text": "Entry points", "id": "entry-points", "children": []}, {"level": 3, "text": "Executing", "id": "executing", "children": []}]}, {"level": 2, "text": "20. Filtering with Where", "id": "20-filtering-with-where", "children": [{"level": 3, "text": "What a lambda can say", "id": "what-a-lambda-can-say", "children": []}, {"level": 3, "text": "Strings and case", "id": "strings-and-case", "children": []}, {"level": 3, "text": "The query as text", "id": "the-query-as-text", "children": []}]}, {"level": 2, "text": "21. Text and semantic search", "id": "21-text-and-semantic-search", "children": [{"level": 3, "text": "WhereSearch — search as a filter", "id": "wheresearch-search-as-a-filter", "children": []}, {"level": 3, "text": "Search — search as ranking", "id": "search-search-as-ranking", "children": []}, {"level": 3, "text": "Search settings", "id": "search-settings", "children": []}, {"level": 3, "text": "What actually gets searched", "id": "what-actually-gets-searched", "children": []}]}, {"level": 2, "text": "22. Geo queries", "id": "22-geo-queries", "children": [{"level": 3, "text": "Sorting by distance", "id": "sorting-by-distance", "children": []}, {"level": 3, "text": "A widening search", "id": "a-widening-search", "children": []}, {"level": 3, "text": "Things to remember about geo filters", "id": "things-to-remember-about-geo-filters", "children": []}]}, {"level": 2, "text": "23. Relation filters", "id": "23-relation-filters", "children": []}, {"level": 2, "text": "24. Eager loading: Include and Preload", "id": "24-eager-loading-include-and-preload", "children": [{"level": 3, "text": "Going deeper: ThenInclude / ThenPreload", "id": "going-deeper-theninclude-thenpreload", "children": []}, {"level": 3, "text": "Filtering what gets included", "id": "filtering-what-gets-included", "children": []}, {"level": 3, "text": "When you only need ids", "id": "when-you-only-need-ids", "children": []}, {"level": 3, "text": "When you need a few values: Select", "id": "when-you-need-a-few-values-select", "children": []}]}, {"level": 2, "text": "25. Graph traversal and shortest path", "id": "25-graph-traversal-and-shortest-path", "children": [{"level": 3, "text": "Traverse", "id": "traverse", "children": []}, {"level": 3, "text": "ShortestPath", "id": "shortestpath", "children": []}]}, {"level": 2, "text": "26. Sorting, paging and result sets", "id": "26-sorting-paging-and-result-sets", "children": [{"level": 3, "text": "Paging", "id": "paging", "children": []}, {"level": 3, "text": "ResultSet<T>", "id": "resultset", "children": []}]}, {"level": 2, "text": "27. Aggregates", "id": "27-aggregates", "children": []}, {"level": 2, "text": "28. Faceted search", "id": "28-faceted-search", "children": [{"level": 3, "text": "Applying the user's selection", "id": "applying-the-users-selection", "children": []}, {"level": 3, "text": "Facet declaration methods", "id": "facet-declaration-methods", "children": []}, {"level": 3, "text": "Where the un-named facets come from", "id": "where-the-un-named-facets-come-from", "children": []}, {"level": 3, "text": "28.1 Pivot tables", "id": "281-pivot-tables", "children": []}, {"level": 3, "text": "28.2 GroupBy", "id": "282-groupby", "children": []}]}, {"level": 2, "text": "29. Cultures, visibility and scoped stores", "id": "29-cultures-visibility-and-scoped-stores", "children": [{"level": 3, "text": "Read access", "id": "read-access", "children": []}, {"level": 3, "text": "Who may write", "id": "who-may-write", "children": []}, {"level": 3, "text": "Revisions in several cultures", "id": "revisions-in-several-cultures", "children": []}, {"level": 3, "text": "Published in a culture", "id": "published-in-a-culture", "children": []}, {"level": 3, "text": "Release, expiry and the deleted mark", "id": "release-expiry-and-the-deleted-mark", "children": []}, {"level": 3, "text": "Collections", "id": "collections", "children": []}]}, {"level": 2, "text": "30. Pitfalls and gotchas", "id": "30-pitfalls-and-gotchas", "children": []}]}, {"level": 1, "text": "Part IV — Tooling", "id": "part-iv-tooling", "children": [{"level": 2, "text": "31. The command line tool", "id": "31-the-command-line-tool", "children": [{"level": 3, "text": "A typical session", "id": "a-typical-session", "children": []}, {"level": 3, "text": "The commands", "id": "the-commands", "children": []}, {"level": 3, "text": "Finding the database and the model", "id": "finding-the-database-and-the-model", "children": []}, {"level": 3, "text": "Creating a project", "id": "creating-a-project", "children": []}, {"level": 3, "text": "Undoing an experiment", "id": "undoing-an-experiment", "children": []}, {"level": 3, "text": "Running queries", "id": "running-queries", "children": []}, {"level": 3, "text": "Things worth knowing", "id": "things-worth-knowing", "children": []}]}, {"level": 2, "text": "32. Logs — recording what the application does", "id": "32-logs-recording-what-the-application-does", "children": [{"level": 3, "text": "32.1 Defining a log", "id": "321-defining-a-log", "children": []}, {"level": 3, "text": "32.2 Recording from the application", "id": "322-recording-from-the-application", "children": []}, {"level": 3, "text": "32.3 Statistics", "id": "323-statistics", "children": []}, {"level": 3, "text": "32.4 Estimated unique counts: HyperLogLog", "id": "324-estimated-unique-counts-hyperloglog", "children": []}, {"level": 3, "text": "32.5 Reading a log", "id": "325-reading-a-log", "children": []}, {"level": 3, "text": "32.6 Changing a definition", "id": "326-changing-a-definition", "children": []}, {"level": 3, "text": "32.7 Files, limits and cleaning up", "id": "327-files-limits-and-cleaning-up", "children": []}, {"level": 3, "text": "32.8 Positions", "id": "328-positions", "children": []}]}]}, {"level": 1, "text": "Part V — APIs", "id": "part-v-apis", "children": [{"level": 2, "text": "33. GraphQL endpoints", "id": "33-graphql-endpoints", "children": [{"level": 3, "text": "33.1 An endpoint in the admin UI", "id": "331-an-endpoint-in-the-admin-ui", "children": []}, {"level": 3, "text": "33.2 The definition file", "id": "332-the-definition-file", "children": []}, {"level": 3, "text": "33.3 The schema", "id": "333-the-schema", "children": []}, {"level": 3, "text": "33.4 Querying", "id": "334-querying", "children": []}, {"level": 3, "text": "33.5 Views", "id": "335-views", "children": []}, {"level": 3, "text": "33.6 Mutations", "id": "336-mutations", "children": []}, {"level": 3, "text": "33.7 Over HTTP", "id": "337-over-http", "children": []}, {"level": 3, "text": "33.8 The explorer and the facet page", "id": "338-the-explorer-and-the-facet-page", "children": []}, {"level": 3, "text": "33.9 Code-first: mapping an endpoint in Program.cs", "id": "339-code-first-mapping-an-endpoint-in-programcs", "children": []}, {"level": 3, "text": "33.10 Who reads, and the limits", "id": "3310-who-reads-and-the-limits", "children": []}]}, {"level": 2, "text": "34. AI services", "id": "34-ai-services", "children": [{"level": 3, "text": "34.1 Text: embeddings and completions", "id": "341-text-embeddings-and-completions", "children": []}, {"level": 3, "text": "34.2 Images", "id": "342-images", "children": []}, {"level": 3, "text": "34.3 Files to text", "id": "343-files-to-text", "children": []}, {"level": 3, "text": "34.4 Translation", "id": "344-translation", "children": []}, {"level": 3, "text": "34.5 Prices, answers kept, and errors", "id": "345-prices-answers-kept-and-errors", "children": []}]}, {"level": 2, "text": "35. Relatude Services", "id": "35-relatude-services", "children": [{"level": 3, "text": "35.1 A license is not needed", "id": "351-a-license-is-not-needed", "children": []}, {"level": 3, "text": "35.2 A provider of your own", "id": "352-a-provider-of-your-own", "children": []}, {"level": 3, "text": "35.3 The account at services.relatude.com", "id": "353-the-account-at-servicesrelatudecom", "children": []}, {"level": 3, "text": "35.4 Connecting an installation", "id": "354-connecting-an-installation", "children": []}, {"level": 3, "text": "35.5 Who is behind a request: IP lookup", "id": "355-who-is-behind-a-request-ip-lookup", "children": []}]}]}, {"level": 1, "text": "Part VI — Background work", "id": "part-vi-background-work", "children": [{"level": 2, "text": "36. Background tasks and the scheduler", "id": "36-background-tasks-and-the-scheduler", "children": [{"level": 3, "text": "36.1 Jobs", "id": "361-jobs", "children": []}, {"level": 3, "text": "36.2 Schedules", "id": "362-schedules", "children": []}, {"level": 3, "text": "36.3 The Scheduler page", "id": "363-the-scheduler-page", "children": []}, {"level": 3, "text": "36.4 Tasks of your own", "id": "364-tasks-of-your-own", "children": []}]}]}, {"level": 1, "text": "Part VII — Websites", "id": "part-vii-websites", "children": [{"level": 2, "text": "37. What Relatude.DB.Web is", "id": "37-what-relatudedbweb-is", "children": []}, {"level": 2, "text": "38. Setting up a site", "id": "38-setting-up-a-site", "children": [{"level": 3, "text": "The smallest setup", "id": "the-smallest-setup", "children": []}, {"level": 3, "text": "What the defaults give you", "id": "what-the-defaults-give-you", "children": []}, {"level": 3, "text": "A first page", "id": "a-first-page", "children": []}, {"level": 3, "text": "The options", "id": "the-options", "children": []}, {"level": 3, "text": "The request's stores", "id": "the-requests-stores", "children": []}, {"level": 3, "text": "What AddRelatudeWeb registers", "id": "what-addrelatudeweb-registers", "children": []}, {"level": 3, "text": "Everything together", "id": "everything-together", "children": []}, {"level": 3, "text": "Moving to Relatude.CMS", "id": "moving-to-relatudecms", "children": []}]}, {"level": 2, "text": "39. The page model", "id": "39-the-page-model", "children": [{"level": 3, "text": "Content types", "id": "content-types", "children": []}, {"level": 3, "text": "The other base types", "id": "the-other-base-types", "children": []}, {"level": 3, "text": "Users and groups", "id": "users-and-groups", "children": []}, {"level": 3, "text": "Templates", "id": "templates", "children": []}]}, {"level": 2, "text": "40. Pages, addresses and URLs", "id": "40-pages-addresses-and-urls", "children": [{"level": 3, "text": "One address, one URL", "id": "one-address-one-url", "children": []}, {"level": 3, "text": "The page tree as the site's URLs", "id": "the-page-tree-as-the-sites-urls", "children": []}, {"level": 3, "text": "The home page", "id": "the-home-page", "children": []}, {"level": 3, "text": "Good addresses", "id": "good-addresses", "children": []}, {"level": 3, "text": "Making URLs", "id": "making-urls", "children": []}]}, {"level": 2, "text": "41. Answering a request", "id": "41-answering-a-request", "children": [{"level": 3, "text": "The default", "id": "the-default", "children": []}, {"level": 3, "text": "Which route wins", "id": "which-route-wins", "children": []}, {"level": 3, "text": "Stored files", "id": "stored-files", "children": []}, {"level": 3, "text": "Options", "id": "options", "children": []}, {"level": 3, "text": "An editing system on top", "id": "an-editing-system-on-top", "children": []}, {"level": 3, "text": "Timing a page", "id": "timing-a-page", "children": []}]}, {"level": 2, "text": "42. What renders a page", "id": "42-what-renders-a-page", "children": [{"level": 3, "text": "Code decides: code defaults", "id": "code-decides-code-defaults", "children": []}, {"level": 3, "text": "The page decides: templates", "id": "the-page-decides-templates", "children": []}, {"level": 3, "text": "Both together", "id": "both-together", "children": []}, {"level": 3, "text": "Deciding per request: selectors", "id": "deciding-per-request-selectors", "children": []}, {"level": 3, "text": "A template kind of your own", "id": "a-template-kind-of-your-own", "children": []}, {"level": 3, "text": "Mistakes are caught early", "id": "mistakes-are-caught-early", "children": []}, {"level": 3, "text": "The targets", "id": "the-targets", "children": []}]}, {"level": 2, "text": "43. MVC views, controllers and Razor Pages", "id": "43-mvc-views-controllers-and-razor-pages", "children": [{"level": 3, "text": "Views", "id": "views", "children": []}, {"level": 3, "text": "Controllers", "id": "controllers", "children": []}, {"level": 3, "text": "Razor Pages", "id": "razor-pages", "children": []}]}, {"level": 2, "text": "44. Any IResult: Blazor, JSON and the rest", "id": "44-any-iresult-blazor-json-and-the-rest", "children": [{"level": 3, "text": "Blazor", "id": "blazor", "children": []}]}, {"level": 2, "text": "45. Reading the content", "id": "45-reading-the-content", "children": []}, {"level": 2, "text": "46. Field marks", "id": "46-field-marks", "children": [{"level": 3, "text": "Marking fields in views", "id": "marking-fields-in-views", "children": []}, {"level": 3, "text": "The marks' values", "id": "the-marks-values", "children": []}, {"level": 3, "text": "Marks and the rest of the page", "id": "marks-and-the-rest-of-the-page", "children": []}]}, {"level": 2, "text": "47. HTML utilities", "id": "47-html-utilities", "children": [{"level": 3, "text": "Reading", "id": "reading", "children": []}, {"level": 3, "text": "Rewriting", "id": "rewriting", "children": []}, {"level": 3, "text": "Adding markup to a page", "id": "adding-markup-to-a-page", "children": []}]}, {"level": 2, "text": "Where to look when this manual runs out", "id": "where-to-look-when-this-manual-runs-out", "children": []}]}];
+  var NAV = [{"level": 1, "text": "Data Modelling & Querying with Relatude.DB", "id": "data-modelling-querying-with-relatudedb", "children": []}, {"level": 1, "text": "Part I — Data modelling", "id": "part-i-data-modelling", "children": [{"level": 2, "text": "1. The mental model", "id": "1-the-mental-model", "children": [{"level": 3, "text": "Interfaces are the model", "id": "interfaces-are-the-model", "children": []}]}, {"level": 2, "text": "2. Your first node type", "id": "2-your-first-node-type", "children": [{"level": 3, "text": "Why interfaces are the better default", "id": "why-interfaces-are-the-better-default", "children": []}, {"level": 3, "text": "Multiple inheritance with interfaces", "id": "multiple-inheritance-with-interfaces", "children": []}, {"level": 3, "text": "Querying across the hierarchy", "id": "querying-across-the-hierarchy", "children": []}, {"level": 3, "text": "Two constraints to design around", "id": "two-constraints-to-design-around", "children": []}, {"level": 3, "text": "When you do want a class", "id": "when-you-do-want-a-class", "children": []}, {"level": 3, "text": "Optional: stable type ids", "id": "optional-stable-type-ids", "children": []}, {"level": 3, "text": "Optional: an icon for the type", "id": "optional-an-icon-for-the-type", "children": []}, {"level": 3, "text": "Optional: a title and a description", "id": "optional-a-title-and-a-description", "children": []}, {"level": 3, "text": "Optional: abstract types and inner node types", "id": "optional-abstract-types-and-inner-node-types", "children": []}, {"level": 3, "text": "The [Node] attribute", "id": "the-node-attribute", "children": []}]}, {"level": 2, "text": "3. Scalar properties and their attributes", "id": "3-scalar-properties-and-their-attributes", "children": [{"level": 3, "text": "The attribute catalogue", "id": "the-attribute-catalogue", "children": []}, {"level": 3, "text": "Strings", "id": "strings", "children": []}, {"level": 3, "text": "Numbers", "id": "numbers", "children": []}, {"level": 3, "text": "Ids of node types, properties and relations", "id": "ids-of-node-types-properties-and-relations", "children": []}, {"level": 3, "text": "Lists of text", "id": "lists-of-text", "children": []}, {"level": 3, "text": "Enums", "id": "enums", "children": []}, {"level": 3, "text": "Validation happens on write", "id": "validation-happens-on-write", "children": []}, {"level": 3, "text": "3.1 Overriding attributes", "id": "31-overriding-attributes", "children": []}, {"level": 3, "text": "Passwords", "id": "passwords", "children": []}]}, {"level": 2, "text": "4. Marker properties", "id": "4-marker-properties", "children": [{"level": 3, "text": "Node names: IName", "id": "node-names-iname", "children": []}, {"level": 3, "text": "What lives in NodeMeta", "id": "what-lives-in-nodemeta", "children": []}, {"level": 3, "text": "Writing meta: UpdateMeta", "id": "writing-meta-updatemeta", "children": []}, {"level": 3, "text": "Querying by the node's own dates", "id": "querying-by-the-nodes-own-dates", "children": []}]}, {"level": 2, "text": "5. Geo coordinates", "id": "5-geo-coordinates", "children": [{"level": 3, "text": "Constructing and reading", "id": "constructing-and-reading", "children": []}, {"level": 3, "text": "The empty value", "id": "the-empty-value", "children": []}, {"level": 3, "text": "Distance and radius tests", "id": "distance-and-radius-tests", "children": []}, {"level": 3, "text": "Precision and sort order", "id": "precision-and-sort-order", "children": []}, {"level": 3, "text": "JSON shape", "id": "json-shape", "children": []}, {"level": 3, "text": "Seeing them", "id": "seeing-them", "children": []}]}, {"level": 2, "text": "6. Files", "id": "6-files", "children": [{"level": 3, "text": "6.1 File analysis", "id": "61-file-analysis", "children": []}]}, {"level": 2, "text": "7. Embedded data", "id": "7-embedded-data", "children": [{"level": 3, "text": "Embedded<T> — a collection keyed by the embedded object's own Guid Id", "id": "embedded-a-collection-keyed-by-the-embedded-objects-own-guid-id", "children": []}, {"level": 3, "text": "EmbeddedOne<T> — one embedded object, or none", "id": "embeddedonet-one-embedded-object-or-none", "children": []}, {"level": 3, "text": "EmbeddedMap<TKey, TValue> — a collection keyed by a property of the value", "id": "embeddedmap-a-collection-keyed-by-a-property-of-the-value", "children": []}, {"level": 3, "text": "Working with an embedded map", "id": "working-with-an-embedded-map", "children": []}, {"level": 3, "text": "Files in embedded objects", "id": "files-in-embedded-objects", "children": []}]}, {"level": 2, "text": "8. References — lightweight pointers", "id": "8-references-lightweight-pointers", "children": [{"level": 3, "text": "Reading and writing a Reference<T>", "id": "reading-and-writing-a-reference", "children": []}, {"level": 3, "text": "Reading and writing a References<T>", "id": "reading-and-writing-a-references", "children": []}]}, {"level": 2, "text": "9. Relations — the graph edges", "id": "9-relations-the-graph-edges", "children": [{"level": 3, "text": "The five shapes", "id": "the-five-shapes", "children": []}, {"level": 3, "text": "Using them on node types", "id": "using-them-on-node-types", "children": []}, {"level": 3, "text": "The \"one\" side API", "id": "the-one-side-api", "children": []}, {"level": 3, "text": "The \"many\" side API", "id": "the-many-side-api", "children": []}, {"level": 3, "text": "9.1 Relation lists are ordered", "id": "91-relation-lists-are-ordered", "children": []}, {"level": 3, "text": "Relation options", "id": "relation-options", "children": []}]}, {"level": 2, "text": "10. Choosing between relation, reference and embedded", "id": "10-choosing-between-relation-reference-and-embedded", "children": [{"level": 3, "text": "How an editor shows them: Display", "id": "how-an-editor-shows-them-display", "children": []}]}, {"level": 2, "text": "11. The complete example model", "id": "11-the-complete-example-model", "children": [{"level": 3, "text": "11.1 The same model with facet interfaces", "id": "111-the-same-model-with-facet-interfaces", "children": []}]}, {"level": 2, "text": "12. Registering the model & the admin UI", "id": "12-registering-the-model-the-admin-ui", "children": [{"level": 3, "text": "Server-hosted (the usual case)", "id": "server-hosted-the-usual-case", "children": []}, {"level": 3, "text": "relatude.db.json", "id": "relatudedbjson", "children": []}, {"level": 3, "text": "12.1 Every setting in relatude.db.json", "id": "121-every-setting-in-relatudedbjson", "children": []}, {"level": 3, "text": "Overriding settings from configuration", "id": "overriding-settings-from-configuration", "children": []}, {"level": 3, "text": "Changes made in the admin UI: relatude.db.overrides.json", "id": "changes-made-in-the-admin-ui-relatudedboverridesjson", "children": []}, {"level": 3, "text": "Settings of your own: custom settings", "id": "settings-of-your-own-custom-settings", "children": []}, {"level": 3, "text": "12.2 What goes where: source control, deployment and appsettings", "id": "122-what-goes-where-source-control-deployment-and-appsettings", "children": []}, {"level": 3, "text": "Options and events in Program.cs", "id": "options-and-events-in-programcs", "children": []}, {"level": 3, "text": "Three ways to register a datamodel", "id": "three-ways-to-register-a-datamodel", "children": []}, {"level": 3, "text": "The admin UI", "id": "the-admin-ui", "children": []}, {"level": 3, "text": "The operation registry", "id": "the-operation-registry", "children": []}, {"level": 3, "text": "Programmatic / embedded", "id": "programmatic-embedded", "children": []}, {"level": 3, "text": "What the model builder validates", "id": "what-the-model-builder-validates", "children": []}, {"level": 3, "text": "Do not redefine the native types", "id": "do-not-redefine-the-native-types", "children": []}]}]}, {"level": 1, "text": "Part II — Writing data", "id": "part-ii-writing-data", "children": [{"level": 2, "text": "13. Create, insert, update, delete", "id": "13-create-insert-update-delete", "children": [{"level": 3, "text": "Read", "id": "read", "children": []}, {"level": 3, "text": "Update, upsert, delete", "id": "update-upsert-delete", "children": []}]}, {"level": 2, "text": "14. Relating nodes", "id": "14-relating-nodes", "children": [{"level": 3, "text": "Which verb", "id": "which-verb", "children": []}]}, {"level": 2, "text": "15. Transactions", "id": "15-transactions", "children": [{"level": 3, "text": "Locks", "id": "locks", "children": []}, {"level": 3, "text": "Transaction plugins", "id": "transaction-plugins", "children": []}]}, {"level": 2, "text": "16. Older versions of a node", "id": "16-older-versions-of-a-node", "children": [{"level": 3, "text": "16.1 Reverting the database to an earlier point", "id": "161-reverting-the-database-to-an-earlier-point", "children": []}, {"level": 3, "text": "16.2 The database's change history", "id": "162-the-databases-change-history", "children": []}]}, {"level": 2, "text": "17. Uploading files", "id": "17-uploading-files", "children": [{"level": 3, "text": "Copying files", "id": "copying-files", "children": []}, {"level": 3, "text": "Very large files", "id": "very-large-files", "children": []}, {"level": 3, "text": "Serving and converting", "id": "serving-and-converting", "children": []}, {"level": 3, "text": "Light and dark mode", "id": "light-and-dark-mode", "children": []}, {"level": 3, "text": "Pictures cropped in the browser", "id": "pictures-cropped-in-the-browser", "children": []}]}, {"level": 2, "text": "18. URLs and the URL manager", "id": "18-urls-and-the-url-manager", "children": [{"level": 3, "text": "Configuring it", "id": "configuring-it", "children": []}, {"level": 3, "text": "Where the path comes from", "id": "where-the-path-comes-from", "children": []}, {"level": 3, "text": "Address uniqueness", "id": "address-uniqueness", "children": []}, {"level": 3, "text": "An address that follows the name", "id": "an-address-that-follows-the-name", "children": []}, {"level": 3, "text": "Page URL formats", "id": "page-url-formats", "children": []}, {"level": 3, "text": "Prefixes", "id": "prefixes", "children": []}, {"level": 3, "text": "18.1 Asset URLs: files, variants and deeplinks", "id": "181-asset-urls-files-variants-and-deeplinks", "children": []}, {"level": 3, "text": "18.2 Links inside HTML and Markdown", "id": "182-links-inside-html-and-markdown", "children": []}, {"level": 3, "text": "Writing your own manager", "id": "writing-your-own-manager", "children": []}, {"level": 3, "text": "The middleware that serves it", "id": "the-middleware-that-serves-it", "children": []}]}]}, {"level": 1, "text": "Part III — Querying", "id": "part-iii-querying", "children": [{"level": 2, "text": "19. Query anatomy", "id": "19-query-anatomy", "children": [{"level": 3, "text": "Queries are immutable", "id": "queries-are-immutable", "children": []}, {"level": 3, "text": "Heavy queries, and stopping one", "id": "heavy-queries-and-stopping-one", "children": []}, {"level": 3, "text": "Entry points", "id": "entry-points", "children": []}, {"level": 3, "text": "Executing", "id": "executing", "children": []}]}, {"level": 2, "text": "20. Filtering with Where", "id": "20-filtering-with-where", "children": [{"level": 3, "text": "What a lambda can say", "id": "what-a-lambda-can-say", "children": []}, {"level": 3, "text": "Strings and case", "id": "strings-and-case", "children": []}, {"level": 3, "text": "The query as text", "id": "the-query-as-text", "children": []}]}, {"level": 2, "text": "21. Text and semantic search", "id": "21-text-and-semantic-search", "children": [{"level": 3, "text": "WhereSearch — search as a filter", "id": "wheresearch-search-as-a-filter", "children": []}, {"level": 3, "text": "Search — search as ranking", "id": "search-search-as-ranking", "children": []}, {"level": 3, "text": "Search settings", "id": "search-settings", "children": []}, {"level": 3, "text": "What actually gets searched", "id": "what-actually-gets-searched", "children": []}]}, {"level": 2, "text": "22. Geo queries", "id": "22-geo-queries", "children": [{"level": 3, "text": "Sorting by distance", "id": "sorting-by-distance", "children": []}, {"level": 3, "text": "A widening search", "id": "a-widening-search", "children": []}, {"level": 3, "text": "Things to remember about geo filters", "id": "things-to-remember-about-geo-filters", "children": []}]}, {"level": 2, "text": "23. Relation filters", "id": "23-relation-filters", "children": []}, {"level": 2, "text": "24. Eager loading: Include and Preload", "id": "24-eager-loading-include-and-preload", "children": [{"level": 3, "text": "Going deeper: ThenInclude / ThenPreload", "id": "going-deeper-theninclude-thenpreload", "children": []}, {"level": 3, "text": "Filtering what gets included", "id": "filtering-what-gets-included", "children": []}, {"level": 3, "text": "When you only need ids", "id": "when-you-only-need-ids", "children": []}, {"level": 3, "text": "When you need a few values: Select", "id": "when-you-need-a-few-values-select", "children": []}]}, {"level": 2, "text": "25. Graph traversal and shortest path", "id": "25-graph-traversal-and-shortest-path", "children": [{"level": 3, "text": "Traverse", "id": "traverse", "children": []}, {"level": 3, "text": "ShortestPath", "id": "shortestpath", "children": []}]}, {"level": 2, "text": "26. Sorting, paging and result sets", "id": "26-sorting-paging-and-result-sets", "children": [{"level": 3, "text": "Paging", "id": "paging", "children": []}, {"level": 3, "text": "ResultSet<T>", "id": "resultset", "children": []}]}, {"level": 2, "text": "27. Aggregates", "id": "27-aggregates", "children": []}, {"level": 2, "text": "28. Faceted search", "id": "28-faceted-search", "children": [{"level": 3, "text": "Applying the user's selection", "id": "applying-the-users-selection", "children": []}, {"level": 3, "text": "Facet declaration methods", "id": "facet-declaration-methods", "children": []}, {"level": 3, "text": "Where the un-named facets come from", "id": "where-the-un-named-facets-come-from", "children": []}, {"level": 3, "text": "28.1 Pivot tables", "id": "281-pivot-tables", "children": []}, {"level": 3, "text": "28.2 GroupBy", "id": "282-groupby", "children": []}]}, {"level": 2, "text": "29. Cultures, visibility and scoped stores", "id": "29-cultures-visibility-and-scoped-stores", "children": [{"level": 3, "text": "Read access", "id": "read-access", "children": []}, {"level": 3, "text": "Who may write", "id": "who-may-write", "children": []}, {"level": 3, "text": "Revisions in several cultures", "id": "revisions-in-several-cultures", "children": []}, {"level": 3, "text": "Published in a culture", "id": "published-in-a-culture", "children": []}, {"level": 3, "text": "Release, expiry and the deleted mark", "id": "release-expiry-and-the-deleted-mark", "children": []}, {"level": 3, "text": "Collections", "id": "collections", "children": []}]}, {"level": 2, "text": "30. Pitfalls and gotchas", "id": "30-pitfalls-and-gotchas", "children": []}]}, {"level": 1, "text": "Part IV — Tooling", "id": "part-iv-tooling", "children": [{"level": 2, "text": "31. The command line tool", "id": "31-the-command-line-tool", "children": [{"level": 3, "text": "A typical session", "id": "a-typical-session", "children": []}, {"level": 3, "text": "The commands", "id": "the-commands", "children": []}, {"level": 3, "text": "Publishing to Relatude hosting", "id": "publishing-to-relatude-hosting", "children": []}, {"level": 3, "text": "Finding the database and the model", "id": "finding-the-database-and-the-model", "children": []}, {"level": 3, "text": "Creating a project", "id": "creating-a-project", "children": []}, {"level": 3, "text": "Undoing an experiment", "id": "undoing-an-experiment", "children": []}, {"level": 3, "text": "Running queries", "id": "running-queries", "children": []}, {"level": 3, "text": "Things worth knowing", "id": "things-worth-knowing", "children": []}]}, {"level": 2, "text": "32. Logs — recording what the application does", "id": "32-logs-recording-what-the-application-does", "children": [{"level": 3, "text": "32.1 Defining a log", "id": "321-defining-a-log", "children": []}, {"level": 3, "text": "32.2 Recording from the application", "id": "322-recording-from-the-application", "children": []}, {"level": 3, "text": "32.3 Statistics", "id": "323-statistics", "children": []}, {"level": 3, "text": "32.4 Estimated unique counts: HyperLogLog", "id": "324-estimated-unique-counts-hyperloglog", "children": []}, {"level": 3, "text": "32.5 Reading a log", "id": "325-reading-a-log", "children": []}, {"level": 3, "text": "32.6 Changing a definition", "id": "326-changing-a-definition", "children": []}, {"level": 3, "text": "32.7 Files, limits and cleaning up", "id": "327-files-limits-and-cleaning-up", "children": []}, {"level": 3, "text": "32.8 Positions", "id": "328-positions", "children": []}]}]}, {"level": 1, "text": "Part V — APIs", "id": "part-v-apis", "children": [{"level": 2, "text": "33. GraphQL endpoints", "id": "33-graphql-endpoints", "children": [{"level": 3, "text": "33.1 An endpoint in the admin UI", "id": "331-an-endpoint-in-the-admin-ui", "children": []}, {"level": 3, "text": "33.2 The definition file", "id": "332-the-definition-file", "children": []}, {"level": 3, "text": "33.3 The schema", "id": "333-the-schema", "children": []}, {"level": 3, "text": "33.4 Querying", "id": "334-querying", "children": []}, {"level": 3, "text": "33.5 Views", "id": "335-views", "children": []}, {"level": 3, "text": "33.6 Mutations", "id": "336-mutations", "children": []}, {"level": 3, "text": "33.7 Over HTTP", "id": "337-over-http", "children": []}, {"level": 3, "text": "33.8 The explorer and the facet page", "id": "338-the-explorer-and-the-facet-page", "children": []}, {"level": 3, "text": "33.9 Code-first: mapping an endpoint in Program.cs", "id": "339-code-first-mapping-an-endpoint-in-programcs", "children": []}, {"level": 3, "text": "33.10 Who reads, and the limits", "id": "3310-who-reads-and-the-limits", "children": []}]}, {"level": 2, "text": "34. AI services", "id": "34-ai-services", "children": [{"level": 3, "text": "34.1 Text: embeddings and completions", "id": "341-text-embeddings-and-completions", "children": []}, {"level": 3, "text": "34.2 Images", "id": "342-images", "children": []}, {"level": 3, "text": "34.3 Files to text", "id": "343-files-to-text", "children": []}, {"level": 3, "text": "34.4 Translation", "id": "344-translation", "children": []}, {"level": 3, "text": "34.5 Prices, answers kept, and errors", "id": "345-prices-answers-kept-and-errors", "children": []}]}, {"level": 2, "text": "35. Relatude Services", "id": "35-relatude-services", "children": [{"level": 3, "text": "35.1 A license is not needed", "id": "351-a-license-is-not-needed", "children": []}, {"level": 3, "text": "35.2 A provider of your own", "id": "352-a-provider-of-your-own", "children": []}, {"level": 3, "text": "35.3 The account at services.relatude.com", "id": "353-the-account-at-servicesrelatudecom", "children": []}, {"level": 3, "text": "35.4 Connecting an installation", "id": "354-connecting-an-installation", "children": []}, {"level": 3, "text": "35.5 Who is behind a request: IP lookup", "id": "355-who-is-behind-a-request-ip-lookup", "children": []}]}]}, {"level": 1, "text": "Part VI — Background work", "id": "part-vi-background-work", "children": [{"level": 2, "text": "36. Background tasks and the scheduler", "id": "36-background-tasks-and-the-scheduler", "children": [{"level": 3, "text": "36.1 Jobs", "id": "361-jobs", "children": []}, {"level": 3, "text": "36.2 Schedules", "id": "362-schedules", "children": []}, {"level": 3, "text": "36.3 The Scheduler page", "id": "363-the-scheduler-page", "children": []}, {"level": 3, "text": "36.4 Tasks of your own", "id": "364-tasks-of-your-own", "children": []}]}]}, {"level": 1, "text": "Part VII — Websites", "id": "part-vii-websites", "children": [{"level": 2, "text": "37. What Relatude.DB.Web is", "id": "37-what-relatudedbweb-is", "children": []}, {"level": 2, "text": "38. Setting up a site", "id": "38-setting-up-a-site", "children": [{"level": 3, "text": "The smallest setup", "id": "the-smallest-setup", "children": []}, {"level": 3, "text": "What the defaults give you", "id": "what-the-defaults-give-you", "children": []}, {"level": 3, "text": "A first page", "id": "a-first-page", "children": []}, {"level": 3, "text": "The options", "id": "the-options", "children": []}, {"level": 3, "text": "The request's stores", "id": "the-requests-stores", "children": []}, {"level": 3, "text": "What AddRelatudeWeb registers", "id": "what-addrelatudeweb-registers", "children": []}, {"level": 3, "text": "Everything together", "id": "everything-together", "children": []}, {"level": 3, "text": "Moving to Relatude.CMS", "id": "moving-to-relatudecms", "children": []}]}, {"level": 2, "text": "39. The page model", "id": "39-the-page-model", "children": [{"level": 3, "text": "Content types", "id": "content-types", "children": []}, {"level": 3, "text": "The other base types", "id": "the-other-base-types", "children": []}, {"level": 3, "text": "Users and groups", "id": "users-and-groups", "children": []}, {"level": 3, "text": "Templates", "id": "templates", "children": []}]}, {"level": 2, "text": "40. Pages, addresses and URLs", "id": "40-pages-addresses-and-urls", "children": [{"level": 3, "text": "One address, one URL", "id": "one-address-one-url", "children": []}, {"level": 3, "text": "The page tree as the site's URLs", "id": "the-page-tree-as-the-sites-urls", "children": []}, {"level": 3, "text": "The home page", "id": "the-home-page", "children": []}, {"level": 3, "text": "Good addresses", "id": "good-addresses", "children": []}, {"level": 3, "text": "Making URLs", "id": "making-urls", "children": []}]}, {"level": 2, "text": "41. Answering a request", "id": "41-answering-a-request", "children": [{"level": 3, "text": "The default", "id": "the-default", "children": []}, {"level": 3, "text": "Which route wins", "id": "which-route-wins", "children": []}, {"level": 3, "text": "Stored files", "id": "stored-files", "children": []}, {"level": 3, "text": "Options", "id": "options", "children": []}, {"level": 3, "text": "An editing system on top", "id": "an-editing-system-on-top", "children": []}, {"level": 3, "text": "Timing a page", "id": "timing-a-page", "children": []}]}, {"level": 2, "text": "42. What renders a page", "id": "42-what-renders-a-page", "children": [{"level": 3, "text": "Code decides: code defaults", "id": "code-decides-code-defaults", "children": []}, {"level": 3, "text": "The page decides: templates", "id": "the-page-decides-templates", "children": []}, {"level": 3, "text": "Both together", "id": "both-together", "children": []}, {"level": 3, "text": "Deciding per request: selectors", "id": "deciding-per-request-selectors", "children": []}, {"level": 3, "text": "A template kind of your own", "id": "a-template-kind-of-your-own", "children": []}, {"level": 3, "text": "Mistakes are caught early", "id": "mistakes-are-caught-early", "children": []}, {"level": 3, "text": "The targets", "id": "the-targets", "children": []}]}, {"level": 2, "text": "43. MVC views, controllers and Razor Pages", "id": "43-mvc-views-controllers-and-razor-pages", "children": [{"level": 3, "text": "Views", "id": "views", "children": []}, {"level": 3, "text": "Controllers", "id": "controllers", "children": []}, {"level": 3, "text": "Razor Pages", "id": "razor-pages", "children": []}]}, {"level": 2, "text": "44. Any IResult: Blazor, JSON and the rest", "id": "44-any-iresult-blazor-json-and-the-rest", "children": [{"level": 3, "text": "Blazor", "id": "blazor", "children": []}]}, {"level": 2, "text": "45. Reading the content", "id": "45-reading-the-content", "children": []}, {"level": 2, "text": "46. Field marks", "id": "46-field-marks", "children": [{"level": 3, "text": "Marking fields in views", "id": "marking-fields-in-views", "children": []}, {"level": 3, "text": "The marks' values", "id": "the-marks-values", "children": []}, {"level": 3, "text": "Marks and the rest of the page", "id": "marks-and-the-rest-of-the-page", "children": []}]}, {"level": 2, "text": "47. HTML utilities", "id": "47-html-utilities", "children": [{"level": 3, "text": "Reading", "id": "reading", "children": []}, {"level": 3, "text": "Rewriting", "id": "rewriting", "children": []}, {"level": 3, "text": "Adding markup to a page", "id": "adding-markup-to-a-page", "children": []}]}, {"level": 2, "text": "Where to look when this manual runs out", "id": "where-to-look-when-this-manual-runs-out", "children": []}]}];
   // v2: the default collapse state changed, and the key is versioned so readers
   // carrying a v1 payload get the new default rather than their old tree.
   var KEY = "relatude-manual-state-v2";

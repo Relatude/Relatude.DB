@@ -10,9 +10,10 @@
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>
-    <!-- relatude.data/ is this machine's database, and relatude.data.temp/ its scratch folder: keep them out of the
-         build output and the publish folder, so a deployment never carries them onto a server -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);relatude.data\**;relatude.data.temp\**</DefaultItemExcludes>
+    <!-- Relatude.Data/ is this machine's database, and Relatude.Data.Temp/ its scratch folder: keep them out of the
+         build output and the publish folder, so a deployment never carries them onto a server (the lower-case
+         names are those of older installations, told apart on a case-sensitive file system) -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Relatude.Data\**;Relatude.Data.Temp\**;relatude.data\**;relatude.data.temp\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

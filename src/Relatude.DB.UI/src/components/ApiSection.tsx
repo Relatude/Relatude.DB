@@ -235,7 +235,7 @@ function Overview({
         {!info.open && <div className="logs-note">The database is {info.state.toLowerCase()}; its endpoints answer with 503 until it is open, and the schema cannot be previewed.</div>}
         {info.endpoints.length === 0 ? (
           <p className="muted api-empty">
-            An endpoint is a json file - in SHARED, <code>{info.settingsFolder ?? "relatude.settings/graphql"}</code>, kept in source control, or on THIS SERVER,{" "}
+            An endpoint is a json file - in SHARED, <code>{info.settingsFolder ?? "Relatude.Settings/graphql"}</code>, kept in source control, or on THIS SERVER,{" "}
             <code>{info.dataFolder ?? "overrides/graphql"}</code>, where saving here writes: the url it answers on, the node types and properties it exposes and under which
             names, views defined by a query, and whether it takes mutations. Create one here, or drop a file in either folder and reload.
           </p>

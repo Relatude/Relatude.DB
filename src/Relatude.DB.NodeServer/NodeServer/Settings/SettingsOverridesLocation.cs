@@ -55,7 +55,7 @@ public sealed class SettingsOverridesLocation {
 
     /// <summary>A file on disk, relative to the root data folder or absolute.</summary>
     public static SettingsOverridesLocation OnDisk(string path, string rootDataFolder, string? note = null) {
-        var full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(rootDataFolder, path));
+        var full = Path.GetFullPath(Path.IsPathRooted(path) ? path : InstallationFolders.PathIn(rootDataFolder, path));
         return new(null, full, [Path.GetFileName(full)], null, null, displayOf(full, rootDataFolder), note);
     }
 

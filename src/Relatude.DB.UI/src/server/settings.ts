@@ -178,7 +178,7 @@ export interface SettingsPage {
  * other pages the file holds secrets for, since it is one file and one fix.
  */
 export interface SecretsInFile {
-  /** relatude.settings/relatude.db.json, as the page names it */
+  /** Relatude.Settings/relatude.db.json, as the page names it */
   file: string;
   /** the configuration section the server reads, the place to move them to; null when it reads none */
   configSection?: string | null;

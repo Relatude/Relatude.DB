@@ -152,7 +152,7 @@ app.MapGet("/", (IRelatudeDB relatude) => $"{relatude.AdminDB.Count()} objects")
 app.Run();
 ```
 
-The file is `relatude.settings/relatude.db.json`. It says where the data lives and which namespaces
+The file is `Relatude.Settings/relatude.db.json`. It says where the data lives and which namespaces
 hold the model:
 
 ```json
@@ -160,10 +160,10 @@ hold the model:
   "ContainerSettings": [{
     "Name": "MyDatabase",
     "AutoOpen": true,
-    "IOSettings": [{ "Id": "b195…", "Name": "Local disk", "Path": "relatude.data", "IOType": "LocalDisk" }],
+    "IOSettings": [{ "Id": "b195…", "Name": "Local disk", "Path": "Relatude.Data", "IOType": "LocalDisk" }],
     "IoDatabase": "b195…",
     "DatamodelSources": [
-      { "Id": "8a3f…", "Name": "Shop", "Namespace": "MyApp.Models", "Type": "CompiledTypes" }
+      { "Id": "8a3f…", "Name": "Shop", "Namespace": "MyApp.Relatude.Models", "Type": "CompiledTypes" }
     ],
     "LocalSettings": { "EnableTextIndexByDefault": true }
   }]
@@ -174,6 +174,10 @@ That is the whole idea: **this folder is the database, and that namespace is the
 else has a sensible default. You rarely edit the file by hand: the admin UI at `/relatude.db` manages
 data model sources, file storage, backups, indexing, Azure Blob storage and AI providers.
 
+The application's own model needs no setting at all: keep it in a folder named `Relatude.Models`
+(namespace `MyApp.Relatude.Models`), and every class and interface there is part of the datamodel at
+the next start. Keep only models there.
+
 Settings can differ per environment:
 
 - A `RelatudeDB` section in standard ASP.NET configuration (`appsettings.json`, environment
@@ -181,15 +185,15 @@ Settings can differ per environment:
 - Changes made in the admin UI are kept in a separate file, `relatude.db.overrides.json`, until you
   move them into `relatude.db.json` from the settings page.
 
-**Source control and deployment.** `relatude.settings/` is part of the application: commit it and
-deploy it with the code. `relatude.data/` (and its scratch folder `relatude.data.temp/`) is the
+**Source control and deployment.** `Relatude.Settings/` is part of the application: commit it and
+deploy it with the code. `Relatude.Data/` (and its scratch folder `Relatude.Data.Temp/`) is the
 database of the machine it runs on: never commit it, and exclude it from the project so a publish does
 not copy your development data to a server. Projects made by `relatude new` do both. In a project of
 your own, add this to the `.csproj`:
 
 ```xml
 <PropertyGroup>
-  <DefaultItemExcludes>$(DefaultItemExcludes);relatude.data\**;relatude.data.temp\**</DefaultItemExcludes>
+  <DefaultItemExcludes>$(DefaultItemExcludes);Relatude.Data\**;Relatude.Data.Temp\**</DefaultItemExcludes>
 </PropertyGroup>
 ```
 

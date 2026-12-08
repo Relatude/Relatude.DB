@@ -1728,7 +1728,7 @@ function NamespaceField({ field, reference, value, disabled, onChange }: { field
     error ??
     (scan
       ? `${scan.namespaces.length} namespace${scan.namespaces.length === 1 ? "" : "s"} in ${scan.assembly}. * stands for any run of characters.`
-      : "Type a namespace, or scan the assembly for the namespaces it holds. * stands for any run of characters: MyApp.Models.* takes MyApp.Models and everything under it.");
+      : "Type a namespace, or scan the assembly for the namespaces it holds. * stands for any run of characters: MyApp.Relatude.Models.* takes MyApp.Relatude.Models and everything under it.");
   return (
     <FieldFrame label={field.label} help={field.help} isDefault={value === null} canReset={!disabled} onReset={() => onChange(null)}>
       <Combobox
@@ -1736,7 +1736,7 @@ function NamespaceField({ field, reference, value, disabled, onChange }: { field
         onChange={onChange}
         options={options}
         disabled={disabled}
-        placeholder="MyApp.Models"
+        placeholder="MyApp.Relatude.Models"
         action={{ label: scan ? "Scan again" : "Scan for namespaces", run: () => run(!!scan), busy, done: !!scan }}
         status={status}
         statusKind={error ? "error" : "info"}

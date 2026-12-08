@@ -1,5 +1,6 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Relatude.DB.Datamodels;
 using Relatude.DB.Datamodels.Properties;
@@ -144,7 +145,7 @@ public static class ModelGen {
         if (!string.IsNullOrEmpty(nodeDef.NameOfMetaProperty) && CodeUtils.IsFirstClassUsingName_NameOfMetaProperty(nodeDef, datamodel)) {
             // any member of type NodeMeta becomes the meta property, no attribute needed
             sb.Append("        ");
-            sb.AppendLine(CodeUtils.FieldOrProperty(typeof(NodeMeta).FullName!, nodeDef.NameOfMetaProperty, nodeDef.ModelType));
+            sb.AppendLine(CodeUtils.FieldOrProperty("global::" + typeof(NodeMeta).FullName!, nodeDef.NameOfMetaProperty, nodeDef.ModelType));
         }
         foreach (var p in nodeDef.Properties.Values.Where(p => !p.Internal)) {
             appendPropertyCode(p, nodeDef, datamodel, sb, addAttributes, "        ");
@@ -162,7 +163,7 @@ public static class ModelGen {
                 var typeName = typeAndNamespace(nodeDef.Namespace, CodeUtils.GetTypeName(p, datamodel));
                 var getterOnly = p is EmbeddedPropertyModel ep && ep.EmbeddedValueType is EmbeddedValueType.InnerNodeList or EmbeddedValueType.InnerNode;
                 sb.Append("        ");
-                sb.AppendLine(CodeUtils.FieldOrProperty(typeName, p.CodeName, nodeDef.ModelType, CodeUtils.getDefaultDeclaration(nodeDef.Namespace, p, datamodel), getterOnly));
+                sb.AppendLine(CodeUtils.FieldOrProperty(typeName, p.CodeName, nodeDef.ModelType, globalDefault(CodeUtils.getDefaultDeclaration(nodeDef.Namespace, p, datamodel)), getterOnly));
             }
         }
         sb.AppendLine("    }"); // end class
@@ -226,7 +227,7 @@ public static class ModelGen {
         // embedded list and single properties must be getter-only, the model builder rejects a setter
         var getterOnly = p is EmbeddedPropertyModel ep && ep.EmbeddedValueType is EmbeddedValueType.InnerNodeList or EmbeddedValueType.InnerNode;
         sb.Append(indent);
-        sb.AppendLine(CodeUtils.FieldOrProperty(typeName, p.CodeName, nodeDef.ModelType, CodeUtils.getDefaultDeclaration(nodeDef.Namespace, p, datamodel), getterOnly));
+        sb.AppendLine(CodeUtils.FieldOrProperty(typeName, p.CodeName, nodeDef.ModelType, globalDefault(CodeUtils.getDefaultDeclaration(nodeDef.Namespace, p, datamodel)), getterOnly));
     }
     /// <summary>
     /// The declaration of one property on its own - the attributes and the member, indented as a member
@@ -248,19 +249,19 @@ public static class ModelGen {
         if (p.IndexBoost != 0) sb.Append(", " + nameof(PropertyAttribute.TextIndexBoost) + " = " + p.IndexBoost);
         if (p.ReadAccess != Guid.Empty) sb.Append(", " + nameof(PropertyAttribute.ReadAccess) + " = \"" + p.ReadAccess + "\"");
         if (p.WriteAccess != Guid.Empty) sb.Append(", " + nameof(PropertyAttribute.WriteAccess) + " = \"" + p.WriteAccess + "\"");
-        if (p.TitleLayout is { } title && title != TitleLayout.Default) sb.Append(", " + nameof(PropertyAttribute.TitleLayout) + " = " + typeof(TitleLayout).Namespace + "." + nameof(TitleLayout) + "." + title);
+        if (p.TitleLayout is { } title && title != TitleLayout.Default) sb.Append(", " + nameof(PropertyAttribute.TitleLayout) + " = " + "global::" + typeof(TitleLayout).Namespace + "." + nameof(TitleLayout) + "." + title);
         if (!string.IsNullOrEmpty(p.Unit)) sb.Append(", " + nameof(PropertyAttribute.Unit) + " = " + stringLiteral(p.Unit));
         if (!string.IsNullOrWhiteSpace(p.Height)) sb.Append(", " + nameof(PropertyAttribute.Height) + " = " + stringLiteral(p.Height.Trim()));
         if (!string.IsNullOrWhiteSpace(p.Width)) sb.Append(", " + nameof(PropertyAttribute.Width) + " = " + stringLiteral(p.Width.Trim()));
         if (!string.IsNullOrWhiteSpace(p.Title)) sb.Append(", " + nameof(PropertyAttribute.Title) + " = " + stringLiteral(p.Title.Trim()));
     }
-    static string addAttributeBool(BoolValue b) => typeof(BoolValue).Namespace + "." + nameof(BoolValue) + "." + b.ToString();
+    static string addAttributeBool(BoolValue b) => "global::" + typeof(BoolValue).Namespace + "." + nameof(BoolValue) + "." + b.ToString();
     static string stringArrayArg(IEnumerable<string> values) => "new string[] {" + string.Join(", ", values) + "}"; // attribute arguments cannot use collection expressions
     // user supplied strings must be escaped to form valid C# string literals (includes the quotes):
     static string stringLiteral(string value) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, quote: true);
     static string nameAtt<T>() {
         var t = typeof(T);
-        var s = t.Namespace + "." + t.Name;
+        var s = "global::" + t.Namespace + "." + t.Name;
         return s.Remove(s.Length - "Attribute".Length);
     }
     static void addPropertyAttribute(PropertyModel p, Datamodel dm, StringBuilder sb) {
@@ -439,7 +440,7 @@ public static class ModelGen {
                     if (s.InfixSearch) sb.Append(", " + nameof(StringPropertyAttribute.InfixSearch) + " = true");
                     if (s.IgnoreDuplicateEmptyValues) sb.Append(", " + nameof(StringPropertyAttribute.IgnoreDuplicateEmptyValues) + " = true");
                     if (s.DefaultValue != null) sb.Append(", " + nameof(StringPropertyAttribute.DefaultValue) + " = " + stringLiteral(s.DefaultValue));
-                    if (s.StringType != StringValueType.AnyString) sb.Append(", " + nameof(StringPropertyAttribute.StringType) + " = " + typeof(StringValueType).Namespace + "." + nameof(StringValueType) + "." + s.StringType);
+                    if (s.StringType != StringValueType.AnyString) sb.Append(", " + nameof(StringPropertyAttribute.StringType) + " = " + "global::" + typeof(StringValueType).Namespace + "." + nameof(StringValueType) + "." + s.StringType);
                     if (s.TextLines is > 0) sb.Append(", " + nameof(StringPropertyAttribute.TextLines) + " = " + s.TextLines.Value.ToString(CultureInfo.InvariantCulture));
                     if (!string.IsNullOrEmpty(s.RegularExpression)) sb.Append(", " + nameof(StringPropertyAttribute.RegularExpression) + " = " + stringLiteral(s.RegularExpression));
                     if (s.LegalValues != null) sb.Append(", " + nameof(StringPropertyAttribute.LegalValues) + " = " + stringArrayArg(s.LegalValues.Select(stringLiteral)));
@@ -447,7 +448,7 @@ public static class ModelGen {
                     if (!string.IsNullOrEmpty(s.LegalCharacters)) sb.Append(", " + nameof(StringPropertyAttribute.LegalCharacters) + " = " + stringLiteral(s.LegalCharacters));
                     if (s.CaseSensitive) sb.Append(", " + nameof(StringPropertyAttribute.CaseSensitive) + " = true");
                     if (s.Trim) sb.Append(", " + nameof(StringPropertyAttribute.Trim) + " = true");
-                    if (s.CaseTransform != CaseTransform.NoTransform) sb.Append(", " + nameof(StringPropertyAttribute.CaseTransform) + " = " + typeof(CaseTransform).Namespace + "." + nameof(CaseTransform) + "." + s.CaseTransform);
+                    if (s.CaseTransform != CaseTransform.NoTransform) sb.Append(", " + nameof(StringPropertyAttribute.CaseTransform) + " = " + "global::" + typeof(CaseTransform).Namespace + "." + nameof(CaseTransform) + "." + s.CaseTransform);
                     sb.AppendLine(")]");
                 }
                 break;
@@ -457,7 +458,7 @@ public static class ModelGen {
                     if (s.Indexed) sb.Append(", " + nameof(StringArrayPropertyAttribute.Indexed) + " = true"); // the attribute member is a plain bool
                     if (s.NotFacet) sb.Append(", " + nameof(StringArrayPropertyAttribute.NotFacet) + " = true");
                     if (s.UniqueValues) sb.Append(", " + nameof(StringArrayPropertyAttribute.UniqueValues) + " = true");
-                    if (s.ControlType != StringArrayControlType.TagList) sb.Append(", " + nameof(StringArrayPropertyAttribute.ControlType) + " = " + typeof(StringArrayControlType).Namespace + "." + nameof(StringArrayControlType) + "." + s.ControlType);
+                    if (s.ControlType != StringArrayControlType.TagList) sb.Append(", " + nameof(StringArrayPropertyAttribute.ControlType) + " = " + "global::" + typeof(StringArrayControlType).Namespace + "." + nameof(StringArrayControlType) + "." + s.ControlType);
                     sb.AppendLine(")]");
                 }
                 break;
@@ -546,16 +547,16 @@ public static class ModelGen {
                     var isMap = e.EmbeddedValueType == EmbeddedValueType.InnerNodeMap;
                     if (isMap) addBaseAttributes<EmbeddedMapPropertyAttribute>(p, dm, sb);
                     else addBaseAttributes<EmbeddedPropertyAttribute>(p, dm, sb);
-                    if (e.IncludeTypes != IncludeTypeOptions.ThisTypeAndDescending) sb.Append(", " + nameof(EmbeddedPropertyAttribute.IncludeTypes) + " = " + typeof(IncludeTypeOptions).Namespace + "." + nameof(IncludeTypeOptions) + "." + e.IncludeTypes);
+                    if (e.IncludeTypes != IncludeTypeOptions.ThisTypeAndDescending) sb.Append(", " + nameof(EmbeddedPropertyAttribute.IncludeTypes) + " = " + "global::" + typeof(IncludeTypeOptions).Namespace + "." + nameof(IncludeTypeOptions) + "." + e.IncludeTypes);
                     if (e.InnerNodeTypes.Count > 0) {
                         var guidStrings = e.InnerNodeTypes.Select(t => "\"" + t.ToString() + "\"");
                         sb.Append(", " + nameof(EmbeddedPropertyAttribute.InnerTypeIds) + " = " + stringArrayArg(guidStrings));
                     }
                     if (isMap) {
                         if (e.KeyProperty == InnerNodeDataMap<object>.PropertyIdNodeIntId) {
-                            sb.Append(", " + nameof(EmbeddedMapPropertyAttribute.KeyType) + " = " + typeof(KeyPropertyType).Namespace + "." + nameof(KeyPropertyType) + "." + nameof(KeyPropertyType.NodeIntegerId));
+                            sb.Append(", " + nameof(EmbeddedMapPropertyAttribute.KeyType) + " = " + "global::" + typeof(KeyPropertyType).Namespace + "." + nameof(KeyPropertyType) + "." + nameof(KeyPropertyType.NodeIntegerId));
                         } else if (e.KeyProperty != InnerNodeDataMap<object>.PropertyIdNodeGuidId) {
-                            sb.Append(", " + nameof(EmbeddedMapPropertyAttribute.KeyType) + " = " + typeof(KeyPropertyType).Namespace + "." + nameof(KeyPropertyType) + "." + nameof(KeyPropertyType.NodeProperty));
+                            sb.Append(", " + nameof(EmbeddedMapPropertyAttribute.KeyType) + " = " + "global::" + typeof(KeyPropertyType).Namespace + "." + nameof(KeyPropertyType) + "." + nameof(KeyPropertyType.NodeProperty));
                             sb.Append(", " + nameof(EmbeddedMapPropertyAttribute.KeyProperty) + " = \"" + e.KeyProperty + "\"");
                         }
                     }
@@ -573,7 +574,7 @@ public static class ModelGen {
                     }
                     if (r.Indexed) sb.Append(", " + nameof(ReferencePropertyAttribute.Indexed) + " = true"); // the attribute member is a plain bool
                     if (r.NotFacet) sb.Append(", " + nameof(ReferencePropertyAttribute.NotFacet) + " = true");
-                    if (r.IncludeTypes != IncludeTypeOptions.ThisTypeAndDescending) sb.Append(", " + nameof(ReferencePropertyAttribute.IncludeTypes) + " = " + typeof(IncludeTypeOptions).Namespace + "." + nameof(IncludeTypeOptions) + "." + r.IncludeTypes);
+                    if (r.IncludeTypes != IncludeTypeOptions.ThisTypeAndDescending) sb.Append(", " + nameof(ReferencePropertyAttribute.IncludeTypes) + " = " + "global::" + typeof(IncludeTypeOptions).Namespace + "." + nameof(IncludeTypeOptions) + "." + r.IncludeTypes);
                     appendDisplay(r.Display, sb);
                     appendAllowInline(r.AllowInlineEditing, sb);
                     sb.AppendLine(")]");
@@ -588,7 +589,7 @@ public static class ModelGen {
                     if (r.Indexed) sb.Append(", " + nameof(ReferencesPropertyAttribute.Indexed) + " = true"); // the attribute member is a plain bool
                     if (r.NotFacet) sb.Append(", " + nameof(ReferencesPropertyAttribute.NotFacet) + " = true");
                     if (r.UniqueValues) sb.Append(", " + nameof(ReferencesPropertyAttribute.UniqueValues) + " = true");
-                    if (r.IncludeTypes != IncludeTypeOptions.ThisTypeAndDescending) sb.Append(", " + nameof(ReferencesPropertyAttribute.IncludeTypes) + " = " + typeof(IncludeTypeOptions).Namespace + "." + nameof(IncludeTypeOptions) + "." + r.IncludeTypes);
+                    if (r.IncludeTypes != IncludeTypeOptions.ThisTypeAndDescending) sb.Append(", " + nameof(ReferencesPropertyAttribute.IncludeTypes) + " = " + "global::" + typeof(IncludeTypeOptions).Namespace + "." + nameof(IncludeTypeOptions) + "." + r.IncludeTypes);
                     appendDisplay(r.Display, sb);
                     appendAllowInline(r.AllowInlineEditing, sb);
                     appendMaxCount(r.MaxCount, sb);
@@ -602,10 +603,10 @@ public static class ModelGen {
     // the attributes of every property holding other nodes name it the same; written only when it is not what the
     // attribute says by itself (a list, or for an embedded property forms in place)
     static void appendDisplay(DisplayMode display, StringBuilder sb, DisplayMode unsaid = DisplayMode.List) {
-        if (display != unsaid) sb.Append(", " + nameof(RelationPropertyAttribute.Display) + " = " + typeof(DisplayMode).Namespace + "." + nameof(DisplayMode) + "." + display);
+        if (display != unsaid) sb.Append(", " + nameof(RelationPropertyAttribute.Display) + " = " + "global::" + typeof(DisplayMode).Namespace + "." + nameof(DisplayMode) + "." + display);
     }
     static void appendGuidType(GuidValueType kind, StringBuilder sb) {
-        if (kind != GuidValueType.AnyGuid) sb.Append(", " + nameof(GuidPropertyAttribute.GuidType) + " = " + typeof(GuidValueType).Namespace + "." + nameof(GuidValueType) + "." + kind);
+        if (kind != GuidValueType.AnyGuid) sb.Append(", " + nameof(GuidPropertyAttribute.GuidType) + " = " + "global::" + typeof(GuidValueType).Namespace + "." + nameof(GuidValueType) + "." + kind);
     }
     static void appendMaxCount(int maxCount, StringBuilder sb) {
         if (maxCount > 0) sb.Append(", " + nameof(RelationPropertyAttribute.MaxCount) + " = " + maxCount.ToString(CultureInfo.InvariantCulture));
@@ -616,7 +617,7 @@ public static class ModelGen {
     static void appendRelationCode(RelationModel relation, Datamodel dm, StringBuilder sb, bool addAttributes) {
         if (addAttributes) {
             var attributeName = nameof(RelationAttribute);
-            attributeName = typeof(RelationAttribute).Namespace + "." + attributeName.Remove(attributeName.Length - "Attribute".Length);
+            attributeName = "global::" + typeof(RelationAttribute).Namespace + "." + attributeName.Remove(attributeName.Length - "Attribute".Length);
             attributeName = typeAndNamespace(relation.Namespace, attributeName);
             sb.Append("    [" + attributeName + "(");
             sb.Append(nameof(RelationAttribute.Id) + " = \"" + relation.Id + "\"");
@@ -687,6 +688,7 @@ public static class ModelGen {
         return typeAndNamespace(currentNameSpace, type.Namespace, type.Name);
     }
     static string typeAndNamespace(string? currentNameSpace, string fullTypeName) {
+        if (fullTypeName.IndexOfAny(['<', '[', ',']) >= 0) return qualified(fullTypeName);
         var typeName = fullTypeName;
         string? typeNamespace = null;
         if (fullTypeName.Contains('.')) {
@@ -698,12 +700,20 @@ public static class ModelGen {
     }
     static string typeAndNamespace(string? currentNameSpace, string? typeNamespace, string typeName) {
         if (string.IsNullOrEmpty(typeNamespace)) return typeName; // no namespace, just the type name
-        if (string.IsNullOrEmpty(currentNameSpace)) return typeNamespace + "." + typeName; // no current namespace, use the type namespace
+        if (string.IsNullOrEmpty(currentNameSpace)) return global(typeNamespace + "." + typeName); // no current namespace, use the type namespace
         //use relative namespace (a child namespace, not just a longer name: "A.BC" is not inside "A.B"):
         if (typeNamespace == currentNameSpace || typeNamespace.StartsWith(currentNameSpace + ".")) {
             var relativeNamespace = typeNamespace == currentNameSpace ? "" : typeNamespace.Substring(currentNameSpace.Length + 1);
             return relativeNamespace.Length > 0 ? relativeNamespace + "." + typeName : typeName;
         }
-        return typeNamespace + "." + typeName; // use the full namespace
+        return global(typeNamespace + "." + typeName); // use the full namespace
     }
+
+    // A full name is written from the root (global::): inside a namespace with a part named as a root namespace
+    // (Site.Relatude.Models), Relatude.DB.Nodes would be looked for in Site.Relatude.
+    static string global(string fullName) => fullName.StartsWith("global::", StringComparison.Ordinal) ? fullName : "global::" + fullName;
+    // every dotted name in a type, as Relatude.DB.Nodes.Embedded<Site.Relatude.Models.Block>
+    static string qualified(string typeName) => Regex.Replace(typeName, @"(?<![\w.:])[A-Za-z_]\w*(\.[A-Za-z_]\w*)+", m => "global::" + m.Value);
+    // a default written as code holds names of its own (DateTimeKind.Utc), so only the engine's are made full
+    static string? globalDefault(string? code) => code == null ? null : Regex.Replace(code, @"(?<![\w.:])Relatude\.DB\.", "global::Relatude.DB.");
 }

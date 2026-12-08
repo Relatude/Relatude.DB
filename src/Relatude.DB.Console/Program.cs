@@ -65,6 +65,7 @@ public static class Program {
         "revert" => RevertCommand.RunAsync(args),
         "insert" => WriteCommands.InsertAsync(args),
         "delete" => WriteCommands.DeleteAsync(args),
+        "ui" => UiCommand.RunAsync(args),
         "version" => version(args),
         _ => throw new UsageException("Unknown command \"" + args.Command + "\". Run \"relatude help\" for the list."),
     };

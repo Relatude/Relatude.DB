@@ -10,13 +10,13 @@ API with a React client.
 ```
 __NAMESPACE__.csproj        ASP.NET Core MVC + Relatude.DB.Web (C#, net11.0)
 Program.cs                  app setup: the database, URLs from the page tree, a view per page type, sign-in
-Models/                     node types in the namespace __NAMESPACE__.Models; SiteModels.cs holds the page types
+Relatude.Models/            node types in the namespace __NAMESPACE__.Relatude.Models; SiteModels.cs holds the page types
 Data/Seed.cs                the home page and a page below it, made the first time the app starts
 Views/Shared/               _Layout.cshtml (head, menu), Home.cshtml and Page.cshtml, the views pages render with
 Controllers/                the site's own routes beside its pages: /login, /logout, /error
 wwwroot/                    static files: css, images, scripts
-relatude.settings/          relatude.db.json, the database settings: where the data lives, which namespace holds the model
-relatude.data/              the database itself, created on first start (git-ignored)
+Relatude.Settings/          relatude.db.json, the database settings: where the data lives, which namespace holds the model
+Relatude.Data/              the database itself, created on first start (git-ignored)
 ```
 
 ## Prerequisites
@@ -32,7 +32,7 @@ From this folder:
 dotnet run --launch-profile https
 ```
 
-Open <https://localhost:7238>. The first start creates the database in `relatude.data/` with a home
+Open <https://localhost:7238>. The first start creates the database in `Relatude.Data/` with a home
 page and an About page. If the browser rejects the development certificate, run
 `dotnet dev-certs https --trust` once.
 
@@ -40,7 +40,7 @@ page and an About page. If the browser rejects the development certificate, run
 
 <https://localhost:7238/relatude.db> browses and edits nodes, runs queries, shows the datamodel,
 logs, backups and settings. On localhost no login is needed. To log in from anywhere else, set
-`MasterUserName` and `MasterPassword` in `relatude.settings/relatude.db.json`, or pass `--user` and
+`MasterUserName` and `MasterPassword` in `Relatude.Settings/relatude.db.json`, or pass `--user` and
 `--password` to `relatude new` next time.
 
 ## How a page is found and rendered
@@ -77,7 +77,7 @@ pages the visitor may read. `Current.GetUrl(node)` is a page's URL, and also a s
 
 ## Add a page type
 
-Add an interface to `Models/SiteModels.cs` (or a file of its own in `Models/`):
+Add an interface to `Relatude.Models/SiteModels.cs` (or a file of its own in `Relatude.Models/`):
 
 ```csharp
 [Node(Title = "News article", Description = "A dated article with a picture.")]
@@ -97,7 +97,7 @@ Give it a view, `Views/Shared/NewsArticle.cshtml`, and one line in `Program.cs`:
 .RenderRazorView<INewsArticle>("NewsArticle")
 ```
 
-Restart the app. There is no migration: `relatude.db.json` names `__NAMESPACE__.Models` as a
+Restart the app. There is no migration: `relatude.db.json` names `__NAMESPACE__.Relatude.Models` as a
 datamodel source, so every type there is a node type at the next start.
 
 A page is made in code, as `Data/Seed.cs` makes the first ones: the node, its place in the tree, then
@@ -117,7 +117,7 @@ The admin UI edits a page's fields, links and read access afterwards.
 
 ## Add a node type that is no page
 
-Not everything is a page. A class or interface in `Models/` that does not inherit `IPage` is plain
+Not everything is a page. A class or interface in `Relatude.Models/` that does not inherit `IPage` is plain
 data, with no URL of its own:
 
 ```csharp
@@ -139,10 +139,14 @@ A page's view queries it:
 }
 ```
 
-Only node types belong in `__NAMESPACE__.Models`: view models and form models go elsewhere.
+Only node types belong in `__NAMESPACE__.Relatude.Models`: view models and form models go elsewhere.
 `Indexed = true` makes a property filterable, sortable and facetable. Adding properties later is
 fine. Renaming a type or a property loses the data stored under the old name unless its id is
 pinned with an attribute; `relatude validate` warns about that.
+
+Inside the project's own namespaces the word `Relatude` means `__NAMESPACE__.Relatude`. Put
+`using Relatude.DB…;` lines above the file's `namespace` line, as the files here do, and write
+`global::Relatude.DB…` where such a name is spelled out in full in code.
 
 ## Routes of your own
 
@@ -203,7 +207,7 @@ dotnet publish -c Release -o publish
 ```
 
 One folder holds the whole site. Run it with `dotnet publish/__NAMESPACE__.dll`; the database folder
-is created in the content root, beside `relatude.settings/`. Keep that folder, which holds
+is created in the content root, beside `Relatude.Settings/`. Keep that folder, which holds
 `relatude.db.json`, with the published output.
 
 ## Inspect it from the command line
@@ -223,9 +227,9 @@ time.
 
 ## Data and settings
 
-- `relatude.data/` holds everything: transaction log, indexes, uploaded files. Stop the app and
+- `Relatude.Data/` holds everything: transaction log, indexes, uploaded files. Stop the app and
   delete the folder to start over.
-- `relatude.settings/relatude.db.json` is the configuration. `DatamodelSources` names the model
+- `Relatude.Settings/relatude.db.json` is the configuration. `DatamodelSources` names the model
   namespace, `WaitUntilOpen` makes the app wait for the database before it serves requests,
   `LocalSettings` holds caches, backups and index engines. `relatude settings` prints it resolved.
   Any value can be overridden by a `RelatudeDB` section in `appsettings.json` or by environment

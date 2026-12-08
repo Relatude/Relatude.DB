@@ -9,7 +9,7 @@ public sealed class DefinitionFolder(IIOProvider io, string[] folder, string dis
     public IIOProvider IO { get; } = io;
     /// <summary>The folder below the provider's root, empty for the root itself.</summary>
     public string[] Folder { get; } = folder;
-    /// <summary>Where the folder is, for people: relatude.settings/logs, say.</summary>
+    /// <summary>Where the folder is, for people: Relatude.Settings/logs, say.</summary>
     public string Display { get; } = display;
     public string[] FileKey(string fileName) => [.. Folder, fileName];
     /// <summary>A file in this folder, for people.</summary>
@@ -23,7 +23,7 @@ public sealed class DefinitionFolder(IIOProvider io, string[] folder, string dis
 
 /// <summary>
 /// The two folders one kind of definition is kept in. <see cref="Settings"/> is part of the application:
-/// a folder in relatude.settings, kept in source control and deployed to every installation.
+/// a folder in Relatude.Settings, kept in source control and deployed to every installation.
 /// <see cref="Data"/> is this installation's, with the database: what the admin UI saves goes there. A
 /// definition in <see cref="Data"/> replaces the one in <see cref="Settings"/> with the same id, and a
 /// marker there takes one away (see <see cref="LayeredDefinitions"/>). Without a settings folder, the data

@@ -3,7 +3,9 @@ bin/
 obj/
 
 # The database itself: transaction log, indexes, uploaded files, and the changes made in the admin UI on
-# this machine. Delete the folder to start over. relatude.settings/ is NOT ignored: it is part of the application.
+# this machine. Delete the folder to start over. Relatude.Settings/ is NOT ignored: it is part of the application.
+Relatude.Data/
+Relatude.Data.Temp/
 relatude.data/
 relatude.data.temp/
 

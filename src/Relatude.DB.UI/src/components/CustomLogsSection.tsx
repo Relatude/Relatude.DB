@@ -260,7 +260,7 @@ export function CustomLogsSection({ db }: { db: DatabaseInfo }) {
           {/* the top right of every module that saves on this server: what is held there, and the way into SHARED */}
           <ShareButton
             count={info.dataEntries.length}
-            title={`Logs defined or changed here are saved on THIS SERVER, ${info.dataFolder} - this installation's - over SHARED, ${info.settingsFolder ?? "relatude.settings"}.`}
+            title={`Logs defined or changed here are saved on THIS SERVER, ${info.dataFolder} - this installation's - over SHARED, ${info.settingsFolder ?? "Relatude.Settings"}.`}
             onClick={() =>
               openChanges({
                 intent: "move",

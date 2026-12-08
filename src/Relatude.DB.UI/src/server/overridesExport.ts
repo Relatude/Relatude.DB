@@ -51,7 +51,7 @@ export interface ExportGroup {
 
 export interface ExportList {
   server: string;
-  /** relatude.settings is most likely the one in source control; elsewhere it is the deployed copy */
+  /** Relatude.Settings is most likely the one in source control; elsewhere it is the deployed copy */
   development: boolean;
   environment: string;
   /** the configuration section whose settings are never moved or exported */

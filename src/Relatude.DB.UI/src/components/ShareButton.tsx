@@ -59,7 +59,7 @@ export function ShareDialogTitle({ what, lead = "Move to shared", icon, children
       <span className="share-dialog-way">
         <SourceTag kind="data" small title="From THIS SERVER: this installation's data folder, where the admin UI saves" />
         <IconArrowRight size={12} stroke={2} />
-        <SourceTag kind="settings" small title="Into SHARED: relatude.settings, part of the application, in source control and deployed to every installation" />
+        <SourceTag kind="settings" small title="Into SHARED: Relatude.Settings, part of the application, in source control and deployed to every installation" />
       </span>
       {children}
     </>

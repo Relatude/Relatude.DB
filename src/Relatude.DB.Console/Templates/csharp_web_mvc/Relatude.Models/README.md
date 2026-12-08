@@ -1,8 +1,10 @@
-# Models
+# Relatude.Models
 
-Node types for WebApp.Mvc go in this folder, in the namespace `WebAppMvc.Models`.
-`relatude.db.json` names that namespace as a datamodel source, so every class and interface here is
-a node type the next time the app starts. No registration code, no migrations.
+Node types for __NAME__ go in this folder, in the namespace `__NAMESPACE__.Relatude.Models`.
+Every class and interface in a `…Relatude.Models` namespace of the project, `__NAMESPACE__.Relatude.Models` or one
+below it, is a node type the next time the app starts: no registration code, no migrations.
+`Relatude.Settings/relatude.db.json` also names this namespace as a datamodel source, which is where the
+admin UI lists these types. The types are part of the datamodel either way.
 
 A page type is an interface that inherits `IPage` (or `ISite`, as the home page does), which gives it
 a name, a title and description for the head, a place in the page tree and a URL. `SiteModels.cs`
@@ -32,7 +34,7 @@ public class Product {
 ```
 
 - **Only node types belong in this namespace.** Keep view models, form models and helpers
-  elsewhere, for example in `WebAppMvc.ViewModels`.
+  elsewhere, for example in `__NAMESPACE__.ViewModels`.
 - `Indexed = true` makes a property filterable, sortable and facetable.
 - Scalars, strings, arrays, `DateTime`, `Guid`, enums, `GeoCoordinate`, `FileValue` (uploaded
   files), `Reference<T>` and `References<T>` (links to other nodes) and `Embedded<T>` (owned

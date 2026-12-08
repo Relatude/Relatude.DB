@@ -23,7 +23,8 @@ namespace Relatude.DB.NodeServer {
                         if (string.IsNullOrEmpty(path)) path = "~";
                         path = path.EnsureDirectorySeparatorChar();
                         if (path.StartsWith('~')) path = appRootPath.SuperPathCombine(path[1..]);
-                        if (!System.IO.Path.IsPathRooted(path)) path = appRootPath.SuperPathCombine(path);
+                        // a folder named Relatude.Data is the one there, whatever its case (InstallationFolders)
+                        if (!System.IO.Path.IsPathRooted(path)) path = appRootPath.SuperPathCombine(InstallationFolders.Relative(appRootPath, path));
                         if (!path.VerifyPathIsUnderThis(appRootPath)) throw new Exception("Path not under root");
                         return new IOProviderDisk(path);
                     }

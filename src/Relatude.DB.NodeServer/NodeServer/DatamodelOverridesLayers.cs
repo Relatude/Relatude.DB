@@ -6,7 +6,7 @@ namespace Relatude.DB.NodeServer;
 
 /// <summary>
 /// The two files a database's datamodel overrides are kept in, as JSON, and how they combine. The
-/// SETTINGS file (relatude.settings/[short name]/datamodel.json) is part of the application: it goes into
+/// SETTINGS file (Relatude.Settings/[short name]/datamodel.json) is part of the application: it goes into
 /// source control and is deployed to every installation. The DATA file (overrides/datamodel.overrides.json
 /// on the database's storage) holds what the data model editor changed on this installation, and is merged
 /// over the SETTINGS file - the way relatude.db.overrides.json is merged over relatude.db.json.

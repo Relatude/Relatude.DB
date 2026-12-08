@@ -9,7 +9,7 @@ import { SourceTag } from "./SourceTag";
 export function DataValue({ side, children }: { side: "settings" | "data"; children: ReactNode }) {
   return (
     <span className="overrides-value">
-      <SourceTag kind={side} small title={side === "settings" ? "What SHARED has: relatude.settings, part of the application" : "What THIS SERVER has: this installation's data folder"} />{" "}
+      <SourceTag kind={side} small title={side === "settings" ? "What SHARED has: Relatude.Settings, part of the application" : "What THIS SERVER has: this installation's data folder"} />{" "}
       <code>{children}</code>
     </span>
   );

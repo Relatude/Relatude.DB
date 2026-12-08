@@ -7,9 +7,9 @@ namespace Relatude.DB.NodeServer;
 /// Where the custom settings the application registers are kept (see <see cref="ICustomSettingsDefinition"/>),
 /// beside the files of the settings they sit next to in the admin UI:
 /// <list type="bullet">
-/// <item>SHARED: <c>relatude.settings/{FileKey}.json</c> for a set of the server's, and in the database's own
-/// folder in relatude.settings for a set per database - <c>relatude.settings/{short name}/{FileKey}.json</c>,
-/// or <c>relatude.settings/{FileKey}.json</c> for the database without a short name. File keys are unique
+/// <item>SHARED: <c>Relatude.Settings/{FileKey}.json</c> for a set of the server's, and in the database's own
+/// folder in Relatude.Settings for a set per database - <c>Relatude.Settings/{short name}/{FileKey}.json</c>,
+/// or <c>Relatude.Settings/{FileKey}.json</c> for the database without a short name. File keys are unique
 /// among the sets, so a set of the server's and one of that database never share a file.</item>
 /// <item>THIS SERVER: <c>{FileKey}.overrides.json</c> beside relatude.db.overrides.json for a set of the
 /// server's, and in the overrides folder of the database's own storage for a set per database. Neither

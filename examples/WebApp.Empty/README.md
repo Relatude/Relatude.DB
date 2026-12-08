@@ -2,7 +2,7 @@
 
 > This folder is the reference for the `csharp_web_react_ts` project type of `relatude new`. The command line tool
 > carries the same files as a template (`src/Relatude.DB.Console/Templates/csharp_web_react_ts`), fills in the name,
-> namespace and package version, and writes a fresh `relatude.settings/relatude.db.json`. Keep this folder and the
+> namespace and package version, and writes a fresh `Relatude.Settings/relatude.db.json`. Keep this folder and the
 > template in sync: regenerate it with
 > `relatude new WebApp.Empty --out examples/WebApp.Empty --force --package-version <v>`.
 > Here the project references `src/Relatude.DB.Web` in place of the package, so it builds with the solution;
@@ -16,9 +16,9 @@ server-rendered content website in one project).
 ```
 Backend/                    ASP.NET Core minimal API + Relatude.DB.Web (C#, net11.0)
   Program.cs                app setup and the /api endpoints
-  Models/                   node classes in the namespace WebAppEmpty.Models (see Models/README.md)
-  relatude.settings/        relatude.db.json, the database settings: where the data lives, which namespace holds the model
-  relatude.data/            the database itself, created on first start (git-ignored)
+  Relatude.Models/          node classes in the namespace WebAppEmpty.Relatude.Models (see Relatude.Models/README.md)
+  Relatude.Settings/        relatude.db.json, the database settings: where the data lives, which namespace holds the model
+  Relatude.Data/            the database itself, created on first start (git-ignored)
 Client/                     React + TypeScript + Vite
   src/App.tsx               the UI
   src/api.ts                one function per /api endpoint
@@ -47,7 +47,7 @@ npm install --prefix Client && npm run dev --prefix Client
 
 Open <http://localhost:5173>. Vite serves the client and proxies `/api` and `/relatude.db` to the
 Backend on <https://localhost:7238>. The first Backend start creates the database in
-`Backend/relatude.data/`. If the browser or the proxy rejects the development certificate, run
+`Backend/Relatude.Data/`. If the browser or the proxy rejects the development certificate, run
 `dotnet dev-certs https --trust` once.
 
 ## The admin UI
@@ -55,11 +55,11 @@ Backend on <https://localhost:7238>. The first Backend start creates the databas
 <http://localhost:5173/relatude.db> (or <https://localhost:7238/relatude.db>) browses and edits
 nodes, runs queries, shows the datamodel, logs, backups and settings. On localhost no login is
 needed. To log in from anywhere else, set `MasterUserName` and `MasterPassword` in
-`Backend/relatude.settings/relatude.db.json`, or pass `--user` and `--password` to `relatude new` next time.
+`Backend/Relatude.Settings/relatude.db.json`, or pass `--user` and `--password` to `relatude new` next time.
 
 ## Add a node type
 
-Create a class in `Backend/Models/`, in the namespace `WebAppEmpty.Models`. It is a node type as
+Create a class in `Backend/Relatude.Models/`, in the namespace `WebAppEmpty.Relatude.Models`. It is a node type as
 soon as the Backend restarts: `relatude.db.json` names that namespace as a datamodel source, so
 there is no registration code and no migration.
 
@@ -67,7 +67,7 @@ there is no registration code and no migration.
 using Relatude.DB.Common;
 using Relatude.DB.Nodes;
 
-namespace WebAppEmpty.Models;
+namespace WebAppEmpty.Relatude.Models;
 
 [Node(TextIndex = BoolValue.True)]                       // the whole node is free-text searchable
 public class Product {
@@ -83,6 +83,10 @@ public class Product {
 `Indexed = true` makes a property filterable, sortable and facetable. Adding properties later is
 fine. Renaming a type or a property loses the data stored under the old name unless its id is
 pinned with an attribute; `relatude validate` warns about that.
+
+Inside the project's own namespaces the word `Relatude` means `WebAppEmpty.Relatude`. Put
+`using Relatude.DB…;` lines above the file's `namespace` line, as the files here do, and write
+`global::Relatude.DB…` where such a name is spelled out in full in code.
 
 ## Add an endpoint
 
@@ -136,9 +140,9 @@ same time.
 
 ## Data and settings
 
-- `Backend/relatude.data/` holds everything: transaction log, indexes, uploaded files. Stop the
+- `Backend/Relatude.Data/` holds everything: transaction log, indexes, uploaded files. Stop the
   Backend and delete the folder to start over.
-- `Backend/relatude.settings/relatude.db.json` is the configuration. `DatamodelSources` names the model namespace,
+- `Backend/Relatude.Settings/relatude.db.json` is the configuration. `DatamodelSources` names the model namespace,
   `WaitUntilOpen` makes the app wait for the database before it serves requests, `LocalSettings`
   holds caches, backups and index engines. `relatude settings` prints it resolved. Any value can be
   overridden by a `RelatudeDB` section in `appsettings.json` or by environment variables such as

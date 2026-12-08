@@ -5,7 +5,7 @@ namespace Relatude.DB.Logging;
 /// Logs defined while the application runs rather than in code: each one is a <see cref="LogSettings"/>
 /// kept as a json file ({key}.json), so a log defined in the admin UI is there again after a restart, and
 /// one written by hand or copied from another database is picked up when the database opens. On a server
-/// the files are in two folders: SETTINGS (in relatude.settings, deployed with the application) and DATA
+/// the files are in two folders: SETTINGS (in Relatude.Settings, deployed with the application) and DATA
 /// (this installation's, where the admin UI saves); see <see cref="LayeredDefinitionFolders"/>.
 ///
 /// Recording is the only part an application needs:
@@ -19,7 +19,7 @@ namespace Relatude.DB.Logging;
 public interface ICustomLogs {
     /// <summary>The store the custom logs live in: every read, search and statistic goes through it.</summary>
     ILogStore LogStore { get; }
-    /// <summary>The SETTINGS folder, for people: relatude.settings/[short name]/logs on a server; null when there is none.</summary>
+    /// <summary>The SETTINGS folder, for people: Relatude.Settings/[short name]/logs on a server; null when there is none.</summary>
     string? SettingsFolder { get; }
     /// <summary>The DATA folder, where every change made here is saved, for people.</summary>
     string DataFolder { get; }

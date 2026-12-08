@@ -665,7 +665,7 @@ export function SourcesView({
  * instead, and the way to take it away. Overrides are not a source - they add no types - but they are
  * where the model's values come from as much as the sources are, so they are listed under them.
  *
- * SHARED (relatude.settings, in source control and deployed to every installation) and THIS SERVER (this
+ * SHARED (Relatude.Settings, in source control and deployed to every installation) and THIS SERVER (this
  * installation's data folder) are merged, THIS SERVER over SHARED, and the model holds the result; a SHARED
  * override THIS SERVER takes away is listed too. The arrow takes one file away at a time, as in the forms. A row
  * opens the form the override belongs to; one whose type or property is gone from the model can only be

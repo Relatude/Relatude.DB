@@ -26,7 +26,7 @@ Sources of truth in this repo:
 `src/Relatude.DB.NodeStore/Query/QueryExtensions.cs`,
 `examples/Website.Simple/Models/ShopModels.cs`,
 `examples/Website.Simple/Program.cs`,
-`examples/Website.Simple/relatude.settings/relatude.db.json`.
+`examples/Website.Simple/Relatude.Settings/relatude.db.json`.
 
 ---
 
@@ -165,7 +165,7 @@ app.MapRelatudeDBAdmin();         // admin UI at /relatude.db
 app.Run();
 ```
 
-`relatude.db.json` (in the app's `relatude.settings/` folder) says where data lives and which namespaces hold the
+`relatude.db.json` (in the app's `Relatude.Settings/` folder) says where data lives and which namespaces hold the
 model. Show only the interesting part:
 
 ```jsonc
@@ -175,10 +175,10 @@ model. Show only the interesting part:
   "ContainerSettings": [{
     "Name": "MyDatabase",
     "AutoOpen": true,
-    "IOSettings": [{ "Id": "b195...", "Name": "Local disk", "Path": "relatude.data", "IOType": "LocalDisk" }],
+    "IOSettings": [{ "Id": "b195...", "Name": "Local disk", "Path": "Relatude.Data", "IOType": "LocalDisk" }],
     "IoDatabase": "b195...",
     "DatamodelSources": [
-      { "Name": "Shop", "Namespace": "Website.Simple.Models", "Type": "CompiledTypes" }
+      { "Name": "Shop", "Namespace": "MyApp.Relatude.Models", "Type": "CompiledTypes" }
     ],
     "LocalSettings": { "EnableTextIndexByDefault": true }
   }]
@@ -186,6 +186,10 @@ model. Show only the interesting part:
 ```
 
 The message to land: *this folder is the database, that namespace is the schema.*
+The app's own model needs no setting at all: classes and interfaces in a folder named
+`Relatude.Models` (namespace `MyApp.Relatude.Models`) are added to the datamodel at every
+start by convention, so keep only models there. The database itself lives in
+`Relatude.Data/` and is never committed; `Relatude.Settings/` is.
 Everything else has a sensible default, and the file is normally written by the admin
 UI at `/relatude.db` (datamodel sources, file storage, backups, indexing, Azure blob,
 Lucene, AI provider) rather than by hand.

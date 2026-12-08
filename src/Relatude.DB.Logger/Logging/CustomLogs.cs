@@ -9,7 +9,7 @@ namespace Relatude.DB.Logging;
 /// The custom logs of one log folder; see <see cref="ICustomLogs"/>.
 ///
 /// The definitions are one {key}.json per log in two folders (<see cref="LayeredDefinitionFolders"/>): on a
-/// server, SETTINGS is logs/ in the database's folder in relatude.settings - in source control, deployed
+/// server, SETTINGS is logs/ in the database's folder in Relatude.Settings - in source control, deployed
 /// with the application - and DATA is overrides/logs/ on the database's storage, where every change made
 /// here is saved. A log's definition in DATA replaces the one in SETTINGS, and a marker there takes one
 /// away; <see cref="MoveToSettings"/> and <see cref="DiscardData"/> deal with what DATA holds. The logs'
@@ -276,7 +276,7 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
     // ---- what DATA holds ----
 
     public int MoveToSettings(IEnumerable<string> logKeys) {
-        if (_folders.Settings == null) throw new InvalidOperationException("These logs have no SHARED folder (relatude.settings) to move definitions into.");
+        if (_folders.Settings == null) throw new InvalidOperationException("These logs have no SHARED folder (Relatude.Settings) to move definitions into.");
         lock (_lock) {
             ensureOpen();
             var moved = 0;

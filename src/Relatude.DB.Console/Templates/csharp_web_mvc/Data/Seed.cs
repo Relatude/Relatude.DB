@@ -1,7 +1,7 @@
 using Relatude.DB.Common;
 using Relatude.DB.Nodes;
 using Relatude.DB.Web.Models;
-using __NAMESPACE__.Models;
+using __NAMESPACE__.Relatude.Models;
 
 namespace __NAMESPACE__.Data;
 

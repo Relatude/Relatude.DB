@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace Relatude.DB.NodeServer.Settings;
 
 /// <summary>
-/// One file of a set of custom settings: a plain file on disk - the SHARED file in relatude.settings, or
+/// One file of a set of custom settings: a plain file on disk - the SHARED file in Relatude.Settings, or
 /// the THIS SERVER file on local storage - or a key in a storage provider, for a THIS SERVER file kept in
 /// a blob container.
 /// </summary>
@@ -27,7 +27,7 @@ public sealed class CustomSettingsFile {
     internal static CustomSettingsFile InStorage(IIOProvider io, string[] key, string display)
         => io is IOProviderDisk disk ? new(Path.GetFullPath(Path.Combine([disk.BaseFolder, .. key])), null, key, display) : new(null, io, key, display);
 
-    /// <summary>Where the file is, for people: relatude.settings/webshop.json.</summary>
+    /// <summary>Where the file is, for people: Relatude.Settings/webshop.json.</summary>
     public string Display { get; }
     /// <summary>The file on disk, when it is one.</summary>
     public string? DiskPath => _diskPath;
@@ -91,7 +91,7 @@ public sealed record CustomSettingsSources(
 /// <summary>
 /// One set of custom settings in force - the server's, or one database's - with the layers it was made
 /// from (see <see cref="ICustomSettingsDefinition"/>): the defaults of the settings class, SHARED
-/// (<c>{FileKey}.json</c> in relatude.settings), THIS SERVER (<c>{FileKey}.overrides.json</c>, the difference from
+/// (<c>{FileKey}.json</c> in Relatude.Settings), THIS SERVER (<c>{FileKey}.overrides.json</c>, the difference from
 /// SHARED, in the format of <see cref="SettingsPatch"/>), the configuration sections and the application's
 /// code.
 ///
@@ -153,7 +153,7 @@ public sealed class CustomSettingsSet {
     /// <summary>Why the THIS SERVER file could not be read, when it could not: the settings come from
     /// SHARED, configuration and code alone, and saves are refused, since a save would write over it.</summary>
     public string? DataUnavailable => _dataUnavailable;
-    /// <summary>SHARED, for people: relatude.settings/webshop.json.</summary>
+    /// <summary>SHARED, for people: Relatude.Settings/webshop.json.</summary>
     public string SettingsFileDisplay => settingsFile().Display;
     /// <summary>THIS SERVER, for people; null when the overrides files are turned off and saves go into SHARED.</summary>
     public string? DataFileDisplay => _dataFile?.Display ?? (_dataUnavailable != null ? "the overrides folder of the storage" : null);

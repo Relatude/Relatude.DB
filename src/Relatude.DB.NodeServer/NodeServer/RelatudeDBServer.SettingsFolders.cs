@@ -7,9 +7,9 @@ namespace Relatude.DB.NodeServer;
 /// Where each database keeps what it is set up with, in two places (the same split as relatude.db.json and
 /// relatude.db.overrides.json):
 /// <list type="bullet">
-/// <item>SETTINGS - its folder in relatude.settings, part of the application, kept in source control and
-/// deployed to every installation: relatude.settings/ for the database without a short name,
-/// relatude.settings/{short name}/ for the others (<see cref="DatabaseShortName"/>). It holds the
+/// <item>SETTINGS - its folder in Relatude.Settings, part of the application, kept in source control and
+/// deployed to every installation: Relatude.Settings/ for the database without a short name,
+/// Relatude.Settings/{short name}/ for the others (<see cref="DatabaseShortName"/>). It holds the
 /// definitions of the custom logs (logs/), of the GraphQL endpoints (graphql/), the templates (templates/)
 /// and the datamodel overrides (datamodel.json).</item>
 /// <item>DATA - the overrides folder on the database's own storage, this installation's: what the admin UI
@@ -28,17 +28,20 @@ public partial class RelatudeDBServer {
     public string EnvironmentName => _environmentName;
     /// <summary>
     /// Whether the application runs in the Development environment - typically from its project folder,
-    /// where relatude.settings is the one in source control. Elsewhere it is usually a deployed copy that
+    /// where Relatude.Settings is the one in source control. Elsewhere it is usually a deployed copy that
     /// the next deployment replaces.
     /// </summary>
     public bool IsDevelopment => string.Equals(_environmentName, "Development", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The SETTINGS folder on disk of the database with this short name (null for none).</summary>
-    internal string SettingsFolderPath(string? shortName) => Path.Combine([_rootDataFolderPath, .. DatabaseShortName.SettingsFolder(shortName).Split('/')]);
+    internal string SettingsFolderPath(string? shortName) {
+        var folder = SettingsFileLocation.FolderPath(_rootDataFolderPath);
+        return shortName == null ? folder : Path.Combine(folder, shortName);
+    }
 
     /// <summary>
     /// The SETTINGS folder of a database, as a plain folder on disk, with where it is for people
-    /// (relatude.settings/{short name}). A short name changed while the server runs takes the folder's
+    /// (Relatude.Settings/{short name}). A short name changed while the server runs takes the folder's
     /// files along the next time it is asked for: each is moved unless the new place already has one, and
     /// nothing moves while another database still has the old name.
     /// </summary>
@@ -70,7 +73,7 @@ public partial class RelatudeDBServer {
         return new DefinitionFolder(io, key, DataDisplayOf(io, key));
     }
     /// <summary>A file or folder of a database's storage, for people: relative to the root data folder on
-    /// local disk (relatude.data/overrides/logs), else the key in the storage.</summary>
+    /// local disk (Relatude.Data/overrides/logs), else the key in the storage.</summary>
     internal string DataDisplayOf(IIOProvider io, string[] key) {
         if (io is IOProviderDisk disk) {
             var full = Path.GetFullPath(Path.Combine([disk.BaseFolder, .. key]));
@@ -93,7 +96,7 @@ public partial class RelatudeDBServer {
         return new LayeredDefinitionFolders(new DefinitionFolder(io, [name], display + "/" + name), data);
     }
 
-    // the files a database's SETTINGS folder holds; its folder may be relatude.settings itself, which holds
+    // the files a database's SETTINGS folder holds; its folder may be Relatude.Settings itself, which holds
     // relatude.db.json and the folders of the other databases too, so only these are ever moved
     static readonly string[] settingsFolderItems = [DatabaseShortName.LogsFolderName, DatabaseShortName.GraphQLFolderName];
 
@@ -117,7 +120,7 @@ public partial class RelatudeDBServer {
         }
         var datamodel = Path.Combine(from, DatabaseShortName.DatamodelFileName);
         if (File.Exists(datamodel)) files.Add((datamodel, Path.Combine(to, DatabaseShortName.DatamodelFileName)));
-        // the database's custom settings; the server's, kept in relatude.settings too, stay where they are
+        // the database's custom settings; the server's, kept in Relatude.Settings too, stay where they are
         foreach (var name in customSettingsFileNamesPerDatabase()) {
             var custom = Path.Combine(from, name);
             if (File.Exists(custom)) files.Add((custom, Path.Combine(to, name)));
@@ -146,7 +149,7 @@ public partial class RelatudeDBServer {
                 + ": " + DatabaseShortName.SettingsFolder(after) + " already has files with those names, and only those are read.");
         }
         foreach (var item in settingsFolderItems) removeIfEmpty(Path.Combine(from, item));
-        // a database's own folder left with nothing in it goes too: relatude.settings/{old short name}
+        // a database's own folder left with nothing in it goes too: Relatude.Settings/{old short name}
         if (before != null) removeIfEmpty(from);
     }
 

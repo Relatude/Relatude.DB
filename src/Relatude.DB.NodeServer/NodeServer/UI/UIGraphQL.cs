@@ -193,11 +193,11 @@ sealed class UIGraphQL(RelatudeDBServer server) {
                     f.Definition.Mode == GraphQLEndpointMode.WholeDatamodel ? (dm == null ? 0 : exposableTypes(dm, f.Definition.IncludeSystemTypes).Count()) : f.Definition.Types.Count,
                     f.Definition.Views.Count, null)).ToList(),
             catalog = dm == null ? null : catalog(dm),
-            // where the definitions are kept: SETTINGS in relatude.settings, DATA with the database
+            // where the definitions are kept: SETTINGS in Relatude.Settings, DATA with the database
             settingsFolder = store?.Folders.Settings?.Display,
             dataFolder = store?.Folders.Data.Display,
             dataEntries = dataEntries(c),
-            // where relatude.settings is not the one in source control, moving into it is undone by the next deployment
+            // where Relatude.Settings is not the one in source control, moving into it is undone by the next deployment
             development = server.IsDevelopment,
             environment = server.EnvironmentName,
             // a url is the server's, across every database, so a new endpoint is given one nobody answers on yet

@@ -15,7 +15,26 @@ namespace Relatude.DB.Cli;
 /// </summary>
 public static class ModelSource {
     public const string NativeNamespace = "Relatude.DB.Native.Models";
-    public static readonly string[] Options = ["namespace", "model-type", "source", "no-native", "auto-deduce-relations"];
+    public static readonly string[] Options = ["namespace", "model-type", "source", "no-native", "auto-deduce-relations", "no-convention"];
+
+    /// <summary>
+    /// What the server adds to every datamodel by convention: the types of the application's own assembly in a
+    /// namespace with the parts Relatude.Models or Models.Relatude (<see cref="DatamodelExtensions.IsModelNamespace"/>),
+    /// with the types they build on. The application's assembly is the project's build output.
+    /// </summary>
+    public static void AddByConvention(Datamodel dm, CommandArgs args, Target target) {
+        if (args.Flag("no-convention") || target.ProjectFile == null || target.ProbeFolders.Length == 0) return;
+        var assembly = assemblyFromProjectOutput(target);
+        if (assembly == null) return;
+        int found;
+        try {
+            addLibraryModel(dm, assembly);
+            found = dm.AddModelsByConvention(assembly, args.Flag("auto-deduce-relations"));
+        } catch (Exception err) {
+            throw new CliException("The model types in " + assembly.GetName().Name + " found by convention could not be added: " + err.Message, err);
+        }
+        if (found > 0) Output.Info($"Found {found} model type(s) by convention in {assembly.GetName().Name}.");
+    }
 
     /// <summary>True when the command line names model code explicitly, rather than relying on the settings file.</summary>
     public static bool IsExplicit(CommandArgs args, Target target)
@@ -77,8 +96,27 @@ public static class ModelSource {
         }
     }
 
+    /// <summary>
+    /// The model a site's own types build on (a page's IPage), which the site adds in code: the CMS's content model,
+    /// which the CMS adds to every database, else Relatude.DB.Web's, which a site on Web adds with AddWebModel().
+    /// </summary>
+    static void addLibraryModel(Datamodel dm, Assembly application) {
+        var referenced = application.GetReferencedAssemblies().Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (library, method) in new[] { ("Relatude.DB.CMS", "AddCmsContentModel"), ("Relatude.DB.Web", "AddWebModel") }) {
+            if (!referenced.Contains(library)) continue;
+            var add = loadableTypes(Assembly.Load(new AssemblyName(library)))
+                .Where(t => t.IsAbstract && t.IsSealed)
+                .Select(t => t.GetMethod(method, BindingFlags.Public | BindingFlags.Static, [typeof(Datamodel)]))
+                .FirstOrDefault(m => m != null);
+            if (add == null) continue;
+            add.Invoke(null, [dm]);
+            Output.Detail("Added the model of " + library + " (" + method + ").");
+            return;
+        }
+    }
+
     static Assembly? assemblyFromProjectOutput(Target target) {
-        var name = target.ProjectFile == null ? null : Path.GetFileNameWithoutExtension(target.ProjectFile);
+        var name = target.ProjectFile == null ? null : Target.AssemblyNameOf(target.ProjectFile);
         target.RegisterAssemblyProbing();
         foreach (var folder in target.ProbeFolders) {
             var candidates = name == null ? Directory.GetFiles(folder, "*.dll")

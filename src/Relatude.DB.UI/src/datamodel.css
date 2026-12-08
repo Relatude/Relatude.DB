@@ -2836,7 +2836,7 @@ button.dm-source-card {
   color: var(--override);
   font-weight: 600;
 }
-/* the overrides every installation shares (relatude.settings) against this installation's own: the
+/* the overrides every installation shares (Relatude.Settings) against this installation's own: the
    same teal, the shared ones outlined rather than filled, so the two read as one family. A shared
    override this installation takes away is dashed and muted - it is not in force here */
 .dm-ochip.overridden.shared {

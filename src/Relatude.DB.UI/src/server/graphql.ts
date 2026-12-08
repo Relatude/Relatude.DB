@@ -93,7 +93,7 @@ export function fetchKeyUsers(storeId: string, search: string, selected: string[
 export interface EndpointSummary {
   id: string | null;
   name: string;
-  /** the file in force, for people: relatude.settings/graphql/x.json or relatude.data/overrides/graphql/x.json */
+  /** the file in force, for people: Relatude.Settings/graphql/x.json or Relatude.Data/overrides/graphql/x.json */
   file: string;
   /** the folder it is in: SHARED (part of the application) or THIS SERVER (this installation's) */
   source: "settings" | "data";
@@ -145,7 +145,7 @@ export interface EndpointsInfo {
   catalog: { types: CatalogType[] } | null;
   /** the urls every endpoint on the server answers on, every database's: a new endpoint is given one not among them */
   usedUrls?: string[];
-  /** SHARED: relatude.settings/[short name]/graphql; null when the database has no storage for endpoints */
+  /** SHARED: Relatude.Settings/[short name]/graphql; null when the database has no storage for endpoints */
   settingsFolder: string | null;
   /** THIS SERVER: where a definition saved here is written */
   dataFolder: string | null;

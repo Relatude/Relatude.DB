@@ -147,7 +147,7 @@ using Relatude.DB.Datamodels;
 using Relatude.DB.Native.Models;   // IName
 using Relatude.DB.Nodes;
 
-namespace VenueApp.Models;
+namespace VenueApp.Relatude.Models;
 
 public enum EventStatus { Draft = 0, Published = 1, SoldOut = 2, Cancelled = 3 }
 public enum VenueKind { Indoor = 0, Outdoor = 1, Hybrid = 2 }

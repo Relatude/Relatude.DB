@@ -593,7 +593,7 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
   // the two files the overrides are kept in, for the forms to say which one a value is in
   const overridesInfo = page?.overrides;
   const overrides = useMemo(
-    () => ({ settings: overridesInfo?.settings ?? null, settingsLocation: overridesInfo?.settingsLocation ?? "relatude.settings/datamodel.json", dataLocation: overridesInfo?.dataLocation ?? "overrides/datamodel.overrides.json" }),
+    () => ({ settings: overridesInfo?.settings ?? null, settingsLocation: overridesInfo?.settingsLocation ?? "Relatude.Settings/datamodel.json", dataLocation: overridesInfo?.dataLocation ?? "overrides/datamodel.overrides.json" }),
     [overridesInfo],
   );
   const ctx: EditorContext | null = useMemo(

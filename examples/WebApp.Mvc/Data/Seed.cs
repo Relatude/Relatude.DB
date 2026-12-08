@@ -1,7 +1,7 @@
 using Relatude.DB.Common;
 using Relatude.DB.Nodes;
 using Relatude.DB.Web.Models;
-using WebAppMvc.Models;
+using WebAppMvc.Relatude.Models;
 
 namespace WebAppMvc.Data;
 

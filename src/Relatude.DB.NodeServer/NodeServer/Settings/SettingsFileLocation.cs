@@ -1,7 +1,7 @@
 namespace Relatude.DB.NodeServer.Settings;
 
 /// <summary>
-/// Where relatude.db.json is kept: in relatude.settings/ below the root data folder - the content root
+/// Where relatude.db.json is kept: in Relatude.Settings/ below the root data folder - the content root
 /// of the application, unless <see cref="ServerOptions.DefaultDataFolderPath"/> names another
 /// (<see cref="Defaults.SettingsFilePath"/>). Older versions kept the file in the root data folder
 /// itself, and for a while in relatude.settings/db/; those are the <see cref="LegacyFilePaths"/>, where
@@ -11,13 +11,13 @@ namespace Relatude.DB.NodeServer.Settings;
 /// now in, so moving the file changes nothing it says.</para>
 /// </summary>
 public static class SettingsFileLocation {
-    // the folder the file was kept in for a while, below relatude.settings
+    // the folder the file was kept in for a while, below Relatude.Settings
     const string interimFolderName = "db";
 
-    /// <summary>The settings file below <paramref name="root"/>: relatude.settings/relatude.db.json.</summary>
+    /// <summary>The settings file below <paramref name="root"/>: Relatude.Settings/relatude.db.json.</summary>
     public static string FilePath(string root) => Path.Combine(FolderPath(root), Defaults.SettingsFileName);
-    /// <summary>The folder the settings file is kept in below <paramref name="root"/>: relatude.settings.</summary>
-    public static string FolderPath(string root) => Path.Combine(root, Defaults.SettingsFolderPath);
+    /// <summary>The folder the settings file is kept in below <paramref name="root"/>: Relatude.Settings.</summary>
+    public static string FolderPath(string root) => Path.Combine(root, Relatude.DB.IO.InstallationFolders.NameIn(root, Defaults.SettingsFolderPath));
     /// <summary>
     /// Where older versions kept the settings file, the most recent first: relatude.settings/db/, and
     /// <paramref name="root"/> itself.
@@ -31,7 +31,7 @@ public static class SettingsFileLocation {
         => LegacyFilePaths(root).Any(p => string.Equals(Path.GetFullPath(p), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// The root data folder a settings file belongs to: one folder up for one kept in relatude.settings,
+    /// The root data folder a settings file belongs to: one folder up for one kept in Relatude.Settings,
     /// two for one in relatude.settings/db, otherwise the folder it is in - a file in the oldest place, or
     /// one named outright somewhere else.
     /// </summary>
@@ -51,8 +51,8 @@ public static class SettingsFileLocation {
 
     /// <summary>
     /// The settings file below <paramref name="root"/>, without moving anything: the one in
-    /// relatude.settings, else one in an older place, else - for a file still to be written - the one in
-    /// relatude.settings. What the command line tool reads; only the server moves the file.
+    /// Relatude.Settings, else one in an older place, else - for a file still to be written - the one in
+    /// Relatude.Settings. What the command line tool reads; only the server moves the file.
     /// </summary>
     public static string Existing(string root) {
         var file = FilePath(root);
@@ -62,12 +62,12 @@ public static class SettingsFileLocation {
 
     /// <summary>
     /// The settings file the server reads below <paramref name="root"/>, moving the one an older version
-    /// kept elsewhere into relatude.settings when there is none there yet: the folder is created and the
+    /// kept elsewhere into Relatude.Settings when there is none there yet: the folder is created and the
     /// file moved across as it is, comments and all, so nothing is left in the old place to be edited by
     /// mistake. A move that fails is no reason not to start - the file is then read and written where it
     /// is, and the next start tries again. A file left in an older place beside the one in
-    /// relatude.settings is not read, and <paramref name="warn"/> says so. With no file anywhere, the one
-    /// in relatude.settings is returned, for the loader to write.
+    /// Relatude.Settings is not read, and <paramref name="warn"/> says so. With no file anywhere, the one
+    /// in Relatude.Settings is returned, for the loader to write.
     /// </summary>
     public static string Find(string root, Action<string> info, Action<string> warn) {
         var file = FilePath(root);

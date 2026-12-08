@@ -587,16 +587,16 @@ project you already have. Either way, the result is one call and one file:</p>
 <span class="n">app</span><span class="p">.</span><span class="n">Run</span><span class="p">();</span>
 </code></pre></div>
 
-<p>The file is <code>relatude.settings/relatude.db.json</code>. It says where the data lives and which namespaces
+<p>The file is <code>Relatude.Settings/relatude.db.json</code>. It says where the data lives and which namespaces
 hold the model:</p>
 <div class="codehilite"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">&quot;ContainerSettings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span>
 <span class="w">    </span><span class="nt">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;MyDatabase&quot;</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">&quot;AutoOpen&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">&quot;IOSettings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="nt">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;b195…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Local disk&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Path&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;relatude.data&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;IOType&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;LocalDisk&quot;</span><span class="w"> </span><span class="p">}],</span>
+<span class="w">    </span><span class="nt">&quot;IOSettings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="nt">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;b195…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Local disk&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Path&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Relatude.Data&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;IOType&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;LocalDisk&quot;</span><span class="w"> </span><span class="p">}],</span>
 <span class="w">    </span><span class="nt">&quot;IoDatabase&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;b195…&quot;</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">&quot;DatamodelSources&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;8a3f…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Shop&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Namespace&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;MyApp.Models&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CompiledTypes&quot;</span><span class="w"> </span><span class="p">}</span>
+<span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;Id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;8a3f…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Shop&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Namespace&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;MyApp.Relatude.Models&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;Type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CompiledTypes&quot;</span><span class="w"> </span><span class="p">}</span>
 <span class="w">    </span><span class="p">],</span>
 <span class="w">    </span><span class="nt">&quot;LocalSettings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;EnableTextIndexByDefault&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
 <span class="w">  </span><span class="p">}]</span>
@@ -606,6 +606,9 @@ hold the model:</p>
 <p>That is the whole idea: <strong>this folder is the database, and that namespace is the schema.</strong> Everything
 else has a sensible default. You rarely edit the file by hand: the admin UI at <code>/relatude.db</code> manages
 data model sources, file storage, backups, indexing, Azure Blob storage and AI providers.</p>
+<p>The application's own model needs no setting at all: keep it in a folder named <code>Relatude.Models</code>
+(namespace <code>MyApp.Relatude.Models</code>), and every class and interface there is part of the datamodel at
+the next start. Keep only models there.</p>
 <p>Settings can differ per environment:</p>
 <ul>
 <li>A <code>RelatudeDB</code> section in standard ASP.NET configuration (<code>appsettings.json</code>, environment
@@ -613,13 +616,13 @@ data model sources, file storage, backups, indexing, Azure Blob storage and AI p
 <li>Changes made in the admin UI are kept in a separate file, <code>relatude.db.overrides.json</code>, until you
   move them into <code>relatude.db.json</code> from the settings page.</li>
 </ul>
-<p><strong>Source control and deployment.</strong> <code>relatude.settings/</code> is part of the application: commit it and
-deploy it with the code. <code>relatude.data/</code> (and its scratch folder <code>relatude.data.temp/</code>) is the
+<p><strong>Source control and deployment.</strong> <code>Relatude.Settings/</code> is part of the application: commit it and
+deploy it with the code. <code>Relatude.Data/</code> (and its scratch folder <code>Relatude.Data.Temp/</code>) is the
 database of the machine it runs on: never commit it, and exclude it from the project so a publish does
 not copy your development data to a server. Projects made by <code>relatude new</code> do both. In a project of
 your own, add this to the <code>.csproj</code>:</p>
 <div class="codehilite"><pre><span></span><code><span class="nt">&lt;PropertyGroup&gt;</span>
-<span class="w">  </span><span class="nt">&lt;DefaultItemExcludes&gt;</span>$(DefaultItemExcludes);relatude.data\**;relatude.data.temp\**<span class="nt">&lt;/DefaultItemExcludes&gt;</span>
+<span class="w">  </span><span class="nt">&lt;DefaultItemExcludes&gt;</span>$(DefaultItemExcludes);Relatude.Data\**;Relatude.Data.Temp\**<span class="nt">&lt;/DefaultItemExcludes&gt;</span>
 <span class="nt">&lt;/PropertyGroup&gt;</span>
 </code></pre></div>
 

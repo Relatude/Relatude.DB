@@ -170,7 +170,7 @@ sealed class UIDatabases {
             .Where(io => io.IOType == IOTypes.LocalDisk && !string.IsNullOrEmpty(io.Path))
             .Select(io => io.Path!.Replace('\\', '/').TrimEnd('/'))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var stem = Defaults.DataFolderPath + "/" + slug(name);
+        var stem = Relatude.DB.IO.InstallationFolders.NameIn(_server.RootDataFolderPath, Defaults.DataFolderPath) + "/" + slug(name);
         var candidate = stem;
         for (var n = 2; taken.Contains(candidate) || Directory.Exists(candidate); n++) candidate = stem + "-" + n;
         return candidate;

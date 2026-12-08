@@ -12,7 +12,9 @@
 		<RootNamespace>Relatude.DB.Cli</RootNamespace>
 		<AssemblyName>relatude</AssemblyName>
 		<InvariantGlobalization>true</InvariantGlobalization>
-		<Version>1.4.26.54</Version>
+		<Version>1.5.26.56</Version>
+		<!-- Roslyn's messages in English alone: its translations were 2 MB of the package -->
+		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 		<PackAsTool>true</PackAsTool>
 		<ToolCommandName>relatude</ToolCommandName>
 		<PackageId>Relatude.DB.Tool</PackageId>
@@ -38,6 +40,9 @@
 		<Compile Remove="Templates\**" />
 		<None Remove="Templates\**" />
 		<EmbeddedResource Include="Templates\**" LogicalName="Templates/%(RecursiveDir)%(Filename)%(Extension)" />
+		<!-- the page "relatude ui" serves: plain files, no build of their own -->
+		<None Remove="Ui\page\**" />
+		<EmbeddedResource Include="Ui\page\*" LogicalName="ui/%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -46,15 +51,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.13" />
-	</ItemGroup>
-
-	<ItemGroup>
 		<ProjectReference Include="..\Relatude.DB.NodeServer\Relatude.DB.NodeServer.csproj" />
-		<!-- referenced so every engine a relatude.db.json may name can be loaded by LateBindings -->
 		<ProjectReference Include="..\Relatude.DB.Providers\Relatude.DB.Providers.csproj" />
-		<ProjectReference Include="..\Relatude.DB.Lucene\Relatude.DB.Lucene.csproj" />
-		<ProjectReference Include="..\Relatude.DB.Sqlite\Relatude.DB.Sqlite.csproj" />
+		<!-- no SQLite or Lucene engine, which were three quarters of the package: a database set up with them is not opened -->
 	</ItemGroup>
 
 </Project>

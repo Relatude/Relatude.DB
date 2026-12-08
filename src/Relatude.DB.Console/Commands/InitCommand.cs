@@ -4,7 +4,7 @@ using Relatude.DB.NodeServer.Settings;
 namespace Relatude.DB.Cli.Commands;
 
 /// <summary>
-/// Writes relatude.settings/relatude.db.json into an existing application (see <see cref="SettingsTemplate"/>
+/// Writes Relatude.Settings/relatude.db.json into an existing application (see <see cref="SettingsTemplate"/>
 /// for what goes in it). "relatude new" writes the same file into a freshly generated project.
 /// </summary>
 public static class InitCommand {

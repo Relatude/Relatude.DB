@@ -1,14 +1,16 @@
-# Models
+# Relatude.Models
 
-Node classes for __NAME__ go in this folder, in the namespace `__NAMESPACE__.Models`.
-`relatude.db.json` names that namespace as a datamodel source, so every class here is a node type
-the next time the Backend starts. No registration code, no migrations.
+Node classes for __NAME__ go in this folder, in the namespace `__NAMESPACE__.Relatude.Models`.
+Every class in a `…Relatude.Models` namespace of the project, `__NAMESPACE__.Relatude.Models` or one
+below it, is a node type the next time the Backend starts: no registration code, no migrations.
+`Relatude.Settings/relatude.db.json` also names this namespace as a datamodel source, which is where the
+admin UI lists these types. The types are part of the datamodel either way.
 
 ```csharp
 using Relatude.DB.Common;
 using Relatude.DB.Nodes;
 
-namespace __NAMESPACE__.Models;
+namespace __NAMESPACE__.Relatude.Models;
 
 [Node(TextIndex = BoolValue.True)]                       // the whole node is free-text searchable
 public class Product {

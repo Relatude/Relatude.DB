@@ -37,6 +37,36 @@ public static class DatamodelExtensions {
             datamodel.Add(type, true, autoDeduceRelations);
         }
     }
+    /// <summary>
+    /// Whether a namespace is one models are taken from by convention: one with the parts <c>Relatude.Models</c> or
+    /// <c>Models.Relatude</c> next to each other after at least one part of its own, as in <c>MySite.Relatude.Models</c>,
+    /// <c>MySite.Relatude.Models.Blocks</c> and <c>MySite.Models.Relatude</c>.
+    /// </summary>
+    public static bool IsModelNamespace(string? nameSpace) {
+        if (string.IsNullOrEmpty(nameSpace)) return false;
+        var parts = nameSpace.Split('.');
+        for (var i = 1; i < parts.Length - 1; i++) {
+            if (parts[i] == "Relatude" && parts[i + 1] == "Models") return true;
+            if (parts[i] == "Models" && parts[i + 1] == "Relatude") return true;
+        }
+        return false;
+    }
+    /// <summary>
+    /// Adds every model type of the assembly that is in a namespace models are taken from by convention
+    /// (<see cref="IsModelNamespace"/>), and answers how many types it looked at there. A server does this for the
+    /// application's own assembly; call it for a class library that holds models.
+    /// </summary>
+    public static int AddModelsByConvention(this Datamodel datamodel, Assembly assembly, bool autoDeduceRelations = false) {
+        var found = 0;
+        foreach (var type in assembly.GetTypes()) {
+            if (excludeTypeAsNodeType(type)) continue;
+            if (type.Name.StartsWith('<')) continue; // compiler generated
+            if (!IsModelNamespace(type.Namespace)) continue;
+            datamodel.Add(type, true, autoDeduceRelations);
+            found++;
+        }
+        return found;
+    }
     public static void Add<T>(this Datamodel datamodel, bool includeAllReferencedModels = true, bool autoDeduceRelations = false) {
         datamodel.Add(typeof(T), includeAllReferencedModels, autoDeduceRelations);
     }

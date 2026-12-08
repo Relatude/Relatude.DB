@@ -33,8 +33,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddRelatudeDB(o => {
     o.OnDatamodelInit = (dm, _) => {
         dm.AddWebModel();                // IItem, IPage, ISite, IDomain, the page tree, templates, users and groups
-        dm.AddNamespace<IArticle>();     // the site's own types
-    };
+    };                                   // the site's own types in MySite.Relatude.Models need no call
     // URLs follow the page tree below the sites (/news/spring-trips), and "/" shows a site's start page
     o.CreateUrlManager = _ => SiteUrls.Manager();
 });
@@ -53,8 +52,42 @@ app.Run();
 ```
 
 The calls are in the global namespace. `AddRelatudeDB` may be called before or after `AddRelatudeWeb()`, as often as you
-like: every call configures the same options. Content types can also be registered as *datamodel sources* in the admin
-UI or `relatude.settings/relatude.db.json`.
+like: every call configures the same options.
+
+## Where content types go
+
+A site's content types go in a folder named `Relatude.Models`, whose namespace is `MySite.Relatude.Models`. At every
+start the server adds every class and interface of the site's assembly in a namespace with the parts `Relatude.Models`
+(or `Models.Relatude`) next to each other, after a part of the site's own: `MySite.Relatude.Models`,
+`MySite.Relatude.Models.Blocks`. No registration code is needed.
+
+- Every class and interface there becomes a node type or a relation, so keep view models and form models elsewhere.
+- Types elsewhere are added in `OnDatamodelInit`: `dm.AddNamespace<IProduct>()`, or
+  `dm.AddModelsByConvention(typeof(IProduct).Assembly)` for a class library's `…Relatude.Models` namespaces. They can
+  also be registered as *datamodel sources* in the admin UI or `Relatude.Settings/relatude.db.json`.
+- `o.ModelsByConvention = false` turns the convention off.
+
+The site's settings are in `Relatude.Settings/relatude.db.json` (committed), its database in `Relatude.Data/` (never
+committed or deployed) and scratch files in `Relatude.Data.Temp/`. The server finds these folders whatever the case of
+their names, so an installation with `relatude.settings` and `relatude.data` keeps them as they are.
+
+**Good to know.** Inside a site whose namespace has a part named `Relatude` (`MySite.Relatude.Models`), the word
+`Relatude` written in the site's own namespaces means `MySite.Relatude`. `using Relatude.DB.Web;` lines at the top of a
+`.cs` file, above its `namespace` line, and `@using` lines in MVC views work as always. In Razor Pages and Blazor
+components write `@using global::Relatude.DB.Web`, and write a full name as `global::Relatude.DB.Nodes.NodeStore`. With
+`ImplicitUsings` on, the `Relatude.DB.Server` package adds global usings for `Relatude.DB.Common`,
+`Relatude.DB.Datamodels`, `Relatude.DB.Nodes`, `Relatude.DB.Web` and `Relatude.DB.Web.Models`, so most files need no
+using for them (`<RelatudeGlobalUsings>false</RelatudeGlobalUsings>` leaves them out).
+
+**Moving content types you have into `Relatude.Models`.** A type's id, and its properties' ids, are made from its full
+name unless `[Node(Id = "…")]` pins it (a relation: `[Relation(Id = "…")]`), so a type moved to another namespace no
+longer finds its nodes. The admin UI's datamodel page shows each id: pin every type and relation to the id it has, then
+move it.
+
+```csharp
+[Node(Id = "6f1e2c9a-0b47-4d8e-9a3f-5c7d1e2b4a60")]   // the id it had in MySite.Models
+public interface IArticle : IPage { /* … */ }
+```
 
 ## The page model (`Relatude.DB.Web.Models`)
 

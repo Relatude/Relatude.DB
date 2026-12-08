@@ -2,8 +2,8 @@ using Relatude.DB.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Relatude.DB is configured by relatude.settings/relatude.db.json. Model classes live in the
-// WebAppEmpty.Models namespace (see Models/README.md) and become node types when the app starts.
+// Relatude.DB is configured by Relatude.Settings/relatude.db.json. Model classes live in the
+// WebAppEmpty.Relatude.Models namespace (see Relatude.Models/README.md) and become node types when the app starts.
 // AddRelatudeWeb adds it with the request as Relatude reads it (RelatudeRequest) and the URLs of stored files.
 builder.AddRelatudeWeb();
 

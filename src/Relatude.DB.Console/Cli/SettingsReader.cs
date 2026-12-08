@@ -133,6 +133,7 @@ public static class SettingsReader {
                     + Environment.NewLine + target.Describe(), err);
             }
         }
+        ModelSource.AddByConvention(dm, args, target);
         ModelSource.AddTo(dm, args, target);
         if (dm.NodeTypes.Count <= 1 && dm.Relations.Count == 0) {
             throw new CliException("The datamodel sources in " + target.SettingsPath + " produced no model types.");

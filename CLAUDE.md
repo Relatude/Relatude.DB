@@ -17,6 +17,44 @@ The skills in `.claude/skills/` (mirrored in `.agents/skills/`) are the API guid
 `relatude-web` for sites. The manual is `docs/manual.md`; `python docs/generate-manual-html.py` renders it into
 `docs/manual.html` after an edit.
 
+An installation's folders below its root data folder are `Relatude.Settings/` (settings, `relatude.db.json`, part of the
+application), `Relatude.Data/` (the database, never committed or deployed) and `Relatude.Data.Temp/` (scratch). A
+site's own models go in `Relatude.Models/` (namespace `<Site>.Relatude.Models`).
+
+## Conventions the server applies
+
+- **Models by convention.** At start the server adds to every datamodel the types of the application's own assembly in
+  a namespace with the parts `Relatude.Models` or `Models.Relatude` next to each other, after at least one part of the
+  application's own (`DatamodelExtensions.IsModelNamespace`, `AddModelsByConvention` in
+  `src/Relatude.DB.NodeStore/Datamodels/DatamodelExtensions.cs`; called in `RelatudeDBServer.RaiseEventDatamodelInit`
+  after the sources and before `OnDatamodelInit`, off with `ServerOptions.ModelsByConvention = false`). The
+  application's assembly is found by `IHostEnvironment.ApplicationName`, else the entry assembly; a test host whose
+  application name names no assembly gets none, so tests add their types themselves.
+- **Installation folder names.** `InstallationFolders` (`src/Relatude.DB.IO/IO/InstallationFolders.cs`) names
+  `Relatude.Settings`, `Relatude.Data` and `Relatude.Data.Temp`, and finds each folder whatever the case of its name,
+  renaming nothing: installations made before the names were capitalised keep `relatude.settings` and `relatude.data`,
+  which a case-sensitive file system would not find under the new names. Defaults are in
+  `src/Relatude.DB.NodeServer/Defaults.cs`. A relative path in the settings whose first folder is one of the three is
+  resolved the same way (`InstallationFolders.Relative`/`PathIn`): in `IOSettings.Create`, the index, AI-cache and queue
+  folders, the settings overrides fallback, the installation id fallback and the runtime types default folder. A new
+  place that builds such a path from settings must go through it too.
+- **Generated classes live in flat namespaces.** The store's generated interface implementations (`__X`) and mappers
+  are in one namespace per model namespace, `__rdb_<namespace with dots as underscores>`
+  (`InterfaceGen.GeneratedNamespace`; mappers one `_` more). Generated inside the model's own namespace, fully written
+  names such as `Relatude.DB…` resolved to the site's own namespace whenever a part of the model namespace is named
+  like a root namespace (`Site.Relatude.Models`), and the store did not compile.
+- **Model code is written with full names from the root.** `ModelGen` (`relatude codegen`, `relatude validate`'s
+  check, the model editor's C# and runtime types) writes every full type name as `global::…` (`global`,
+  `qualified`), and in defaults written as code only the engine's names (`globalDefault`, as `DateTimeKind.Utc`
+  must stay as written), for the same reason: the code goes in the model's own namespace.
+- **The tool finds them too.** Without `--namespace`, `--assembly` or `--source`, `relatude` adds to the settings'
+  datamodel sources the convention's types of the project's build output (`ModelSource.AddByConvention`; the dll
+  by the project's `<AssemblyName>`), with `AddCmsContentModel()` or `AddWebModel()` before them when the project
+  references Relatude.CMS or Relatude.DB.Web, as the site adds them in code. `--no-convention` leaves them out.
+
+Tests for the server's convention, folder names and generated classes are in the CMS repository:
+`Relatude.DB.Tests/Server/ModelsByConventionTests.cs`.
+
 ## Relatude.DB.Web (`src/Relatude.DB.Web/`)
 
 Websites on Relatude.DB: the page model, URLs from the page tree, the request as the visitor reads it, rendering pages
@@ -75,3 +113,25 @@ package and changing a few calls. Facts that shape the code:
 - **Docs.** `src/Relatude.DB.Web/README.md` and its skill (`.claude/skills/relatude-web/SKILL.md`, the README under
   front matter) say the same; edit one, edit the other. The manual's Part VII, Websites (chapters 37–47), is the full
   guide. Manuals describe the current state only.
+
+## relatude ui (`src/Relatude.DB.Console/Ui/`, `Commands/UiCommand.cs`)
+
+The tool as a page in the browser; for now it publishes a project to Relatude hosting. Facts that shape the code:
+
+- **The page** is plain HTML, CSS and JavaScript in `Ui/page/`, embedded as `ui/<file>`, no build of its own and
+  nothing loaded from outside. It talks to `UiServer`'s `/api/*` alone.
+- **The local server** (`UiServer`, Kestrel on 127.0.0.1 only, any free port unless `--port`) refuses a request
+  whose `Host` is not 127.0.0.1 or localhost at its own port (a name resolving to 127.0.0.1), and an `/api` call
+  without the token (`X-Relatude-Token`) or from another `Origin`. The token is in the printed address's fragment,
+  which the page moves into sessionStorage.
+- **What it remembers** is `ToolConfig`: the personal key per service and the app each project (by its .csproj's
+  full path) publishes to, in `{ApplicationData}/Relatude/Tool/tool.json` (`RELATUDE_TOOL_HOME` elsewhere), user
+  read and write only on Unix. Never in a project. The page is told a key's last four characters only.
+- **A publish** (`PublishJob`) runs `dotnet publish -c Release --no-self-contained` into a temp folder, zips it
+  with the files at the root and forward slashes, leaving out `Relatude.Data`, `Relatude.Data.Temp` and
+  `relatude.db`, checks the size against the service's `maxUploadMegabytes`, posts it to
+  `/api/hosting/apps/{id}/deployments` with the personal key, and follows the deployment's operation
+  (`/api/hosting/operations/{id}`) until it succeeds or fails. It sends built output, not source, as hosting's
+  build job is not set up. The page polls the job every 700 ms and changes the progress in place.
+- **Hosting's API** is the license server's (Relatude.DB.Services, `Hosting/HostingUserEndpoints.cs`); its answers
+  are handed on to the page as JSON. Tested against a stand-in of that API, not the real service.

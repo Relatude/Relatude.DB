@@ -362,7 +362,7 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
         secrets > 0
           ? `${count(secrets, "of them is a secret", "of them are secrets")}, which SHARED then holds in plain text. Keep that file out of source control, or leave secrets to the configuration section.`
           : "",
-        list.development ? `Commit what was moved to take it to the other installations.` : deployedCopyWarning(list.environment, "relatude.settings", true),
+        list.development ? `Commit what was moved to take it to the other installations.` : deployedCopyWarning(list.environment, "Relatude.Settings", true),
       ]
         .filter(Boolean)
         .join(" "),
@@ -476,7 +476,7 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
   const editorWarnings = list
     ? Array.from(new Set(list.groups.filter((g) => g.kind === "datamodel").map((g) => datamodelEditorOf(g.storeId)?.warning).filter((w): w is string => !!w)))
     : [];
-  const warnings = [...(list?.problems ?? []), ...(list && !list.development ? [deployedCopyWarning(list.environment, "relatude.settings", true)] : []), ...editorWarnings];
+  const warnings = [...(list?.problems ?? []), ...(list && !list.development ? [deployedCopyWarning(list.environment, "Relatude.Settings", true)] : []), ...editorWarnings];
   const primary = request.intent === "download" ? "download" : "move";
 
   return (
@@ -506,7 +506,7 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
           <>
             <div className="changes-top">
               <div className="dialog-body overrides-intro">
-                What was changed in the admin UI on this installation is kept on THIS SERVER, apart from SHARED - <code>relatude.settings</code> and{" "}
+                What was changed in the admin UI on this installation is kept on THIS SERVER, apart from SHARED - <code>Relatude.Settings</code> and{" "}
                 <code>relatude.db.json</code>, part of the application, in source control and deployed with it. Choose entries, then <b>move</b> them into SHARED to make
                 them part of the application, <b>download</b> the application's files with them moved in to put into the project by hand (nothing here changes), or{" "}
                 <b>discard</b> them to go back to what SHARED says.

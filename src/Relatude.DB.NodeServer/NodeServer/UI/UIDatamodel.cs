@@ -159,7 +159,7 @@ sealed class UIDatamodel {
             SettingsExists = safe(() => file.SettingsExists),
             Settings = settings,
             SettingsError = settingsError,
-            // where relatude.settings is not the one in source control, moving overrides into it is undone by the next deployment
+            // where Relatude.Settings is not the one in source control, moving overrides into it is undone by the next deployment
             Development = _server.IsDevelopment,
             Environment = _server.EnvironmentName,
         };

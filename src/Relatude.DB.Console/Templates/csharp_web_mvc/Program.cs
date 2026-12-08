@@ -2,11 +2,11 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Relatude.DB.Web;
 using Relatude.DB.Web.Models;
 using __NAMESPACE__.Data;
-using __NAMESPACE__.Models;
+using __NAMESPACE__.Relatude.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Relatude.DB is configured by relatude.settings/relatude.db.json, which names __NAMESPACE__.Models as a
+// Relatude.DB is configured by Relatude.Settings/relatude.db.json, which names __NAMESPACE__.Relatude.Models as a
 // datamodel source: the page types there become node types when the app starts.
 builder.AddRelatudeDB(o => {
     o.OnDatamodelInit = (dm, _) => dm.AddWebModel(); // pages, the page tree, templates, users and groups

@@ -11,7 +11,7 @@ public interface ISettingsLoader {
 }
 /// <summary>
 /// Reads and writes the settings as one JSON file on disk. The server's own is relatude.db.json in
-/// relatude.settings below the root data folder (<see cref="Settings.SettingsFileLocation"/>).
+/// Relatude.Settings below the root data folder (<see cref="Settings.SettingsFileLocation"/>).
 /// </summary>
 public class LocalSettingsLoaderFile(string filePath) : ISettingsLoader {
     /// <summary>The file the settings are read from and written to.</summary>
@@ -70,7 +70,7 @@ public class LocalSettingsLoaderFile(string filePath) : ISettingsLoader {
         var json = TextOf(settings);
         var path = Path.Combine(filePath);
         var folder = Path.GetDirectoryName(Path.GetFullPath(path));
-        if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder); // relatude.settings does not exist before the first write
+        if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder); // Relatude.Settings does not exist before the first write
         return File.WriteAllTextAsync(path, json);
     }
 

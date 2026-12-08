@@ -26,7 +26,7 @@ Everything that is not your C# model. Three surfaces, and knowing which one owns
 
 ## Where the file lives
 
-`relatude.db.json` sits in **`relatude.settings/`** below the **root data folder**, which is `ServerOptions.DefaultDataFolderPath` resolved against the app's `ContentRootPath` — so by default `<app>/relatude.settings/relatude.db.json`. Relative paths inside it resolve against the root data folder, not against `relatude.settings/`. Two folders appear in the root data folder on first run: `relatude.data/` (the data, THIS SERVER) and `relatude.data.temp/` (scratch, emptied at every startup); older versions called them `relatude.db/` and `relatude.db.temp/` — the server renames the data folder at start and rewrites the paths in `relatude.db.json`/`relatude.db.overrides.json` that point into it (as text, comments kept), and deletes the old scratch folder. Older versions kept `relatude.db.json` in the root data folder itself (and briefly in `relatude.settings/db/`); the server moves such a file into `relatude.settings/` at start (text as-is, comments kept). If the move fails it is read and written in place with a start-up warning; if both files exist only the new one is read, with a warning about the old one. The CLI reads either place and never moves the file. Everything the admin UI edits is kept in two places: **SHARED** — the database's folder in `relatude.settings/` (`relatude.settings/` itself for the database without a `ShortName`, `relatude.settings/<ShortName>/` for one with; short names are unique and only one database can be without one), committed and deployed with the app — and **THIS SERVER** — `overrides/` on the database's storage (`relatude.data/overrides/` by default), this installation's. SHARED holds `datamodel.json` (datamodel overrides), `logs/<key>.json` (custom log definitions, `db.CustomLogs`) and `graphql/<name>.json` (GraphQL endpoints); THIS SERVER holds `relatude.db.overrides.json` (settings, default database only), `datamodel.overrides.json`, `logs/` and `graphql/`. The admin UI (and `CustomLogs.Create/Update/Delete`) writes only THIS SERVER; **Move to shared** dialogs (top right) on the settings, Databases, Activity, Models, Logs and API pages move entries into SHARED or discard them. Datamodel overrides are merged per attribute (a THIS SERVER value replaces the SHARED one, `null` takes it away); logs and endpoints whole (the THIS SERVER definition with the same key/id replaces the SHARED one, a `{"$removed": true}` marker takes it away; saving what SHARED says removes the THIS SERVER copy). What the logs record stays in the database's log storage under `logs/<key>/`.
+`relatude.db.json` sits in **`Relatude.Settings/`** below the **root data folder**, which is `ServerOptions.DefaultDataFolderPath` resolved against the app's `ContentRootPath` — so by default `<app>/Relatude.Settings/relatude.db.json`. Relative paths inside it resolve against the root data folder, not against `Relatude.Settings/`. Two folders appear in the root data folder on first run: `Relatude.Data/` (the data, THIS SERVER) and `Relatude.Data.Temp/` (scratch, emptied at every startup); older versions called them `relatude.db/` and `relatude.db.temp/` — the server renames the data folder at start and rewrites the paths in `relatude.db.json`/`relatude.db.overrides.json` that point into it (as text, comments kept), and deletes the old scratch folder. Older versions kept `relatude.db.json` in the root data folder itself (and briefly in `Relatude.Settings/db/`); the server moves such a file into `Relatude.Settings/` at start (text as-is, comments kept). If the move fails it is read and written in place with a start-up warning; if both files exist only the new one is read, with a warning about the old one. The CLI reads either place and never moves the file. Everything the admin UI edits is kept in two places: **SHARED** — the database's folder in `Relatude.Settings/` (`Relatude.Settings/` itself for the database without a `ShortName`, `Relatude.Settings/<ShortName>/` for one with; short names are unique and only one database can be without one), committed and deployed with the app — and **THIS SERVER** — `overrides/` on the database's storage (`Relatude.Data/overrides/` by default), this installation's. SHARED holds `datamodel.json` (datamodel overrides), `logs/<key>.json` (custom log definitions, `db.CustomLogs`) and `graphql/<name>.json` (GraphQL endpoints); THIS SERVER holds `relatude.db.overrides.json` (settings, default database only), `datamodel.overrides.json`, `logs/` and `graphql/`. The admin UI (and `CustomLogs.Create/Update/Delete`) writes only THIS SERVER; **Move to shared** dialogs (top right) on the settings, Databases, Activity, Models, Logs and API pages move entries into SHARED or discard them. Datamodel overrides are merged per attribute (a THIS SERVER value replaces the SHARED one, `null` takes it away); logs and endpoints whole (the THIS SERVER definition with the same key/id replaces the SHARED one, a `{"$removed": true}` marker takes it away; saving what SHARED says removes the THIS SERVER copy). What the logs record stays in the database's log storage under `logs/<key>/`.
 
 ```csharp
 builder.AddRelatudeDB(options => {
@@ -64,7 +64,7 @@ One server, N containers (databases), each with its own IO providers, file store
           "Id": "1a2b…",
           "Name": "Local disk",
           "IOType": "LocalDisk",           // Memory | LocalDisk | AzureBlobStorage
-          "Path": "relatude.data"          // "~" is the root data folder; must stay under it
+          "Path": "Relatude.Data"          // "~" is the root data folder; must stay under it
         }
       ],
 
@@ -229,7 +229,7 @@ Same shape as `relatude.db.json`, only changed keys. List elements match on `Id`
 
 The settings pages tag every field with where its value comes from — *default*, *shared* (`relatude.db.json`), *this server* (`relatude.db.overrides.json`, with a restore-to-file button), *appsettings*, *code*; the tooltip names the file and where a change is written — list elements *added here*, and name removed elements under the list. **Move to shared** (top right of the settings pages; also on Databases, Activity, Models, Logs and API, each with its own dialog) lists the file and can **Move into relatude.db.json** (selected or all; configuration-decided entries are never moved; the file is rewritten by the loader, so comments go) or **Discard** (put back what `relatude.db.json` says). Programmatically: `RelatudeDBServer.MoveOverridesIntoSettingsFile(paths)`. The CLI reads the file too (`--overrides <file>`), and `relatude settings` reports what it changes.
 
-**Download changes** (the menu under Server, and beside Reload on the settings pages) is for an installation whose `relatude.settings/` the next deployment replaces. It lists everything the admin UI changed there (settings, custom settings, datamodel overrides, log and GraphQL definitions, `RuntimeTypes` files) and downloads a zip of the application's own files with the chosen entries merged in, each at its path relative to the application's folder, plus `relatude-changes.md` (what each file holds, files to delete by hand, secrets). Nothing on the server is written; configuration-decided entries are never exported and secrets start unselected. Unzip over the project, review, deploy. At the next start every override the shared files now say the same as is removed and logged: settings and custom settings when read, datamodel overrides, log and endpoint definitions when their database opens; configuration-decided entries and runtime types are left alone. Programmatically: `SettingsFileTextWith`, `CustomSettingsSet.SettingsTextWith`, `DatamodelOverridesFile.SettingsTextWith`, `LayeredDefinitions.SettingsAfterMove`.
+**Download changes** (the menu under Server, and beside Reload on the settings pages) is for an installation whose `Relatude.Settings/` the next deployment replaces. It lists everything the admin UI changed there (settings, custom settings, datamodel overrides, log and GraphQL definitions, `RuntimeTypes` files) and downloads a zip of the application's own files with the chosen entries merged in, each at its path relative to the application's folder, plus `relatude-changes.md` (what each file holds, files to delete by hand, secrets). Nothing on the server is written; configuration-decided entries are never exported and secrets start unselected. Unzip over the project, review, deploy. At the next start every override the shared files now say the same as is removed and logged: settings and custom settings when read, datamodel overrides, log and endpoint definitions when their database opens; configuration-decided entries and runtime types are left alone. Programmatically: `SettingsFileTextWith`, `CustomSettingsSet.SettingsTextWith`, `DatamodelOverridesFile.SettingsTextWith`, `LayeredDefinitions.SettingsAfterMove`.
 
 ## Custom settings: settings of the application's own
 
@@ -250,7 +250,7 @@ builder.AddRelatudeDB(o => o.AddCustomSettings(new WebshopSettingsDefinition()))
 ```
 
 - `Groups` uses the same `SettingGroupDefinition`/`SettingDefinition`/`SettingListDefinition` as the built-in catalog; `Path` is a property path into the class (nested objects dotted, list elements need a `Guid Id`). Left out, every property is shown, labelled from `[DisplayName]`/`[Description]`, `[PasswordPropertyText(true)]` = secret. `Applies` defaults to `Reopen` - say `Live` for values read on use.
-- Layers: `new T()` → SHARED `relatude.settings/{FileKey}.json` (per database: `relatude.settings/{ShortName}/{FileKey}.json`) → THIS SERVER `{FileKey}.overrides.json` (server: beside `relatude.db.overrides.json`; per database: `overrides/` on its storage; a `SettingsPatch` diff) → `RelatudeDB:CustomSettings:{FileKey}` (all databases) and `RelatudeDB:CustomSettings:Databases:{ShortName|Id}:{FileKey}` → `OnInit`. Saves strip config and code first; the tab's **Move to shared** moves entries into the SHARED file.
+- Layers: `new T()` → SHARED `Relatude.Settings/{FileKey}.json` (per database: `Relatude.Settings/{ShortName}/{FileKey}.json`) → THIS SERVER `{FileKey}.overrides.json` (server: beside `relatude.db.overrides.json`; per database: `overrides/` on its storage; a `SettingsPatch` diff) → `RelatudeDB:CustomSettings:{FileKey}` (all databases) and `RelatudeDB:CustomSettings:Databases:{ShortName|Id}:{FileKey}` → `OnInit`. Saves strip config and code first; the tab's **Move to shared** moves entries into the SHARED file.
 - `Get<T>()` returns the object in force; a save replaces it (never mutates), so re-read rather than cache, and don't mutate it. A wrong definition (bad key, duplicate key/type, unknown `Path`) throws at `StartAsync`; invalid JSON in a set's file makes `Get<T>()` throw.
 - Source: `NodeServer/Settings/CustomSettings*.cs`, `RelatudeDBServer.CustomSettings.cs`, `UI/UISettingsCustom.cs`, `NodeStore/Nodes/NodeStoreSettings.cs`.
 
@@ -335,7 +335,11 @@ Two consequences worth carrying:
 
 ## Registering a datamodel
 
-Two ways, and they **compose** — the JSON sources are loaded first, then `OnDatamodelInit` runs against the same `Datamodel` object, so code adds to what the file declared.
+Three ways, and they **compose** — the JSON sources are loaded first, then the models by convention are added, then `OnDatamodelInit` runs against the same `Datamodel` object, so code adds to what the file declared. A type added twice is added once.
+
+### By convention
+
+The server adds to every datamodel each class and interface of the application's own assembly in a namespace with the parts `Relatude.Models` or `Models.Relatude` next to each other, after at least one part of the application's own (`VenueApp.Relatude.Models`, `VenueApp.Relatude.Models.Blocks`, `VenueApp.Models.Relatude`; `DatamodelExtensions.IsModelNamespace(ns)`). Keep the model in a folder named `Relatude.Models` and only models there. `options.ModelsByConvention = false` turns it off; `dm.AddModelsByConvention(assembly)` does the same for a class library. A type moved into such a namespace keeps its nodes only when `[Node(Id = "…")]` (relations `[Relation(Id = "…")]`) pins the id it had: ids are derived from the full name.
 
 ### In relatude.db.json
 
@@ -345,7 +349,7 @@ Two ways, and they **compose** — the JSON sources are loaded first, then `OnDa
     "Id": "…",
     "Name": "VenueApp",
     "Type": "CompiledTypes",
-    "Namespace": "VenueApp.Models",   // or a pattern: "VenueApp.Models.*" takes it and every namespace under it
+    "Namespace": "VenueApp.Relatude.Models",   // or a pattern: "VenueApp.Relatude.Models.*" takes it and every namespace under it
     "Reference": "VenueApp"           // assembly name; null means the current project (the entry assembly)
   },
   {
@@ -361,11 +365,11 @@ Two ways, and they **compose** — the JSON sources are loaded first, then `OnDa
 | `Type` | What it does | Status |
 |---|---|---|
 | `CompiledTypes` | `Assembly.Load(Reference)` — or the entry assembly when `Reference` is null — then adds every type in `Namespace`. Called `AssemblyNameReference`, then `TypeReference`, before September 2026; both still read, and a settings file carrying one is rewritten to `CompiledTypes` on load. The single-type `TypeNameReference` kind was removed then | **works** |
-| `RuntimeTypes` | Model files on disk read at open: a serialised `Datamodel` from `Filepath` (file or folder; empty = a folder of its own, `relatude.data/modelsources/{Name}` — `Models/Json` before October 2026), or from `Reference` via the IO provider named by `FileIO`. Called `JsonFile`, then `TextFiles`, before September 2026. A `TextFiles` source could also hold `.cs` files compiled at open, chosen by `FileFormat`; that kind is gone, and a source of any of the old file kinds is **dropped from the settings file when it is loaded** | **works** |
+| `RuntimeTypes` | Model files on disk read at open: a serialised `Datamodel` from `Filepath` (file or folder; empty = a folder of its own, `Relatude.Data/modelsources/{Name}` — `Models/Json` before October 2026), or from `Reference` via the IO provider named by `FileIO`. Called `JsonFile`, then `TextFiles`, before September 2026. A `TextFiles` source could also hold `.cs` files compiled at open, chosen by `FileFormat`; that kind is gone, and a source of any of the old file kinds is **dropped from the settings file when it is loaded** | **works** |
 
 `SourceCodePath` (CompiledTypes only) names the folder with the C# files so the admin UI model editor can write to them; `GenerateModelFile` on top hands that folder to the editor, which deletes and regenerates every file in it at activation (asking first when a file lacks the `// <auto-generated>` marker). A failing source throws `Failed to load datamodel source {id}` and the container does not open.
 
-`Namespace` matching is **exact, not by prefix** — types in `VenueApp.Models.Sub` are not picked up by a source naming `VenueApp.Models`. Add a second source per namespace.
+`Namespace` matching is **exact, not by prefix** — types in `VenueApp.Relatude.Models.Sub` are not picked up by a source naming `VenueApp.Relatude.Models`. Add a second source per namespace, or use a pattern.
 
 ### In code
 
@@ -373,10 +377,11 @@ Two ways, and they **compose** — the JSON sources are loaded first, then `OnDa
 builder.AddRelatudeDB(options => {
     options.OnDatamodelInit = (dm, container) => {
         dm.AddNamespace<ISystemUser>();     // the engine's own model: users, groups, cultures, IName
-        dm.AddNamespace<IVenue>();          // every node & relation type in IVenue's namespace
-        dm.Add<IEvent>();                   // one type, plus everything it references
-        dm.Add(typeof(IAttendee));
-        dm.AddAssembly(typeof(IVenue).Assembly, "VenueApp.Models.Sub");
+        dm.AddNamespace<ITicket>();         // every node & relation type in ITicket's namespace
+        dm.Add<IInvoice>();                 // one type, plus everything it references
+        dm.Add(typeof(IReceipt));
+        dm.AddAssembly(typeof(ITicket).Assembly, "Ticketing.Billing");
+        dm.AddModelsByConvention(typeof(ITicket).Assembly);   // a class library's *.Relatude.Models
     };
 });
 ```

@@ -17,9 +17,9 @@ public class NodeStoreContainerSettingsBase {
     public string? Name { get; set; }
     /// <summary>
     /// A short, file-system-safe name for the database, naming the folder the server keeps its settings
-    /// files in: relatude.settings/{ShortName}/ holds the definitions of its custom logs (logs/) and GraphQL
+    /// files in: Relatude.Settings/{ShortName}/ holds the definitions of its custom logs (logs/) and GraphQL
     /// endpoints (graphql/) and its datamodel overrides (datamodel.json), which every installation shares.
-    /// Empty keeps them directly in relatude.settings, which only one database of an installation can do
+    /// Empty keeps them directly in Relatude.Settings, which only one database of an installation can do
     /// (<see cref="DatabaseShortName"/>). Letters, digits, '-' and '_'; unique among the databases. Set it
     /// in relatude.db.json, which every installation has: an installation that has another reads other
     /// settings files than the rest.

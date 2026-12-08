@@ -4936,7 +4936,7 @@ a.action-button {
   background: var(--override-soft);
 }
 
-/* Where a value comes from (SourceTag): DEFAULT, SHARED (.settings: relatude.settings, part of the
+/* Where a value comes from (SourceTag): DEFAULT, SHARED (.settings: Relatude.Settings, part of the
    application), THIS SERVER (.data: this installation's data folder), APPSETTINGS and CODE. The same colours
    on every page that shows them - settings, datamodel overrides, logs, endpoints - so THIS SERVER reads as
    THIS SERVER wherever it is: teal, the colour overrides have always had. */

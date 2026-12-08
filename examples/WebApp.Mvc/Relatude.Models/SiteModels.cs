@@ -2,7 +2,7 @@ using Relatude.DB.Datamodels.Properties;
 using Relatude.DB.Nodes;
 using Relatude.DB.Web.Models;
 
-namespace WebAppMvc.Models;
+namespace WebAppMvc.Relatude.Models;
 
 /// <summary>The home page: the site itself, at the top of the page tree, answering at "/".</summary>
 [Node(Title = "Site", Description = "The home page, with the site's pages below it.")]

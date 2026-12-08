@@ -8,7 +8,7 @@ namespace Relatude.DB.NodeServer.GraphQL;
 
 /// <summary>
 /// Serves the GraphQL endpoints defined for each database: the definitions are json files in two folders -
-/// SETTINGS, graphql/ in the database's folder in relatude.settings, and DATA, overrides/graphql/ on its storage
+/// SETTINGS, graphql/ in the database's folder in Relatude.Settings, and DATA, overrides/graphql/ on its storage
 /// (see <see cref="GraphQLEndpointStore"/>) - loaded on demand and mapped to their urls by a middleware.
 /// Executors are built per store instance and definition, so a reopened database or a saved definition gets a
 /// fresh schema.

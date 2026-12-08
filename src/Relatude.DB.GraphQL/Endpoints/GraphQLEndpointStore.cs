@@ -22,7 +22,7 @@ public sealed class GraphQLEndpointFile {
 /// <summary>
 /// The endpoint definitions of one database, one json file per endpoint, in two folders (see
 /// <see cref="LayeredDefinitionFolders"/>): SETTINGS - graphql/ in the database's folder in
-/// relatude.settings, deployed and kept in source control with the application - and DATA - overrides/graphql/
+/// Relatude.Settings, deployed and kept in source control with the application - and DATA - overrides/graphql/
 /// on the database's storage, where everything saved from the admin UI goes. An endpoint in DATA replaces
 /// the one in SETTINGS with the same id, and a marker there takes one away. Any json file is an endpoint,
 /// so definitions can be written by hand; a file without an id gets one derived from its name, the same in

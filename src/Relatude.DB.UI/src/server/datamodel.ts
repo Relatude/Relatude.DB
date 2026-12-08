@@ -193,7 +193,7 @@ export interface DatamodelPage {
 }
 
 /**
- * Where a database's overrides are kept. SHARED, relatude.settings/[short name]/datamodel.json, is part of
+ * Where a database's overrides are kept. SHARED, Relatude.Settings/[short name]/datamodel.json, is part of
  * the application: in source control and deployed to every installation. THIS SERVER, overrides/datamodel.overrides.json
  * in the database's data folder, holds what the editor changed on this installation, merged over SHARED - a
  * value replaces the SHARED one, null takes it away. Activating writes only THIS SERVER; overrides get into SHARED
@@ -202,7 +202,7 @@ export interface DatamodelPage {
 export interface OverridesFileInfo {
   /** the source id the write plan files the THIS SERVER file under */
   planId: string;
-  /** where the THIS SERVER file is, for people: relatude.data/overrides/datamodel.overrides.json */
+  /** where the THIS SERVER file is, for people: Relatude.Data/overrides/datamodel.overrides.json */
   dataLocation: string;
   /** false when the database has no storage provider to keep the THIS SERVER file in */
   writable: boolean;
@@ -211,14 +211,14 @@ export interface OverridesFileInfo {
   dataCount: number;
   /** the THIS SERVER file could not be read */
   dataError: string | null;
-  /** the SHARED file, relative to the application's folder: relatude.settings/[short name]/datamodel.json */
+  /** the SHARED file, relative to the application's folder: Relatude.Settings/[short name]/datamodel.json */
   settingsLocation: string;
   settingsExists: boolean;
   /** what the SHARED file overrides, as the model writes overrides; null when nothing */
   settings: OverridesJson | null;
   /** the SHARED file could not be read */
   settingsError: string | null;
-  /** the application runs in the Development environment, where relatude.settings is usually the one in source control */
+  /** the application runs in the Development environment, where Relatude.Settings is usually the one in source control */
   development: boolean;
   environment: string;
 }
@@ -644,7 +644,7 @@ export function namespaceBase(pattern: string | null | undefined): string | null
 }
 
 /** Where runtime types sources that name no path keep their model files, one folder each, relative to the application's folder. Mirrors DatamodelSourceLoader.DefaultRuntimeTypesFolder. */
-export const runtimeTypesFolder = "relatude.data/modelsources";
+export const runtimeTypesFolder = "Relatude.Data/modelsources";
 const reservedFolderNames = new Set(["CON", "PRN", "AUX", "NUL", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => ["COM" + n, "LPT" + n])]);
 /** What a runtime types source with no Filepath reads, relative to the application's folder: a folder named after it. Mirrors DatamodelSourceLoader.DefaultPath and FolderNameOf. */
 export function defaultSourcePath(s: { Id: string; Name?: string | null; Reference?: string | null }): string {

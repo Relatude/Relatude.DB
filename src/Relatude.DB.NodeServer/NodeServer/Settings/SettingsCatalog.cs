@@ -574,7 +574,7 @@ public static class SettingsCatalog {
                                 Help = "Lets the data model editor write the model as C# files into a folder of the project, named below. When a model is activated, every file in that folder is deleted and one file per node type and relation is generated in its place, each starting with a comment saying it is generated and will be overwritten. Files in the folder without that comment are listed before the activation, which goes ahead only when they are given up. The application then has to be rebuilt and restarted before the change takes effect. Off, the source is shown read only in the editor.",
                             },
                             new() {
-                                Path = "SourceCodePath", Label = "Source code folder", Placeholder = "Models",
+                                Path = "SourceCodePath", Label = "Source code folder", Placeholder = "Relatude.Models",
                                 VisibleWhen = new() { Path = "GenerateModelFile", Values = ["true"], And = new() { Path = "Type", Values = ["CompiledTypes"] } },
                                 Help = "The folder the generated C# files go into, relative to the application's folder unless rooted. It has to be inside the project that builds the assembly above, so the generated classes are compiled into it.",
                             },

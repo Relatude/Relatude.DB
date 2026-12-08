@@ -6,11 +6,11 @@ namespace Relatude.DB.Cli;
 
 /// <summary>
 /// Where the tool is pointed: the content root of the application (the folder that holds
-/// relatude.settings/relatude.db.json, exactly as the server resolves it), the settings file itself,
+/// Relatude.Settings/relatude.db.json, exactly as the server resolves it), the settings file itself,
 /// and the folders the application's own assemblies are loaded from. Everything is derived from the
 /// current folder unless --project, --settings, --data, --bin or --assembly say otherwise.
 /// <para>A relatude.db.json an older version kept elsewhere - at the content root itself, or in
-/// relatude.settings/db - is read where it is: only the application moves it into relatude.settings,
+/// relatude.settings/db - is read where it is: only the application moves it into Relatude.Settings,
 /// at its next start (see
 /// <see cref="SettingsFileLocation"/>).</para>
 /// </summary>
@@ -103,6 +103,14 @@ public sealed class Target {
             if (SettingsFileLocation.HasSettingsFile(dir.FullName)) return dir.FullName;
         }
         return null;
+    }
+    /// <summary>The name of the assembly a project builds: its AssemblyName, else the project file's name.</summary>
+    public static string AssemblyNameOf(string projectFile) {
+        try {
+            var match = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(projectFile), @"<AssemblyName>\s*([^<]+?)\s*</AssemblyName>");
+            if (match.Success) return match.Groups[1].Value;
+        } catch (IOException) { }
+        return Path.GetFileNameWithoutExtension(projectFile);
     }
     static string? findProjectFile(string folder) {
         if (!Directory.Exists(folder)) return null;

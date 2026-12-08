@@ -3,9 +3,9 @@
  * editor's overrides, custom logs, GraphQL endpoints:
  *
  * - DEFAULT: nothing sets it, so the built-in default applies.
- * - SHARED: the relatude.settings folder - part of the application, in source control and deployed to
+ * - SHARED: the Relatude.Settings folder - part of the application, in source control and deployed to
  *   every installation. (The "settings" kind in code.)
- * - THIS SERVER: the data folder (relatude.data) - this installation's: what the admin UI saved here. It wins
+ * - THIS SERVER: the data folder (Relatude.Data) - this installation's: what the admin UI saved here. It wins
  *   over SHARED, and is moved into SHARED with the page's Move to shared button (ShareButton). (The "data" kind in code.)
  * - APPSETTINGS: appsettings.json and the rest of the configuration; wins over both files, never written here.
  * - CODE: the application's code, at every start; never written to a file.

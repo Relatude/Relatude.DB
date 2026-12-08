@@ -12,13 +12,16 @@ namespace Relatude.DB.Cli.Commands;
 /// </summary>
 public static class NewCommand {
     const string _templatesRoot = "Templates/";
+    const string _modelFolder = "Relatude.Models";
 
     public static Task<int> RunAsync(CommandArgs args) {
-        args.Accept("out", "user", "password", "package-version", "force", ProjectTypes.Option, "project-type", "list-types");
+        args.Accept("out", "user", "password", "package-version", "force", ProjectTypes.Option, "project-type", "list-types", "recipe", "from");
         if (args.Flag("list-types")) {
             ProjectTypes.WriteList(args.Flag("json"));
             return Task.FromResult(0);
         }
+        // a project of the new website wizard: made by the service from the recipe, not from a template of this tool
+        if (args.Get("recipe") is { } recipe) return NewFromRecipe.RunAsync(args, recipe);
         var name = args.SinglePositional("project name")
             ?? throw new UsageException("A project name is required, for example: relatude new MyApp");
         if (name.Any(c => !(char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ' ')) || !name.Any(char.IsLetter)) {
@@ -64,7 +67,8 @@ public static class NewCommand {
 
         // the settings file is generated, not copied: fresh ids and secret, the model namespace of this project
         var assemblyName = type.AssemblyName ?? ns;
-        var modelNamespace = ns + ".Models";
+        // the models folder and namespace the server finds by convention; named as a source too, for the model editor
+        var modelNamespace = ns + ".Relatude.Models";
         var settings = SettingsTemplate.Create(
             databaseName: name,
             dataPath: Defaults.DataFolderPath,
@@ -74,7 +78,7 @@ public static class NewCommand {
             password: args.Get("password"),
             waitUntilOpen: true);
         var projectFolder = Path.Combine(root, type.ProjectFolder);
-        var settingsFile = SettingsFileLocation.FilePath(projectFolder); // relatude.settings/relatude.db.json
+        var settingsFile = SettingsFileLocation.FilePath(projectFolder); // Relatude.Settings/relatude.db.json
         Directory.CreateDirectory(Path.GetDirectoryName(settingsFile)!);
         File.WriteAllText(settingsFile, SettingsReader.Serialize(settings));
         written.Add(joinRelative(type.ProjectFolder, Defaults.SettingsFilePath));
@@ -88,7 +92,7 @@ public static class NewCommand {
                 ProjectType = type.Name,
                 Namespace = ns,
                 ModelNamespace = modelNamespace,
-                ModelFolder = joinRelative(type.ProjectFolder, "Models"),
+                ModelFolder = joinRelative(type.ProjectFolder, _modelFolder),
                 ProjectFolder = type.ProjectFolder,
                 PackageVersion = packageVersion,
                 AdminUser = args.Get("user"),
@@ -101,7 +105,7 @@ public static class NewCommand {
         Output.Table([
             ("project type", type.Name + " - " + type.Title),
             .. type.Summary.Select(r => (type.Substitute(r.Key, name, ns, packageVersion, root), type.Substitute(r.Value, name, ns, packageVersion, root))),
-            ("model namespace", modelNamespace + ", in " + joinRelative(type.ProjectFolder, "Models")),
+            ("model namespace", modelNamespace + ", in " + joinRelative(type.ProjectFolder, _modelFolder)),
             ("admin login", args.Get("user") ?? "not set (not needed on localhost)"),
         ]);
         Output.WriteLine();

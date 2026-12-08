@@ -68,8 +68,11 @@ public sealed class StoreHost : IDisposable {
                 local.AutoSaveIndexStates = false;
                 local.AutoDequeTasks = false;
             },
+            // the server would look in the tool's own assembly, as it is the application here
+            ModelsByConvention = false,
             OnDatamodelInit = (dm, _) => {
                 if (ModelSource.IsExplicit(args, target)) ModelSource.AddTo(dm, args, target);
+                else ModelSource.AddByConvention(dm, args, target);
             },
         };
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions {
@@ -108,6 +111,10 @@ public sealed class StoreHost : IDisposable {
     /// <summary>Turns the two failures that actually happen in practice into something actionable.</summary>
     static Exception describe(Exception err, Target target) {
         for (var e = err; e != null; e = e.InnerException) {
+            if (e.Message.Contains("\"Relatude.DB.Sqlite\"") || e.Message.Contains("\"Relatude.DB.Lucene\"")) {
+                return new CliException("The database is set up to use the SQLite or Lucene engine, which this tool does not include, "
+                    + "to keep it small. Commands that only read the model (schema, validate, codegen, settings) still work.", err);
+            }
             if (e is IOException io && (io.Message.Contains("another process") || io.Message.Contains("being used"))) {
                 return new CliException("The database files are locked by another process - the application using "
                     + target.Root + " is probably running. Stop it and try again." + Environment.NewLine + io.Message, err);

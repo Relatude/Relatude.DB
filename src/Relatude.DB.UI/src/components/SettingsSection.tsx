@@ -94,7 +94,7 @@ const spyLine = scrollOffset + 2;
 const LazyPickers = createContext<(setting: SettingView) => PickerLoader | undefined>(() => undefined);
 /** The files the page's values come from, for the tags to say where a value is and where a change goes. */
 interface SettingsFiles {
-  /** SHARED: relatude.settings/relatude.db.json, or a set of custom settings' own file */
+  /** SHARED: Relatude.Settings/relatude.db.json, or a set of custom settings' own file */
   settingsFile: string;
   /** THIS SERVER: the overrides file in the default database's data folder; null when saves go into relatude.db.json */
   dataFile: string | null;
