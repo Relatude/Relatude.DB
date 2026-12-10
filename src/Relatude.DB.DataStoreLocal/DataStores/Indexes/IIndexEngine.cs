@@ -101,8 +101,8 @@ public interface IValueIndexEngine : IIndexEngine {
 }
 
 /// <summary>Engine serving the full-text word indexes. A backend may implement this alongside
-/// <see cref="IValueIndexEngine"/> on the same instance (e.g. SQLite with FTS5 tables sharing the
-/// value store's transaction); <see cref="IndexEngines"/> de-duplicates lifecycle calls by
+/// <see cref="IValueIndexEngine"/> on the same instance, sharing the value store's transaction;
+/// <see cref="IndexEngines"/> de-duplicates lifecycle calls by
 /// reference so a dual-role backend gets one Begin/Commit cycle, not two.</summary>
 public interface ITextIndexEngine : IIndexEngine {
     IWordIndex OpenWordIndex(SetRegister sets, string id, string friendlyName, WordIndexOptions options);

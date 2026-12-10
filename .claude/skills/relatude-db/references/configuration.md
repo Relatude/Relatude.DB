@@ -158,17 +158,17 @@ For `AzureBlobStorage`, the entry carries `BlobConnectionString`, `BlobContainer
 
 | Field | Values | Default |
 |---|---|---|
-| `ValueIndexes[].TypeName` | `Native`, `Sqlite`, or a custom `IValueIndexEngine` type name | — |
-| `TextIndexes[].TypeName` | `Native`, `Sqlite`, `Lucene`, or a custom `ITextIndexEngine` type name | — |
+| `ValueIndexes[].TypeName` | `Native`, or a custom `IValueIndexEngine` type name | — |
+| `TextIndexes[].TypeName` | `Native`, or a custom `ITextIndexEngine` type name | — |
 | `VectorIndexes[].TypeName` | `IVS`, `HNSW`, or a custom `ISemanticIndexEngine` type name | — |
 | `…[].MaxMemoryUsageInMb` | int; `0` = as little as the engine can | `256` |
 | `DefaultValueIndex` / `DefaultTextIndex` / `DefaultVectorIndex` | an engine `Id`, or the empty guid for memory | empty (memory) |
-| `PersistedQueueStoreEngine` | `Memory`, `Native`, `Sqlite` | `Native` |
+| `PersistedQueueStoreEngine` | `Memory`, `Native` | `Native` |
 | `PersistedValueIndexFolderPath` | path | beside the data |
 
-Only the engines the defaults point at are created; the other entries wait to be chosen. Each engine writes to its own folder below the index folder, named by its `Id`, so two `Native` engines with different budgets can coexist. `Sqlite` in both the value and text default means one database serving both, committing every index change in one transaction. A property that asks for `IndexStorageType.Persisted` while its kind defaults to memory stays in memory — the store logs a note at open. A fresh `relatude.db.json` (from the server or `relatude init`) seeds one `Native` value engine and one `Native` text engine; a plain `new SettingsLocal()` in code has no engines and keeps everything in memory. Files from before this shape (`PersistedValueIndexEngine`, `UsePersisted…ByDefault`, `AISettings.IndexType`/`IndexCacheSizeInMb`) are migrated once by the loader, and the old per-type engine folders under `indexes/` are deleted at the first open, so those indexes rebuild from the log once.
+Only the engines the defaults point at are created; the other entries wait to be chosen. Each engine writes to its own folder below the index folder, named by its `Id`, so two `Native` engines with different budgets can coexist. A property that asks for `IndexStorageType.Persisted` while its kind defaults to memory stays in memory — the store logs a note at open. A fresh `relatude.db.json` (from the server or `relatude init`) seeds one `Native` value engine and one `Native` text engine; a plain `new SettingsLocal()` in code has no engines and keeps everything in memory. Files from before this shape (`PersistedValueIndexEngine`, `UsePersisted…ByDefault`, `AISettings.IndexType`/`IndexCacheSizeInMb`) are migrated once by the loader, and the old per-type engine folders under `indexes/` are deleted at the first open, so those indexes rebuild from the log once.
 
-The memory budget is per engine and applies to what the engine can bound: the Native value engine's page cache and write buffers, the Native text index's decoded-block cache, IVS's cluster cache, HNSW's float mirror (the graph is always resident — a budget below it is exceeded with a log warning), SQLite's page cache, Lucene's writer buffer. Changing it never invalidates an engine's files.
+The memory budget is per engine and applies to what the engine can bound: the Native value engine's page cache and write buffers, the Native text index's decoded-block cache, IVS's cluster cache, HNSW's float mirror (the graph is always resident — a budget below it is exceeded with a log warning). Changing it never invalidates an engine's files.
 
 **Durability and flushing** — the defaults favour throughput; raise them for stricter durability:
 

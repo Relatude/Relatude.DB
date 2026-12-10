@@ -254,8 +254,8 @@ public sealed class WordCountSet {
 /// <summary>
 /// A collection that can say which words its nodes hold without reading any of them, by reading a
 /// word-indexed string property of theirs backwards. Not every text index can: it means walking a
-/// term dictionary, which the memory index and the native text index can do and the Lucene and
-/// SQLite ones are not asked to - so this is the one source interface whose answer is "no" often
+/// term dictionary, which the memory index and the native text index can do and an engine of
+/// one's own need not - so this is the one source interface whose answer is "no" often
 /// enough that <see cref="CanCountWords"/> exists and a view has to ask it before offering itself.
 /// </summary>
 public interface IWordSource : IStoreNodeDataCollection {

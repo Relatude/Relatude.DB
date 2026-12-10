@@ -38,9 +38,7 @@
   </Folder>
   <Folder Name="/Plugins/">
     <Project Path="src/Relatude.DB.FFMpeg/Relatude.DB.FFMpeg.csproj" />
-    <Project Path="src/Relatude.DB.Lucene/Relatude.DB.Lucene.csproj" />
     <Project Path="src/Relatude.DB.Skia/Relatude.DB.Skia.csproj" />
-    <Project Path="src/Relatude.DB.Sqlite/Relatude.DB.Sqlite.csproj" />
   </Folder>
   <Folder Name="/Tools/">
     <Project Path="src/Relatude.DB.Console/Relatude.DB.Console.csproj" />

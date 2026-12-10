@@ -103,7 +103,6 @@ public static class FileKeyUtility {
     // the ai cache lives in the indexes folder; that folder is already prefixed, so like the index
     // engine files below it the file name itself carries no prefix
     const string indexStoreFolderPattern = "indexes";
-    static readonly string[] aiCacheFilePattern = [indexStoreFolderPattern, "ai.cache.bin"];
     static readonly string[] aiCacheNativeFilePattern = [indexStoreFolderPattern, "native.embedding.cache.bin"];
 
     static readonly string[] mapperDllFilePattern = [StateFolderName, "mapper.*.dll"];
@@ -130,6 +129,9 @@ public static class FileKeyUtility {
 
     static readonly string[] criticalErrorLogFilePattern = [LogFolderName, "critical.error.txt"];
     static readonly string[] autoRecoveryProcessRestartsFilePattern = [LogFolderName, "auto-recovery.process-restarts.txt"];
+    static readonly string[] processJournalFilePattern = [LogFolderName, "process.journal.txt"];
+    // beside the log it asks for, so every process that could hold that log sees it
+    static readonly string[] handoverRequestFilePattern = [DataFolderName, "handover.request.txt"];
 
     const string queueFileName = "queue";
     static readonly string[] queueFileKeyPattern = [StateFolderName, "queue.*"];
@@ -158,17 +160,13 @@ public static class FileKeyUtility {
     // Storage names of the persisted index engines. These live on the local disk below
     // IndexStoreFolderKey and carry no prefix of their own: that folder is already prefixed, and
     // each engine owns one subfolder below it, which is what lets several engines share one index
-    // folder (e.g. values in nativekv, text in lucene). Renaming any of them orphans existing
+    // folder (e.g. values in nativekv, text in textindex). Renaming any of them orphans existing
     // index data, so the engine rebuilds from the log on the next open.
     const string indexEngineNativeKvFolder = "nativekv";
     const string indexEngineNativeKvFile = "nativekv.db";
     const string indexEngineFacetSetsFile = "facetsets.bin";
     const string indexEngineRebuildFlagSuffix = ".rebuild";
     const string indexEngineCorruptCopySuffix = ".corrupt";
-    const string indexEngineSqliteFolder = "sqlite";
-    const string indexEngineSqliteFile = "index.db";
-    const string indexEngineLuceneFolder = "lucene";
-    const string indexEngineLuceneWalIdFile = "engine.walid";
     const string indexEngineTextIndexFolder = "textindex";
     const string indexEngineTextIndexWalIdFile = "engine.walid";
     const string indexEngineVectorIndexFolder = "vectorindex";
@@ -237,7 +235,6 @@ public static class FileKeyUtility {
             AIProviderCacheType.None => null,
             AIProviderCacheType.Native => owner == null ? aiCacheNativeFilePattern : [indexStoreFolderPattern, "native.embedding." + owner + ".cache.bin"],
             AIProviderCacheType.Memory => null,
-            AIProviderCacheType.Sqlite => owner == null ? aiCacheFilePattern : [indexStoreFolderPattern, "ai." + owner + ".cache.bin"],
             _ => throw new NotImplementedException(),
         };
     }
@@ -254,6 +251,10 @@ public static class FileKeyUtility {
 
     public static string[] CriticalErrorLogFileKey => criticalErrorLogFilePattern;
     public static string[] AutoRecoveryProcessRestartsFileKey => autoRecoveryProcessRestartsFilePattern;
+    /// <summary>Where every process that opens the database notes when it opened, was told to stop and closed.</summary>
+    public static string[] ProcessJournalFileKey => processJournalFilePattern;
+    /// <summary>Where a process that finds the database held asks the process holding it to let go.</summary>
+    public static string[] HandoverRequestFileKey => handoverRequestFilePattern;
 
     public static DateOnly SystemLog_GetFileDateTimeFromFileKey(string[] fileKey) {
         var parts = fileKey.FileName().Split('.');
@@ -444,7 +445,6 @@ public static class FileKeyUtility {
     public static string? GetLegacyRootAiCacheFileName(AIProviderCacheType? cacheProvider) {
         return cacheProvider switch {
             AIProviderCacheType.Native => "native.ai.cache.bin",
-            AIProviderCacheType.Sqlite => "ai.cache.bin",
             _ => null,
         };
     }
@@ -471,34 +471,41 @@ public static class FileKeyUtility {
     public static string IndexEngine_RebuildFlagFileKey(string engineFileKey) => engineFileKey + indexEngineRebuildFlagSuffix;
     /// <summary>Where an engine file found corrupt at open is kept for inspection (the latest one only).</summary>
     public static string IndexEngine_CorruptCopyFileKey(string engineFileKey) => engineFileKey + indexEngineCorruptCopySuffix;
-    /// <summary>Folder of the SQLite index engine (value indexes, and the FTS5 word indexes when it serves text too).</summary>
-    public static string IndexEngine_SqliteFolderKey => indexEngineSqliteFolder;
-    /// <summary>The SQLite engine's database file, inside <see cref="IndexEngine_SqliteFolderKey"/>.</summary>
-    public static string IndexEngine_SqliteFileKey => indexEngineSqliteFile;
-    /// <summary>Folder of the Lucene text index engine; each word index gets a subfolder below it.</summary>
-    public static string IndexEngine_LuceneFolderKey => indexEngineLuceneFolder;
-    /// <summary>The Lucene engine's WAL-file-id marker, inside <see cref="IndexEngine_LuceneFolderKey"/>.</summary>
-    public static string IndexEngine_LuceneWalIdFileKey => indexEngineLuceneWalIdFile;
     /// <summary>
-    /// Folder of one Lucene word index, below <see cref="IndexEngine_LuceneFolderKey"/>. A word
+    /// The name of an engine file's generation: the file itself for the first, "nativekv.2.db" for the second.
+    /// An engine starts a new generation when its file is held by a process that no longer runs a database.
+    /// </summary>
+    public static string IndexEngine_GenerationFileKey(string engineFileKey, int generation) {
+        if (generation <= 1) return engineFileKey;
+        var extension = Path.GetExtension(engineFileKey);
+        return engineFileKey[..^extension.Length] + "." + generation + extension;
+    }
+    /// <summary>Which generation of <paramref name="engineFileKey"/> a file name is, or 0 when it is none.</summary>
+    public static int IndexEngine_GenerationOf(string fileName, string engineFileKey) {
+        if (string.Equals(fileName, engineFileKey, StringComparison.OrdinalIgnoreCase)) return 1;
+        var extension = Path.GetExtension(engineFileKey);
+        var stem = engineFileKey[..^extension.Length] + ".";
+        if (!fileName.StartsWith(stem, StringComparison.OrdinalIgnoreCase) || !fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) return 0;
+        var middle = fileName[stem.Length..^extension.Length];
+        return middle.Length > 0 && middle.All(char.IsAsciiDigit) && int.TryParse(middle, out var n) && n > 1 ? n : 0;
+    }
+    /// <summary>Folder of the built-in disk text index engine; each word index gets a subfolder below it.</summary>
+    public static string IndexEngine_TextIndexFolderKey => indexEngineTextIndexFolder;
+    /// <summary>The disk text index engine's WAL-file-id marker, inside <see cref="IndexEngine_TextIndexFolderKey"/>.</summary>
+    public static string IndexEngine_TextIndexWalIdFileKey => indexEngineTextIndexWalIdFile;
+    /// <summary>
+    /// Folder of one disk text word index, below <see cref="IndexEngine_TextIndexFolderKey"/>. A word
     /// index id is already unique per property, culture and sub key, so the id itself names the
     /// folder; it is lowercased so the name is identical on case sensitive and case insensitive
     /// file systems. Invariant lowercasing, because the current culture must not decide the folder
     /// name: under a Turkish locale a culture code such as "it-IT" would lowercase to "ıt-ıt", and
     /// the index would look fresh (and be rebuilt) on the next open.
     /// </summary>
-    public static string IndexEngine_LuceneIndexFolderKey(string indexId) => indexId.ToLowerInvariant();
-    /// <summary>Folder of the built-in disk text index engine; each word index gets a subfolder below it.</summary>
-    public static string IndexEngine_TextIndexFolderKey => indexEngineTextIndexFolder;
-    /// <summary>The disk text index engine's WAL-file-id marker, inside <see cref="IndexEngine_TextIndexFolderKey"/>.</summary>
-    public static string IndexEngine_TextIndexWalIdFileKey => indexEngineTextIndexWalIdFile;
-    /// <summary>Folder of one disk text word index, below <see cref="IndexEngine_TextIndexFolderKey"/>.
-    /// Same naming rule as <see cref="IndexEngine_LuceneIndexFolderKey"/> and for the same reasons.</summary>
     public static string IndexEngine_TextIndexIndexFolderKey(string indexId) => indexId.ToLowerInvariant();
     /// <summary>Folder of the built-in disk vector index engine; each semantic index gets a subfolder below it.</summary>
     public static string IndexEngine_VectorIndexFolderKey => indexEngineVectorIndexFolder;
     /// <summary>Folder of one disk vector index, below <see cref="IndexEngine_VectorIndexFolderKey"/>.
-    /// Same naming rule as <see cref="IndexEngine_LuceneIndexFolderKey"/> and for the same reasons.</summary>
+    /// Same naming rule as <see cref="IndexEngine_TextIndexIndexFolderKey"/> and for the same reasons.</summary>
     public static string IndexEngine_VectorIndexIndexFolderKey(string indexId) => indexId.ToLowerInvariant();
 
     /// <summary>
@@ -525,13 +532,14 @@ public static class FileKeyUtility {
         if (key.MatchesPattern(walSecondaryFilePattern)) return "Secondary databasefile";
         if (key.MatchesPattern(walFileBackupPatternKeepForever)) return "Backup [Never expiring]";
         if (key.MatchesPattern(walFileBackupPattern)) return "Backup";
-        if (key.MatchesPattern(aiCacheFilePattern) || key.MatchesPattern(aiCacheNativeFilePattern)) return "AI Cache";
-        if (key.MatchesPattern([indexStoreFolderPattern, "ai.cache.bin*"])) return "AI Temp";
-        if (key.MatchesPattern([indexStoreFolderPattern, "native.embedding.*.cache.bin"]) || key.MatchesPattern([indexStoreFolderPattern, "ai.*.cache.bin"])) return "AI Cache";
+        if (key.MatchesPattern(aiCacheNativeFilePattern)) return "AI Cache";
+        if (key.MatchesPattern([indexStoreFolderPattern, "native.embedding.*.cache.bin"])) return "AI Cache";
         if (key.MatchesPattern([indexStoreFolderPattern, "native.ai.cache.bin"]) || key.MatchesPattern([indexStoreFolderPattern, "native.ai.*.cache.bin"])) return "AI Cache";
         if (key.MatchesPattern([indexStoreFolderPattern, "native.*.cache.bin"])) return "Service answer cache";
         if (key.MatchesPattern(criticalErrorLogFilePattern)) return "Critical error log";
         if (key.MatchesPattern(autoRecoveryProcessRestartsFilePattern)) return "Auto-recovery process restarts";
+        if (key.MatchesPattern(processJournalFilePattern)) return "Process journal";
+        if (key.MatchesPattern(handoverRequestFilePattern)) return "Handover request";
         if (key.MatchesPattern(mapperDllFilePattern)) return "Mapper DLL";
         if (key.MatchesPattern(fileStorePattern)) return "Filestore";
         if (key.MatchesPattern(stateFilePattern) || key.MatchesPattern(stateFileLegacyPattern)) return "State";
@@ -544,13 +552,11 @@ public static class FileKeyUtility {
         // index engine files: unprefixed, inside their engine folder (see the region above); matched
         // on the last segment so both bare names and folder qualified keys get a description
         var name = key.FileName();
-        if (name == indexEngineNativeKvFile) return "Native index engine";
+        if (IndexEngine_GenerationOf(name, indexEngineNativeKvFile) > 0) return "Native index engine";
         if (name == indexEngineFacetSetsFile) return "Facet cache";
         if (name.EndsWith(indexEngineRebuildFlagSuffix)) return "Index engine rebuild requested";
         if (name.EndsWith(indexEngineCorruptCopySuffix)) return "Corrupt index engine file, set aside";
-        if (name == indexEngineSqliteFile) return "Sqlite index engine";
-        if (name == indexEngineLuceneWalIdFile) return "Lucene index engine log file id";
-        if (name == "ai.cache.bin" || name == "native.embedding.cache.bin" || name == "native.ai.cache.bin") return "AI Cache";
+        if (name == "native.embedding.cache.bin" || name == "native.ai.cache.bin") return "AI Cache";
         return "-";
     }
 
@@ -579,8 +585,6 @@ public static class FileKeyUtility {
             ModelSourcesFolderName => "Data model files",
             var s when s.MatchesWildcard(indexStoreFolderPattern) => "Indexes",
             indexEngineNativeKvFolder => "Native index engine",
-            indexEngineSqliteFolder => "Sqlite index engine",
-            indexEngineLuceneFolder => "Lucene index engine",
             _ => "-",
         };
     }

@@ -46,7 +46,6 @@ public static class AIProviderFactory {
             null => null,
             AIProviderCacheType.None => null,
             AIProviderCacheType.Memory => new MemoryEmbeddingCache(1000),
-            AIProviderCacheType.Sqlite => LateBindings.CreateSqlLiteEmbeddingCache(filePath),
             AIProviderCacheType.Native => createNativeCache(filePath, warnings),
             _ => throw new NotImplementedException(),
         };
@@ -78,14 +77,11 @@ public static class AIProviderFactory {
     /// <summary>
     /// Before the folder layout the cache file lived in the root of its local disk folder, and in the
     /// indexes folder it was native.ai.cache.bin before it was named for what it holds; it is moved to
-    /// its new path once, sqlite sidecar files (-wal/-shm) included. It is only a cache, so an
+    /// its new path once. It is only a cache, so an
     /// inconsistent move at worst rebuilds it, but moving preserves the paid-for embeddings.
     /// </summary>
     static void moveLegacyCacheFileIfAny(string legacyPath, string newFilePath) {
         if (!File.Exists(legacyPath) || File.Exists(newFilePath)) return;
         File.Move(legacyPath, newFilePath);
-        foreach (var suffix in new[] { "-wal", "-shm" }) {
-            if (File.Exists(legacyPath + suffix) && !File.Exists(newFilePath + suffix)) File.Move(legacyPath + suffix, newFilePath + suffix);
-        }
     }
 }

@@ -2,9 +2,9 @@ namespace Relatude.DB.DataStores.Indexes;
 
 /// <summary>
 /// Base class for indexes whose data commits atomically with their engine's timestamp — the value,
-/// array and built-in word indexes backed by SQLite or the native KV store — as opposed to the
+/// array and built-in word indexes backed by the native KV store — as opposed to the
 /// in-memory indexes that persist themselves through state files, and to indexes that carry their
-/// own persisted timestamp (e.g. the Lucene word indexes, whose data is committed independently of
+/// own persisted timestamp (the disk text index's word indexes, whose data is committed independently of
 /// the engine transaction and who therefore must never borrow the engine's timestamp).
 ///
 /// <para>It centralises the timestamp / first-commit protocol that the engine and the startup loader

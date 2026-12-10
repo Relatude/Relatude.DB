@@ -22,8 +22,9 @@ public sealed class NativeKvStateStore : IndexEngineBase, IStateStore {
     internal enum SettingKey : int { WalId = 1, LastId = 2, AddressCultures = 3 }
     /// <param name="folderPath">Folder for the state file, or null for a memory only engine (tests).</param>
     /// <param name="maxMemoryBytes">Cache budget; negative keeps the built-in sizes.</param>
-    public NativeKvStateStore(string? folderPath, long maxMemoryBytes = -1) {
+    public NativeKvStateStore(string? folderPath, long maxMemoryBytes = -1, NativeKvOpenOptions? open = null) {
         string? filePath = null;
+        open ??= NativeKvOpenOptions.For(folderPath);
         if (folderPath != null) {
             Directory.CreateDirectory(folderPath);
             filePath = Path.Combine(folderPath, "state.db");
@@ -33,7 +34,7 @@ public sealed class NativeKvStateStore : IndexEngineBase, IStateStore {
             ? new BPlusTreeEngineOptions { PageCacheBytes = 64L * 1024 * 1024, PendingWriteBytes = 32L * 1024 * 1024 }
             : new BPlusTreeEngineOptions { PageCacheBytes = Math.Max(minBytes, maxMemoryBytes / 3 * 2), PendingWriteBytes = Math.Max(minBytes, maxMemoryBytes / 3) };
         _budgetBytes = maxMemoryBytes;
-        _storage = NativeKvFileRecovery.Open(filePath, options, Name, out _openRecoveryNotice);
+        _storage = NativeKvFileRecovery.Open(filePath, options, Name, open, out _openRecoveryNotice, out _filePath);
         try {
             _settings = _storage.OpenOrCreateSortedIntIndex<string>("settings");
         } catch {
@@ -42,6 +43,11 @@ public sealed class NativeKvStateStore : IndexEngineBase, IStateStore {
         }
     }
     readonly string? _openRecoveryNotice;
+    readonly string? _filePath;
+    /// <summary>The file in use, or null for a memory only engine: a later generation when the first was held at an open.</summary>
+    public string? FilePath => _filePath;
+    /// <summary>Whether the file is memory-mapped right now.</summary>
+    public bool IsMemoryMapped => _storage.IsMemoryMapped;
     public override string? OpenRecoveryNotice => _openRecoveryNotice;
     public override string Name => "Native state store";
     public IIndexEngine Engine => this;

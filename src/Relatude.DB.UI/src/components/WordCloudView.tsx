@@ -436,7 +436,7 @@ export function WordCloudView({
       {model !== null && texts.length === 0 && !error && (
         <div className="query-empty">
           No text to count here. A word cloud reads the words out of a property's word index, which needs a string property indexed by words — and a text index that can list what it holds, which the
-          memory and native ones can and Lucene and SQLite cannot.
+          memory and native ones can.
         </div>
       )}
 

@@ -1,23 +1,30 @@
 using System.Diagnostics;
 using System.IO.Compression;
-using System.Text.Json;
 
 namespace Relatude.DB.Cli.Ui;
 
 /// <summary>
+/// How a publish goes: <see cref="Source"/> sends the files below <see cref="Root"/> for the service to build, in place
+/// of building here; without <see cref="Follow"/> it ends once the service has taken the zip.
+/// </summary>
+public sealed record PublishOptions(bool Source = false, string? Root = null, bool Follow = true, Action<string>? OnLine = null);
+
+/// <summary>
 /// One publish to Relatude hosting: dotnet publish of the project in Release, its output zipped with the files at the
 /// root, the zip sent to the app, then the service's operation followed until the deployment is live or has failed.
-/// The page reads <see cref="Snapshot"/> as it goes.
+/// The page reads <see cref="Snapshot"/> as it goes; the command line is told each line of the log.
 /// </summary>
 public sealed class PublishJob {
     public static readonly string[] Steps = ["build", "zip", "upload", "deploy"];
     static readonly string[] _dataFolders = ["Relatude.Data", "Relatude.Data.Temp", "relatude.db"];
+    static readonly string[] _notSource = ["bin", "obj", "node_modules", ".git", ".vs", ".idea", "Relatude.Data", "Relatude.Data.Temp"];
     const int MaxLogLines = 5000;
 
     readonly Lock _lock = new();
     readonly List<string> _log = [];
     readonly CancellationTokenSource _cancel = new();
     readonly Stopwatch _clock = Stopwatch.StartNew();
+    readonly PublishOptions _options;
 
     public Guid Id { get; } = Guid.NewGuid();
     public string Project { get; }
@@ -35,14 +42,18 @@ public sealed class PublishJob {
     public int DeployStep { get; private set; }
     public string? DeployState { get; private set; }
 
-    PublishJob(string project, Guid appId) {
+    /// <summary>Done when the publish has ended, however it went: <see cref="State"/> says how.</summary>
+    public Task Completion { get; private set; } = Task.CompletedTask;
+
+    PublishJob(string project, Guid appId, PublishOptions options) {
         Project = project;
         AppId = appId;
+        _options = options;
     }
 
-    public static PublishJob Start(string project, Guid appId, HostingClient hosting, long maxUploadBytes) {
-        var job = new PublishJob(project, appId);
-        _ = Task.Run(() => job.runAsync(hosting, maxUploadBytes));
+    public static PublishJob Start(string project, Guid appId, HostingClient hosting, long maxUploadBytes, PublishOptions? options = null) {
+        var job = new PublishJob(project, appId, options ?? new());
+        job.Completion = Task.Run(() => job.runAsync(hosting, maxUploadBytes));
         return job;
     }
 
@@ -72,6 +83,7 @@ public sealed class PublishJob {
             _log.Add(line);
             if (_log.Count > MaxLogLines) _log.RemoveRange(0, _log.Count - MaxLogLines);
         }
+        _options.OnLine?.Invoke(line);
     }
 
     async Task runAsync(HostingClient hosting, long maxUploadBytes) {
@@ -79,13 +91,23 @@ public sealed class PublishJob {
         var work = Path.Combine(Path.GetTempPath(), "relatude-publish-" + Id.ToString("N")[..12]);
         try {
             Directory.CreateDirectory(work);
-            var output = Path.Combine(work, "out");
-            await buildAsync(output, ct);
-
-            Step = "zip";
-            say("Zipping the published files");
             var zip = Path.Combine(work, LocalProject.NameOf(Project) + ".zip");
-            var files = Zip(output, zip);
+            int files;
+            string? projectInZip = null;
+            if (_options.Source) {
+                var root = Path.GetFullPath(_options.Root ?? Path.GetDirectoryName(Project)!);
+                projectInZip = Path.GetRelativePath(root, Project).Replace('\\', '/');
+                if (projectInZip.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(projectInZip)) throw new HostingCallException("The project is not in " + root + ".", 0);
+                Step = "zip";
+                say("Zipping the source in " + root);
+                files = ZipSource(root, zip);
+            } else {
+                var output = Path.Combine(work, "out");
+                await buildAsync(output, ct);
+                Step = "zip";
+                say("Zipping the published files");
+                files = Zip(output, zip);
+            }
             ZipBytes = new FileInfo(zip).Length;
             log($"{files} files, {Output.Bytes(ZipBytes)}");
             if (maxUploadBytes > 0 && ZipBytes > maxUploadBytes) throw new HostingCallException($"The zip is {Output.Bytes(ZipBytes)}, more than the {Output.Bytes(maxUploadBytes)} hosting takes.", 413);
@@ -93,22 +115,24 @@ public sealed class PublishJob {
             Step = "upload";
             say("Sending the zip to Relatude hosting");
             var name = LocalProject.NameOf(Project) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".zip";
-            var app = await hosting.UploadAsync(AppId, zip, name, new Progress<long>(n => SentBytes = n), ct);
+            var taken = await hosting.UploadAsync(AppId, zip, name, projectInZip, new Progress<long>(n => SentBytes = n), ct);
             SentBytes = ZipBytes;
-            var deployment = newest(app, "deployments");
-            Deployment = deployment?.GetProperty("number").GetInt32();
-            Warnings = deployment is { } d && d.TryGetProperty("warnings", out var w) && w.GetString() is { Length: > 0 } warnings ? warnings.Split('\n') : [];
+            Deployment = taken.Number;
+            Warnings = taken.Warnings;
             foreach (var warning in Warnings) log("warning: " + warning);
-            var operationId = deployment is { } dep && dep.TryGetProperty("operationId", out var o) && o.ValueKind == JsonValueKind.String ? o.GetGuid() : (Guid?)null;
-            operationId ??= newest(app, "operations")?.GetProperty("id").GetGuid();
-            if (operationId is null) throw new HostingCallException("The service took the zip but named no operation to follow.", 0);
+            if (!_options.Follow) {
+                Step = "done";
+                say($"Deployment #{Deployment} taken; the service " + (taken.Source ? "builds and deploys it" : "deploys it"));
+                State = "succeeded";
+                return;
+            }
+            if (taken.OperationId is null) throw new HostingCallException("The service took the zip but named no operation to follow.", 0);
 
             Step = "deploy";
-            say($"Deployment #{Deployment} taken; following it on the server");
-            await followAsync(hosting, operationId.Value, ct);
+            say($"Deployment #{Deployment} taken; following it on the server" + (taken.Source ? ", which builds it first" : ""));
+            await followAsync(hosting, taken.OperationId.Value, ct);
 
-            var done = await hosting.AppAsync(AppId, ct);
-            Address = done.GetProperty("app").GetProperty("address").GetString();
+            Address = await hosting.AddressAsync(AppId, ct);
             Step = "done";
             say($"Deployment #{Deployment} is live" + (Address is { Length: > 0 } ? " at " + Address : ""));
             State = "succeeded";
@@ -176,6 +200,21 @@ public sealed class PublishJob {
         return count;
     }
 
+    /// <summary>Zips a project's source from its root, leaving out what a build makes and a database's own folders.</summary>
+    public static int ZipSource(string root, string zipPath) {
+        var count = 0;
+        using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) {
+            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            var parts = relative.Split('/');
+            if (parts[..^1].Any(folder => _notSource.Contains(folder, StringComparer.OrdinalIgnoreCase))) continue;
+            zip.CreateEntryFromFile(file, relative, CompressionLevel.Optimal);
+            count++;
+        }
+        if (count == 0) throw new HostingCallException("There are no files to send in " + root + ".", 0);
+        return count;
+    }
+
     async Task followAsync(HostingClient hosting, Guid operationId, CancellationToken ct) {
         var lastLog = 0;
         while (true) {
@@ -207,7 +246,4 @@ public sealed class PublishJob {
             await Task.Delay(TimeSpan.FromSeconds(2), ct);
         }
     }
-
-    static JsonElement? newest(JsonElement app, string list) =>
-        app.TryGetProperty(list, out var items) && items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0 ? items[0] : null;
 }

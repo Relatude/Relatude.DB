@@ -231,8 +231,7 @@ transaction after a point in time** — the log is truncated as if they never ha
 
 **The revert window** is the cheap, planned form. While it is active the store suspends state
 snapshots, engine durability and log rewrites, so the rollback is a log truncation plus reload —
-no index rebuild (exception: the SQLite index engine is durable per transaction and is reset and
-rebuilt). Keep windows short-lived; closing the store ends the window as a commit.
+no index rebuild. Keep windows short-lived; closing the store ends the window as a commit.
 
 ```csharp
 long ts = db.BeginRevertWindow();       // marks the rollback target (flushes + snapshots state first)

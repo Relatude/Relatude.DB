@@ -2903,8 +2903,8 @@ sealed class UIQuery {
     /// whole result, however large it is, because no node is read to produce it - the query below is
     /// built without paging for that reason, exactly as the pivot is.
     ///
-    /// Only some text indexes can do this (the memory and native ones can, Lucene and SQLite do
-    /// not), so the page asks pivotModel which properties can before offering the view at all. The
+    /// Only some text indexes can do this (the memory and native ones can, an engine of one's own
+    /// may not), so the page asks pivotModel which properties can before offering the view at all. The
     /// check is repeated here because a payload can name any property.
     /// </summary>
     async Task<object> cloud(CloudPayload p, CancellationToken cancel = default) {

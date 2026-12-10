@@ -377,10 +377,8 @@ nuget.exe
 
 # JetBrains IDE
 .idea
-/examples/Website.Lucene/lucene.index
 /examples/Website.Basic/relatude.db2
 /examples/Website.Basic/relatude.db3
-/examples/Website.Sqlite/shop.sqlite*
 /examples/Website.Basic/relatude.db22
 /examples/Website.Basic/appsettings.json
 /examples/Website.Basic/appsettings.Development.json

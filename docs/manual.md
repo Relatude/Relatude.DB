@@ -2494,6 +2494,7 @@ restart, `Name` and `Description` are live, and everything else takes a reopen, 
 | `ShowErrorsInBrowser` | `false` | Shows ASP.NET's error page, with the exception and where it was thrown, for any request in the application that fails, in every environment. Every visitor sees it, so turn it on only while finding a fault. Errors while the app starts need `ASPNETCORE_DETAILEDERRORS=true`. |
 | `AutoRecovery` | `true` | When a database fails to open at start, or fails while open, restart that database a minute later, and the whole server a minute after that if it did not help. At most three such incidents a day in one process. Each attempt is written to the database's critical error log. Off leaves the database as it is until someone restarts it. |
 | `AutoRecoveryRestartsProcess` | `false` | When restarting the server did not help either, stop the process a minute later so the host starts a new one. Turn it on only where the host does that (App Service, IIS, container platforms), never under a plain `dotnet run`. |
+| `HandOverToNewerProcess` | `true` | A process that finds a database held by another process asks for it, and the process holding it flushes and closes it within a few seconds ([§12.2](#122-what-goes-where-source-control-deployment-and-appsettings), *On a server*). Off neither asks nor answers: the new process waits for the old one to stop. Live. |
 
 Three `ServerOptions` properties tune recovery from code: `AutoRecoveryDelay` (one minute) between
 steps, `AutoRecoveryIncidentsPerDay` (3), and `AutoRecoveryLockWait` (24 hours), how long the server
@@ -2713,7 +2714,7 @@ embeddings and `ai_completion` for completions.
 | `MaxCharsInBatch` | 50 000 | Characters per embeddings request. |
 | `MaxCountInBatch` | 500 | Texts per embeddings request. |
 | `MaxCharsOfEach` | 20 000 | Longer texts are cut to this length before embedding. |
-| `CacheType` | `Native` | Where embeddings are cached, so a reindex does not pay for them twice: `Native` (a local file), `Sqlite`, `Memory` or `None`. The cache is keyed by the text and the model, so a new model never gets the old one's vectors. |
+| `CacheType` | `Native` | Where embeddings are cached, so a reindex does not pay for them twice: `Native` (a local file), `Memory` or `None`. The cache is keyed by the text and the model, so a new model never gets the old one's vectors. |
 | `FilePath` | the `IoIndexes` folder | The folder for the embedding cache. Relative to the root data folder. |
 
 The vector index engine is not an AI setting. Choose it in `LocalSettings` with `VectorIndexes` and
@@ -2750,14 +2751,15 @@ the vectors on disk:
 | `EnableImageCropModeAnalysisByDefault` | `false` | Ask Image AI whether every uploaded picture is a graphic (`Fit`) or a photograph (`Fill`), and give a fitted one its edges' colour as its background ([§6.1](#61-file-analysis)). One Image AI call per picture. |
 | `EnableFileTextIndexingByDefault` | `false` | Read the text of every uploaded document, and of pictures by OCR, with File to text, and put it in the node's search text ([§6.1](#61-file-analysis)). One File to text call per file. |
 | `EnableVideoAndAudioFileTextIndexingByDefault` | `false` | Transcribe every uploaded recording and video the same way. A long recording is charged per part. |
-| `ValueIndexes` | null | The engines that value indexes (`Indexed = true`) can run on: `{ "Id", "TypeName", "MaxMemoryUsageInMb" }`. `TypeName` is `Native`, `Sqlite` (needs `Relatude.DB.Plugins.Sqlite`) or the full type name of your own `IValueIndexEngine`. An engine is used only when a default names it. |
-| `TextIndexes` | null | The same for the BM25 indexes: `Native`, `Lucene` (needs `Relatude.DB.Plugins.Lucene`) or `Sqlite`. With `Sqlite` for both value and text indexes, one database holds both and each change commits in one transaction. |
+| `ValueIndexes` | null | The engines that value indexes (`Indexed = true`) can run on: `{ "Id", "TypeName", "MaxMemoryUsageInMb" }`. `TypeName` is `Native` or the full type name of your own `IValueIndexEngine`. An engine is used only when a default names it. |
+| `TextIndexes` | null | The same for the BM25 indexes: `Native` or the full type name of your own `ITextIndexEngine`. |
 | `VectorIndexes` | null | The same for semantic indexes: `IVS` (clustered, cheap to build) or `HNSW` (a graph kept in memory, higher recall). Compared in the [vector index benchmarks](vector-matrix.html). |
 | `DefaultValueIndex`, `DefaultTextIndex`, `DefaultVectorIndex` | empty Guid | The `Id` of the engine behind every index of that kind. The empty Guid is the memory index. A change rebuilds those indexes at the next open. |
 | `MaxMemoryUsageInMb` (per engine) | 256 | What the engine may use for caches and buffers. A limit, not an allocation: `0` uses as little as possible. |
 | `PersistedValueIndexFolderPath` | the `IoIndexes` folder | Where the engines write, each in a subfolder named by its `Id`. |
 | `StateStore` | `Memory` | Where the per-node state lives: ids, positions in the log, addresses and relations. `Memory` holds it in memory and saves it with the state snapshot. `Native` keeps it on disk, so memory use stays within the budget below however many nodes there are. A change rebuilds the state at the next open. |
 | `StateStoreMaxMemoryUsageInMb` | 256 | The cache budget of the `Native` state store. |
+| `MemoryMapIndexFiles` | `Auto` | Whether the `Native` value index engine and state store write large batches through a memory-mapped view of their file, which is faster. `Auto` maps on a local disk and not on a network share, such as the home folder of an Azure App Service: a file server can keep a mapped file held after its process is gone. `On` and `Off` decide it whatever the disk. |
 
 The four file analysis switches are live and apply to files uploaded after the change. The rest of
 this group takes a reopen. An engine list is checked when the database opens: an engine without an
@@ -2872,8 +2874,7 @@ The cache sizes take a reopen; the three `AutoPurgeCache…` keys are live.
 |---|---|---|
 | `AutoDequeTasks` | `true` | Run the task queue: text indexing, embeddings, file conversion. When off, tasks are queued but nothing runs them. |
 | `TaskQueueSpeed` | 90 | How eagerly background work starts, 0–100: the *Speed* slider on the Tasks page. Higher runs longer rounds with shorter pauses, and keeps going on a busier database. 0 does not stop the queues; `AutoDequeTasks` does. |
-| `PersistedQueueStoreEngine` | `Native` | Where queued tasks are kept: `Native`, `Sqlite` or `Memory`. `Memory` loses them at a restart. |
-| `PersistedQueueStoreFolderPath` | the `IoIndexes` folder | `Sqlite` only: where the queue's database goes. |
+| `PersistedQueueStoreEngine` | `Native` | Where queued tasks are kept: `Native` or `Memory`. `Memory` loses them at a restart. |
 | `TaskConcurrency` | null | How many batches of a task type may run at once: a list of `{ "Id", "TaskType", "MaxConcurrency" }`. Edited as *Batches at once* in the admin UI. |
 | `Schedules` | null | Which job runs when. Edited on *Tasks › Scheduler* ([§36](#36-background-tasks-and-the-scheduler)). |
 | `WriteSystemLogConsole` | `true` | Echo the system log to the console. |
@@ -3279,6 +3280,35 @@ never deletes files it did not put there: turn off *Remove additional files at d
   database and its `overrides/` live in the blob container, and the application's folder holds only
   what was deployed. Use this with deployment slots: a swap exchanges the slots' folders, so a
   database kept in the folder would change places with the code.
+
+**One process at a time has a database.** A process locks the database's log before it opens anything
+else, and lets go of it last, so whoever holds the log is the one process running the database. Hosts
+that start a new process before they have stopped the old one, as Azure App Service does when it
+recycles, make the two meet at the files:
+
+- **The new process asks, and the old one hands over.** A process that finds the log held leaves a
+  request beside it (`data/handover.request.txt`). The process holding the database looks for one every
+  two seconds, flushes, closes the database and keeps it closed. The new process has it open a few
+  seconds later. A process that has just taken a database over refuses such a request for two
+  minutes, so two instances on the same files do not take it from each other in turn; that setup is
+  not supported, and the critical error log says so when it sees it. `HandOverToNewerProcess` turns
+  the whole exchange off. With deployment slots on the same storage, a slot that starts takes the
+  database from the slot that is running, so start it when the swap is about to happen.
+- **A held index file is built again.** With the log in hand, no running database can be using the
+  `Native` value index file or state store file. One of them still held after three seconds, by a
+  process that has stopped or by the file server on its behalf, is left where it is. The engine starts
+  a new file beside it (`nativekv.2.db`, `state.2.db`) and fills it from the log, which makes that open
+  slower and loses nothing. A later open deletes the file left behind.
+- **Index files are not memory-mapped on a network share.** See `MemoryMapIndexFiles`.
+
+Every open that met a held file is described in the critical error log: which file, who held it where
+that can be told, how long the open waited, and what it did. Each process also notes when it opens a
+database, is told to stop by the host and closes it, in `logs/process.journal.txt`; an entry about a
+held file quotes the last lines other processes wrote there, which shows whether the process before
+was told to stop and whether it closed.
+
+On Azure App Service, the application setting `WEBSITE_DISABLE_OVERLAPPED_RECYCLING=1` makes the host
+stop the old process before it starts the new one, so the two never meet.
 
 **Admin UI changes stay with the installation.** Settings, datamodel overrides, log definitions and
 GraphQL endpoints changed on a server are kept on THIS SERVER, in the data folder. They survive every
@@ -6786,10 +6816,6 @@ relatude help
 The tool needs the .NET 11 runtime. It binds your model types to its own copy of Relatude.DB, so keep
 the tool on the same version as the Relatude.DB packages your project uses.
 
-The tool does not include the SQLite and Lucene engines, to keep it small. It does not open a database set
-up to use them, for indexes, the task queue or the AI cache. Commands that only read the model, such as
-`schema`, `validate`, `codegen` and `settings`, work on any project.
-
 ### A typical session
 
 Create a content website, give it a model, and look at it from the outside:
@@ -6830,6 +6856,8 @@ JSON are bash quoting; in other shells, put the JSON in a file and pass `--file 
 | `maintenance` | Flush, truncate the log, save state, update or clear caches, back up, rebuild indexes |
 | `version` | Print the Relatude.DB version the tool was built against |
 | `ui` | Open the tool as a page in the browser, to publish a site to Relatude hosting |
+| `deploy` | Publish a site to Relatude hosting from a pipeline or a terminal, with nothing asked |
+| `skills` | Bring the project's AI agent skills up to date with the packages it references |
 | `help` | Describe the commands |
 
 `relatude help <command>` (or `relatude <command> --help`) describes one command and its options.
@@ -6903,6 +6931,84 @@ The tool remembers which app each project publishes to, so the next time it is o
 The page is served from your computer alone, on `127.0.0.1`, and only to the address the command
 prints, which holds a token of its own. `--port` chooses the port, `--no-browser` prints the address
 without opening it, and Ctrl+C stops the tool.
+
+### Deploying from a pipeline
+
+`relatude deploy` does the same with no page and nothing asked, for a build pipeline, a terminal or an
+AI agent. It builds the web project in the folder, sends it to the app and follows the deployment until
+the site is live:
+
+```bash
+relatude deploy                  # the web project in the current folder
+relatude deploy ./MySite         # or a folder, or a .csproj
+relatude deploy --source         # send the source, and let the service build it
+```
+
+It reads what it deploys with from the environment variable `RELATUDE_DEPLOY_TOKEN`: a **deploy token**,
+which you make in the portal on the app's Deploy page. A deploy token is for that one app. It sends a zip
+to the app and follows the deployment, and it can do nothing else: it reads no settings and reaches no
+other app. It deploys as whoever made it, and stops working when they lose access to the app's server.
+That makes it the right thing to give a pipeline, where a personal key would reach everything you have.
+
+On GitHub, keep the token as the repository secret `RELATUDE_DEPLOY_TOKEN`. This workflow then deploys at
+every push to `main`:
+
+```yaml
+name: Deploy to Relatude hosting
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      RELATUDE_DEPLOY_TOKEN: ${{ secrets.RELATUDE_DEPLOY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - run: |
+          dotnet tool install --global Relatude.DB.Tool
+          relatude deploy MySite.csproj
+```
+
+Without the variable, the command uses the personal key `relatude ui` keeps, and deploys to the app you
+name with `--app` (its short name or id) or in `RELATUDE_APP`, else to the app the project was last
+published to from the page.
+
+| Option | What it does |
+|---|---|
+| `--app <name or id>` | The app to deploy to. Not needed with a deploy token. |
+| `--project <path>` | The `.csproj`, when the folder has several web projects. |
+| `--source` | Sends the folder's files for the service to build, leaving out `bin`, `obj`, `node_modules`, `.git` and the database's folders. |
+| `--no-wait` | Ends when the service has taken the zip, without following the deployment. |
+| `--from <address>` | The Relatude service, when it is not `https://services.relatude.com`. |
+
+Progress goes to stderr and the result to stdout; with `--json` the result is one object with `state`,
+`app`, `deployment`, `address`, `warnings` and `error`. The exit code is 0 when the deployment is live,
+and 1 when it failed.
+
+### Keeping an AI agent's skills current
+
+An AI agent such as Claude Code or Codex reads **skills** before it writes code on Relatude: guides to the
+API, kept in the project under `.claude/skills/` or `.agents/skills/`. The Relatude packages carry the
+skills that fit their version. After you upgrade the packages, `relatude skills` copies them over the
+project's, so the agent's guide is that of the version the project now builds against:
+
+```bash
+dotnet restore
+relatude skills            # updates the skills from the packages the project references
+relatude skills --check    # changes nothing: exit code 1 when a skill is missing or behind
+```
+
+The command finds the packages through the restored project, so run `dotnet restore` first. It writes to
+`.claude/skills` and `.agents/skills`, whichever the folder has. A folder with neither gets the skills
+for the agents it is set up for, going by `CLAUDE.md` and `AGENTS.md`, else both. A skill of your own,
+which no package carries, is left alone.
+
+`--references` also copies the reference files some skills come with. `--check` suits a pipeline that
+should fail while the skills are behind.
 
 ### Finding the database and the model
 
@@ -7437,7 +7543,8 @@ case:
 - the statistics, `log.requests.statistics.bin`, with a `.bkup` of the previous save.
 
 The activity logs use the same layout (`logs/query/`, `logs/system/`, …). The critical error log is
-`logs/critical.error.txt`.
+`logs/critical.error.txt`, and the journal of the processes that opened the database
+`logs/process.journal.txt`.
 
 While the database is open, a cleanup runs about once a minute. It saves the statistics, deletes
 files older than the age limit, and deletes the oldest files when the log is over its size limit. It

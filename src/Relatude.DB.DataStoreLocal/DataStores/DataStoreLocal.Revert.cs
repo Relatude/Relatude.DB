@@ -14,10 +14,10 @@ namespace Relatude.DB.DataStores;
 // everything that would persist state past the window start: Engines.MakeDurable (gated in
 // FlushToDisk), state snapshots (gated in SaveIndexStates), persisted index caches (gated in
 // SaveIndexCaches) and hot-swap log rewrites (gated in rewriteStore). The deferring engines
-// (Lucene, the disk text index, the native KV store, the semantic indexes) then never persist
+// (the disk text index, the native KV store, the semantic indexes) then never persist
 // anything past the window start, and their Dispose discards unpersisted data by design, so a
 // rollback reopens them exactly at the window start with no rebuild. The exception is an engine
-// that is durable per transaction (the SQLite index engine commits every transaction): it advances
+// that is durable per transaction (one that commits every transaction): it advances
 // regardless of the gates and is reset and rebuilt from the log on rollback.
 //
 // DeleteTransactionsAfter is the general form against any timestamp: correct on any store, but
@@ -227,8 +227,8 @@ public sealed partial class DataStoreLocal : IDataStore {
                 truncateWalFiles(walFileKey, keepEnd, walFileSize);
                 if (!fullReset && (_createIndexEngines != null || _createStateStore != null)) {
                     // a freshly created engine reports its durable position (nothing published in
-                    // memory yet): reset the ones that persisted past the revert point (e.g. the
-                    // SQLite engine, which is durable per transaction), so the reload rebuilds them
+                    // memory yet): reset the ones that persisted past the revert point (an engine
+                    // durable per transaction), so the reload rebuilds them
                     // instead of tripping the divergence check and rebuilding everything
                     var probe = _createIndexEngines?.Invoke() ?? IndexEngines.Empty;
                     var stateProbe = _createStateStore?.Invoke();

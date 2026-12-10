@@ -10,6 +10,27 @@ public class FileLockedException(string message, Exception? innerException)
     : IOException(message, innerException) {
 }
 
+/// <summary>A file an open found held by another process, and how that ended.</summary>
+/// <param name="Path"></param>
+/// <param name="MetUtc">When the file was first found held.</param>
+/// <param name="Waited">How long the open waited for it.</param>
+/// <param name="Attempts"></param>
+/// <param name="Released">Whether it was let go of within the wait.</param>
+/// <param name="Holders">Who held it, as <see cref="FileLockHolders"/> says it, or null where that cannot be told.</param>
+/// <param name="Error">What the file system said.</param>
+/// <param name="Outcome">What was done about it, when it was more than waiting.</param>
+/// <param name="Waiting">The wait has only begun: told at once, so a listener can ask the holder to let go. Its end is told in an event of its own.</param>
+public sealed record FileLockEvent(string Path, DateTime MetUtc, TimeSpan Waited, int Attempts, bool Released, string? Holders, string Error, string? Outcome = null, bool Waiting = false) {
+    public string Describe() {
+        var text = "\"" + Path + "\" was held by another process at " + MetUtc.ToString("yyyy-MM-dd HH:mm:ss") + " UTC. "
+            + (Holders ?? "Who held it could not be told here. ");
+        if (Outcome != null) text += Outcome + " ";
+        else if (Released) text += "It was let go of after " + Waited.TotalSeconds.ToString("0.0") + " s, on attempt " + Attempts + ". ";
+        else text += "It was still held after " + Waited.TotalSeconds.ToString("0.0") + " s and " + Attempts + " attempt(s). ";
+        return text + "The file system said: " + Error;
+    }
+}
+
 /// <summary>
 /// Opens files that another process may still be holding.
 /// <para>This exists because of how hosts hand an application over. Azure App Service recycles with
@@ -87,16 +108,27 @@ public static class FileOpenRetry {
         var budget = timeout ?? DefaultTimeout;
         if (budget <= TimeSpan.Zero) return open(); // one attempt, failing as it fails: the caller waits between attempts itself
         var name = Path.GetFileName(path);
+        var metUtc = DateTime.UtcNow;
+        string? heldBy = null;
+        var firstError = "";
         return Retry.Run(open, IsSharingViolation, budget,
             onWaitStarted: (_, err) => {
                 ReleaseUnreachableHandles();
+                metUtc = DateTime.UtcNow;
+                heldBy = FileLockHolders.Describe(path);
+                firstError = err.Message;
                 log?.Invoke("\"" + name + "\" is held by another process, waiting up to "
-                    + budget.TotalSeconds.ToString("0") + " s for it to be released. " + FileLockHolders.Describe(path) + err.Message);
+                    + budget.TotalSeconds.ToString("0") + " s for it to be released. " + heldBy + err.Message);
+                report(new FileLockEvent(path, metUtc, TimeSpan.Zero, 1, false, heldBy, firstError, Waiting: true));
             },
-            onWaitEnded: (attempts, elapsed) => log?.Invoke("\"" + name + "\" was released by the other process after "
-                + elapsed.TotalSeconds.ToString("0.0") + " s, opened on attempt " + attempts + "."),
+            onWaitEnded: (attempts, elapsed) => {
+                log?.Invoke("\"" + name + "\" was released by the other process after "
+                    + elapsed.TotalSeconds.ToString("0.0") + " s, opened on attempt " + attempts + ".");
+                report(new FileLockEvent(path, metUtc, elapsed, attempts, true, heldBy, firstError));
+            },
             onExhausted: (err, attempts, elapsed) => {
                 var holders = FileLockHolders.Describe(path, out var explained);
+                report(new FileLockEvent(path, metUtc, elapsed, attempts, false, holders ?? heldBy, err.Message));
                 return new FileLockedException(
                     "\"" + path + "\" is held by another process and was still held after "
                     + elapsed.TotalSeconds.ToString("0.0") + " s over " + attempts + " attempt(s). " + holders
@@ -104,6 +136,32 @@ public static class FileOpenRetry {
                     + "process may not have finished stopping. ") + err.Message, err);
             });
     }
+
+    static readonly AsyncLocal<Action<FileLockEvent>?> _listener = new();
+    /// <summary>
+    /// Hands every file this thread, and the work it starts, finds held by another process to
+    /// <paramref name="onEvent"/> until the answer is disposed: a database collects them while it opens, so
+    /// its critical log says which files it waited for, how long, and how each wait ended.
+    /// </summary>
+    public static IDisposable Listen(Action<FileLockEvent> onEvent) {
+        var before = _listener.Value;
+        _listener.Value = before == null ? onEvent : e => { before(e); onEvent(e); };
+        return new Listening(before);
+    }
+    sealed class Listening(Action<FileLockEvent>? before) : IDisposable {
+        public void Dispose() => _listener.Value = before;
+    }
+    static void report(FileLockEvent e) {
+        try { _listener.Value?.Invoke(e); } catch { } // a report must never be the reason an open fails
+    }
+    /// <summary>Nothing is told of the held files this thread finds until the answer is disposed: for an open that is itself best effort.</summary>
+    public static IDisposable Unheard() {
+        var before = _listener.Value;
+        _listener.Value = null;
+        return new Listening(before);
+    }
+    /// <summary>Tells whoever listens of a held file the caller dealt with itself, without waiting here.</summary>
+    public static void Report(FileLockEvent e) => report(e);
 
     static long _lastReleaseTicks = -10_000;
     /// <summary>

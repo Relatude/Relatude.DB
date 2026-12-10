@@ -6,8 +6,8 @@ namespace Relatude.DB.DataStores.Indexes;
 /// The optional half of <see cref="IWordIndex"/>: reading the index the other way round, from the
 /// terms towards the nodes, to say which words a set of nodes holds. A search asks for one word and
 /// gets the nodes; this asks for the nodes and gets every word, which means walking the whole term
-/// dictionary and is why not every engine offers it. The memory index and the native text index do;
-/// Lucene and SQLite are deliberately left out, and a caller finding an index that does not
+/// dictionary and is why not every engine offers it. The memory index and the native text index do,
+/// and a caller finding an index that does not
 /// implement this - or implements it and answers false - has no second way to the same answer.
 ///
 /// Every word index is wrapped in <see cref="OptimizedWordIndex"/>, which implements this whatever

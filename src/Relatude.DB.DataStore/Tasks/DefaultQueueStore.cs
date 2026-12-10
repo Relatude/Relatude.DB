@@ -117,8 +117,7 @@ public class DefaultQueueStore : IQueueStore {
     static readonly IReadOnlySet<string> _noTypes = new HashSet<string>();
     public IBatch? DequeueAndSetRunning(Dictionary<string, ITaskRunner> runners, IReadOnlySet<string> excludedTypeIds, Func<IBatch, bool>? accept) {
         // ThenBy, not a second OrderBy: a second OrderBy re-sorts from scratch and drops the
-        // priority, which is the whole reason a batch carries one (SqliteQueueStore orders the same
-        // way, "ORDER BY priority DESC, created ASC")
+        // priority, which is the whole reason a batch carries one
         IBatch? task = _batchesById.Values
             .Where(b => b.Meta.State == BatchState.Pending && !excludedTypeIds.Contains(b.Meta.TaskTypeId))
             .OrderByDescending(b => b.Meta.Priority)

@@ -24,7 +24,7 @@ public class NativeKvIndexStore : ValueIndexEngineBase {
     /// a budget, not an allocation: a small store never grows into it, and 0 asks for the smallest
     /// caches the pager runs with.
     /// </summary>
-    public NativeKvIndexStore(string? folderPath, Action<string>? log = null, long maxMemoryBytes = -1) {
+    public NativeKvIndexStore(string? folderPath, Action<string>? log = null, long maxMemoryBytes = -1, NativeKvOpenOptions? open = null) {
         string? filePath;
         if (log == null) {
             log = (msg) => {
@@ -32,6 +32,7 @@ public class NativeKvIndexStore : ValueIndexEngineBase {
             };
         }
         _log = log;
+        open ??= NativeKvOpenOptions.For(folderPath);
         if (folderPath != null) {
             _kvFolder = Path.Combine(folderPath, FileKeyUtility.IndexEngine_NativeKvFolderKey);
             if (!Directory.Exists(_kvFolder)) Directory.CreateDirectory(_kvFolder);
@@ -52,9 +53,9 @@ public class NativeKvIndexStore : ValueIndexEngineBase {
                 ValueCacheEntries = 0,
             };
         _budgetBytes = maxMemoryBytes;
-        _filePath = filePath;
-        _fileStorage = NativeKvFileRecovery.Open(filePath, options, Name, out _openRecoveryNotice);
+        _fileStorage = NativeKvFileRecovery.Open(filePath, options, Name, open, out _openRecoveryNotice, out _filePath);
         if (_openRecoveryNotice != null) log(_openRecoveryNotice);
+        if (filePath != null && open is { MemoryMap: false, MemoryMapNote: { } note }) log(Name + " writes its file without memory mapping: " + note + ".");
         try {
             _settings = _fileStorage.OpenOrCreateSortedIntIndex<string>("settings");
             if (_kvFolder != null) _pendingFacetSets = FacetSetsFile.TryRead(Path.Combine(_kvFolder, FileKeyUtility.IndexEngine_FacetSetsFileKey), _fileStorage.GetTimestamp(), _log, out _lastPersistedCacheTimestamp);
@@ -119,6 +120,10 @@ public class NativeKvIndexStore : ValueIndexEngineBase {
         NativeKvFileRecovery.MarkCorrupt(_filePath, reason);
     }
     public override string? OpenRecoveryNotice => _openRecoveryNotice;
+    /// <summary>The file in use, or null for a memory only engine: a later generation when the first was held at an open.</summary>
+    public string? FilePath => _filePath;
+    /// <summary>Whether the file is memory-mapped right now.</summary>
+    public bool IsMemoryMapped => _fileStorage.IsMemoryMapped;
     public override long GetTimestamp() => _fileStorage.GetTimestamp();
     public override long? GetMemoryUsage() => _fileStorage.GetMemoryUsage();
     public override (long Count, string UnitPlural)? GetMemoryCount() => (_fileStorage.GetMemoryPageCount(), "pages");

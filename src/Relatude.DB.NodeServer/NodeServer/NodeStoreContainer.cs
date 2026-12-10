@@ -227,8 +227,8 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
     }
 
     /// <summary>
-    /// The local disk folder for the plugins that own their storage: the index engines, the sqlite
-    /// queue store and the AI embedding cache all write real files instead of going through an
+    /// The local disk folder for the plugins that own their storage: the index engines and the AI
+    /// embedding cache write real files instead of going through an
     /// <see cref="IIOProvider"/>. Prefers the index provider's folder, then the database provider's,
     /// and falls back to the server's data folder when neither is disk backed.
     /// </summary>
@@ -268,7 +268,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
         return Path.Combine(path, FileKeyUtility.IndexStoreFolderKey);
     }
     /// <summary>The folder one engine writes to: its id, below the index folder. The engine keeps its
-    /// own subfolder inside (nativekv, sqlite, lucene, textindex, vectorindex), as it always did.</summary>
+    /// own subfolder inside (nativekv, textindex, vectorindex), as it always did.</summary>
     public static string EngineFolderPath(string indexPath, IndexEngineSettings engine) => Path.Combine(indexPath, engine.Id.ToString("N"));
     /// <summary>The native state store's folder: below the index folder, so the same storage rules apply to it.</summary>
     public static string StateStoreFolderPath(string indexPath) => Path.Combine(indexPath, "state");
@@ -289,7 +289,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
     /// first open after the change. The indexes they held are rebuilt from the log - once.
     /// </summary>
     static readonly string[] legacyEngineFolders = [
-        FileKeyUtility.IndexEngine_NativeKvFolderKey, FileKeyUtility.IndexEngine_SqliteFolderKey, FileKeyUtility.IndexEngine_LuceneFolderKey,
+        FileKeyUtility.IndexEngine_NativeKvFolderKey,
         FileKeyUtility.IndexEngine_TextIndexFolderKey, FileKeyUtility.IndexEngine_VectorIndexFolderKey, "vectorindex-hnsw",
     ];
     internal static void DeleteLegacyEngineFolders(string indexPath, List<string> toLog) {
@@ -306,13 +306,8 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
     /// Builds the factory for this container's persisted index engines, or null when every index
     /// kind stays in memory (memory indexes persist themselves through state files).
     ///
-    /// <para>Only the engines the three defaults name are created: an entry in the engine lists that
-    /// nothing points at is configuration, not a running engine. The one case that is not simply "one
-    /// engine per default" is SQLite text: the word indexes are FTS5 tables inside a SQLite database,
-    /// so when the value default is SQLite too, a single instance fills both roles - registered under
-    /// both ids - and all index data commits in one SQLite transaction (<see cref="IndexEngines"/>
-    /// de-duplicates the lifecycle calls by reference); otherwise a standalone SQLite engine holds
-    /// the word index tables on its own.</para>
+    /// <para>Only the engines the three defaults name are created, one per default: an entry in the
+    /// engine lists that nothing points at is configuration, not a running engine.</para>
     ///
     /// <para>The returned factory runs once per data-store initialization — which happens again when
     /// a bad state file forces a reload — so it must build fresh engine instances every time.
@@ -340,26 +335,13 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
             return null;
         }
         toLog.Add("Index engines: value " + describe(value) + "; text " + describe(text) + "; vector " + (hasAiProvider ? describe(vector) : "none, no AI provider"));
-        var sharedSqlite = value != null && text != null
-            && IndexEngineTypes.Is(value.TypeName, IndexEngineTypes.Sqlite) && IndexEngineTypes.Is(text.TypeName, IndexEngineTypes.Sqlite);
-        if (sharedSqlite && value!.MaxMemoryUsageInMb != text!.MaxMemoryUsageInMb)
-            toLog.Add("Note: the value and text indexes share one SQLite database, which runs on the value engine's memory budget; the text engine's is not used.");
         return () => {
             var valueEngines = new List<(Guid, IValueIndexEngine)>();
             var textEngines = new List<(Guid, ITextIndexEngine)>();
             var vectorEngines = new List<(Guid, ISemanticIndexEngine)>();
-            IValueIndexEngine? valueEngine = null;
             try {
-                if (value != null) {
-                    valueEngine = LateBindings.CreateValueIndexEngine(value, EngineFolderPath(indexPath, value));
-                    valueEngines.Add((value.Id, valueEngine));
-                }
-                if (text != null) {
-                    var textEngine = sharedSqlite
-                        ? (ITextIndexEngine)valueEngine! // dual role: one database, one connection, one transaction
-                        : LateBindings.CreateTextIndexEngine(text, EngineFolderPath(indexPath, text));
-                    textEngines.Add((text.Id, textEngine));
-                }
+                if (value != null) valueEngines.Add((value.Id, LateBindings.CreateValueIndexEngine(value, EngineFolderPath(indexPath, value))));
+                if (text != null) textEngines.Add((text.Id, LateBindings.CreateTextIndexEngine(text, EngineFolderPath(indexPath, text))));
                 if (vector != null) vectorEngines.Add((vector.Id, LateBindings.CreateVectorIndexEngine(vector, EngineFolderPath(indexPath, vector))));
                 return new IndexEngines(valueEngines, textEngines, vectorEngines);
             } catch {
@@ -397,7 +379,6 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
         IServiceAnswerCache? aiAnswers = null;
         IDataStore? datastore = null;
         IFileStore[]? fs = null;
-        IQueueStore? queueStore = null;
         try {
             if (IsOpenOrOpening()) return;
             disposeCore();
@@ -506,28 +487,6 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
             var createIndexEngines = CreateIndexEngineFactory(local, indexFolderPath, ai != null, Datamodel, toLog);
             var createStateStore = CreateStateStoreFactory(local, indexFolderPath, toLog);
 
-            if (local.PersistedQueueStoreEngine == PersistedQueueStoreEngine.Sqlite) {
-                var queuePath = local.PersistedQueueStoreFolderPath;
-                if (string.IsNullOrEmpty(queuePath)) queuePath = localDiskFolder;
-                if (!Path.IsPathRooted(queuePath)) queuePath = server.RootDataFolderPath.SuperPathCombine(InstallationFolders.Relative(server.RootDataFolderPath, queuePath));
-                toLog.Add("Queue path: " + queuePath);
-                var queueKey = FileKeyUtility.Queue_GetFileKey("sqlite");
-                var queueBaseFolder = queuePath;
-                queuePath = Path.Combine([queuePath, .. queueKey]);
-                // the queue file key is folder qualified (state/); sqlite does not create directories
-                var queueDir = Path.GetDirectoryName(queuePath);
-                if (!string.IsNullOrEmpty(queueDir) && !Directory.Exists(queueDir)) Directory.CreateDirectory(queueDir);
-                // before the folder layout the queue file lived in the root of the queue folder;
-                // it keeps its file name, so the legacy path is the base folder plus that name
-                var legacyQueuePath = Path.Combine(queueBaseFolder, queueKey.FileName());
-                if (File.Exists(legacyQueuePath) && !File.Exists(queuePath)) {
-                    File.Move(legacyQueuePath, queuePath);
-                    foreach (var suffix in new[] { "-wal", "-shm" }) {
-                        if (File.Exists(legacyQueuePath + suffix) && !File.Exists(queuePath + suffix)) File.Move(legacyQueuePath + suffix, queuePath + suffix);
-                    }
-                }
-                queueStore = LateBindings.CreateSqliteQueueStore(queuePath);
-            }
             // the url manager owns the mapping between public URLs and content; when the factory
             // returns null the store falls back to the flat built-in TreeUrlManager ("/{address}")
             var urlManager = server?.Options?.CreateUrlManager?.Invoke(settings);
@@ -542,7 +501,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
                     ioLog,
                     ai,
                     createIndexEngines,
-                    queueStore,
+                    queueStore: null,
                     ioSecondary,
                     ioIndexes,
                     QueryContext.MasterAdmin,
@@ -584,9 +543,8 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
                 try { datastore.Dispose(); } catch { }
                 keepTrace(datastore);
             } else if (Store == null) {
-                // no store took them over: the queue's database and the file stores are closed here or not at all
+                // no store took them over: the file stores are closed here or not at all
                 try { ai?.Dispose(); } catch { }
-                try { queueStore?.Dispose(); } catch { }
                 foreach (var store in fs ?? []) {
                     try { store.Dispose(); } catch { }
                 }
@@ -622,9 +580,15 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
         // what the last store said belongs to the last store: from here on the trace is this open's
         _lastTrace = [];
         _lastTraceUtc = null;
+        // a file found held by another process makes this one ask for the database (RelatudeDBServer.Handover)
+        using var asking = server?.AskForHandoverWhileOpening(this);
         try {
             var sw = Stopwatch.StartNew();
-            if (Store == null) initializeCore();
+            if (Store == null) {
+                _openingStep = "Seeing whether another process holds the database";
+                server?.TakeOverIfHeld(this);
+                initializeCore();
+            }
             Store!.Datastore.LogInfo($"NodeStore initialized in {sw.ElapsedMilliseconds.To1000N()}ms, opening... ");
             if (Store == null) throw new Exception("Datastore is not initialized. ");
             _openingStep = "Reading the state and replaying the log";
@@ -635,6 +599,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
                 throw;
             }
             Store!.Datastore.LogInfo($"NodeStore ready in a total of {sw.ElapsedMilliseconds.To1000N()}ms.");
+            server.OnOpenedForHandover(this);
             server.RaiseEventStoreOpen(this, Store);
             ModelEditor.DatamodelDrafts.RecordOpen(this); // the model history; never throws
             // it opened, so whatever stopped it last time is no longer what is wrong with it - and

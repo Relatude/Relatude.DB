@@ -45,6 +45,12 @@ public class SettingsLocal {
     /// </summary>
     public StateStoreEngine StateStore { get; set; } = StateStoreEngine.Memory;
     public int StateStoreMaxMemoryUsageInMb { get; set; } = 256;
+    /// <summary>
+    /// Whether the native index engine and state store write large batches through a memory-mapped view of
+    /// their file. Auto maps on a local disk and not on a network share, where the file server can keep a
+    /// mapped file held after the process is gone, so the next process cannot open it.
+    /// </summary>
+    public MemoryMapMode MemoryMapIndexFiles { get; set; } = MemoryMapMode.Auto;
 
     public bool FlushDiskOnEveryTransactionByDefault { get; set; } = false;
     public int ForceDiskFlushAfterActionCountLimit { get; set; } = 10000; // to reduce memory usage, but avoid flushing too often (latency)
@@ -138,7 +144,6 @@ public class SettingsLocal {
     /// </summary>
     public int TaskQueueSpeed { get; set; } = 90;
     public PersistedQueueStoreEngine PersistedQueueStoreEngine { get; set; } = PersistedQueueStoreEngine.Native;
-    public string? PersistedQueueStoreFolderPath { get; set; }
     /// <summary>
     /// How many batches of a task type may run at the same time, for the types that should not run as
     /// many as their runner asks for (<see cref="Relatude.DB.Tasks.ITaskRunner.MaxConcurrency"/>). A type that is
@@ -265,8 +270,7 @@ public class IndexEngineSettings {
     public Guid Id { get; set; }
     /// <summary>
     /// Which engine. The built-in ones are known by short name - see <see cref="IndexEngineTypes"/>:
-    /// value engines <c>Native</c> and <c>Sqlite</c>, text engines <c>Native</c>, <c>Sqlite</c> and
-    /// <c>Lucene</c>, vector engines <c>IVS</c> and <c>HNSW</c>. Anything else is taken as the full type
+    /// value and text engines <c>Native</c>, vector engines <c>IVS</c> and <c>HNSW</c>. Anything else is taken as the full type
     /// name of a custom engine, constructed with the engine's folder path as its only argument.
     /// </summary>
     public string? TypeName { get; set; }
@@ -286,16 +290,12 @@ public class IndexEngineSettings {
 public static class IndexEngineTypes {
     /// <summary>The built-in disk engine: the KV store for value indexes, the LSM text index for word indexes.</summary>
     public const string Native = "Native";
-    /// <summary>SQLite, value indexes as tables and word indexes as FTS5 tables. Needs the Relatude.DB.Plugins.Sqlite package.</summary>
-    public const string Sqlite = "Sqlite";
-    /// <summary>Lucene word indexes. Needs the Relatude.DB.Plugins.Lucene package.</summary>
-    public const string Lucene = "Lucene";
     /// <summary>The disk-based IVF vector index.</summary>
     public const string IVS = "IVS";
     /// <summary>The disk-based HNSW graph vector index.</summary>
     public const string HNSW = "HNSW";
-    public static readonly string[] ValueEngines = [Native, Sqlite];
-    public static readonly string[] TextEngines = [Native, Sqlite, Lucene];
+    public static readonly string[] ValueEngines = [Native];
+    public static readonly string[] TextEngines = [Native];
     public static readonly string[] VectorEngines = [IVS, HNSW];
     public static bool Is(string? typeName, string known) => string.Equals(typeName, known, StringComparison.OrdinalIgnoreCase);
 }
@@ -317,11 +317,16 @@ public class TaskConcurrencySettings {
 public enum PersistedQueueStoreEngine {
     Memory = 0,
     Native = 1,
-    Sqlite = 2,
 }
 public enum StateStoreEngine {
     Memory = 0,
     Native = 1,
+}
+public enum MemoryMapMode {
+    /// <summary>On a local disk, not on a network share.</summary>
+    Auto = 0,
+    On = 1,
+    Off = 2,
 }
 public enum FileStoreEngine {
     SingleFile = 0,

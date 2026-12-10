@@ -15,6 +15,21 @@ public static partial class LocalProject {
         return [.. found.Where(isWeb).OrderBy(p => p.Count(c => c == Path.DirectorySeparatorChar)).ThenBy(p => p, StringComparer.OrdinalIgnoreCase)];
     }
 
+    /// <summary>The one project a command works on: the one named, else the only one the folder could mean.</summary>
+    public static string Single(string folder, string? named) {
+        if (named is { Length: > 0 }) {
+            var path = Path.GetFullPath(named, folder);
+            if (Directory.Exists(path)) return Single(path, null);
+            return File.Exists(path) ? path : throw new UsageException("There is no project " + path + ".");
+        }
+        var candidates = Candidates(folder);
+        return candidates.Count switch {
+            0 => throw new CliException("There is no web project in " + folder + "."),
+            1 => candidates[0],
+            _ => throw new UsageException("There are several projects in " + folder + ": name one with --project. " + string.Join(", ", candidates.Select(c => Path.GetRelativePath(folder, c)))),
+        };
+    }
+
     static void walk(DirectoryInfo dir, int depth, List<string> found) {
         if (depth > 3 || found.Count > 50) return;
         IEnumerable<DirectoryInfo> subs;

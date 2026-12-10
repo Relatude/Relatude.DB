@@ -66,6 +66,8 @@ public static class Program {
         "insert" => WriteCommands.InsertAsync(args),
         "delete" => WriteCommands.DeleteAsync(args),
         "ui" => UiCommand.RunAsync(args),
+        "deploy" => DeployCommand.RunAsync(args),
+        "skills" => SkillsCommand.RunAsync(args),
         "version" => version(args),
         _ => throw new UsageException("Unknown command \"" + args.Command + "\". Run \"relatude help\" for the list."),
     };

@@ -215,6 +215,22 @@ public class AzureBlobIOProvider : IIOProvider {
         var blobName = getAndValidateBlobName(path);
         return openAppend(blobName, LockWait);
     }
+    // without the container's lock: a note is for the process holding it
+    public void WriteNote(string[] path, string text) {
+        var blobName = getAndValidateBlobName(path);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        Client.DeleteBlobIfExists(blobName);
+        Client.CreateAppendBlobIfNotExists(blobName);
+        Client.AppendBlock(blobName, bytes, bytes.Length, 0);
+    }
+    public string? ReadNote(string[] path) {
+        var blobName = getAndValidateBlobName(path);
+        var length = Client.GetProperties(blobName)?.ContentLength ?? 0;
+        if (length == 0 || length > 64 * 1024) return null;
+        var bytes = new byte[length];
+        Client.DownloadRange(blobName, 0, (int)length, bytes);
+        return System.Text.Encoding.UTF8.GetString(bytes);
+    }
     // reads never wait here: a file being written in this process is refused at once, and no other process can hold one
     public IReadStream OpenRead(string[] path, long position, TimeSpan openWait) => OpenRead(path, position);
     public IAppendStream OpenAppend(string[] path, TimeSpan openWait) {

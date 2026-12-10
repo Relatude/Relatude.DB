@@ -332,8 +332,7 @@ db.RollbackRevertWindow();          // discard everything since Begin — the ex
 // or db.CommitRevertWindow();      // keep everything
 ```
 
-Rollback inside a window is cheap (log truncation + reload, no index rebuild — except the SQLite
-index engine, which rebuilds). Without a window, `db.DeleteTransactionsAfter(ts)` reverts to any
+Rollback inside a window is cheap (log truncation + reload, no index rebuild). Without a window, `db.DeleteTransactionsAfter(ts)` reverts to any
 remembered `db.Timestamp`, even across restarts, at the cost of rebuilding whatever persisted state
 advanced past the point; pass `dryRun: true` to preview. From the outside, the CLI does the same:
 `ts=$(relatude timestamp)` … `relatude revert --after $ts --yes`. It is destructive and global

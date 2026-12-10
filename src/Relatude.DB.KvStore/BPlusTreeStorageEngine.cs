@@ -28,6 +28,12 @@ public sealed class BPlusTreeEngineOptions
     /// <see cref="Relatude.DB.Common.FileOpenRetry.DefaultTimeout"/>, zero for one attempt.
     /// </summary>
     public TimeSpan? FileLockTimeout { get; init; }
+
+    /// <summary>
+    /// Whether bulk write-outs may go through a memory-mapped view of the file. Null maps on a local disk
+    /// and not on a network share, where the file server can keep a mapped file held after the process is gone.
+    /// </summary>
+    public bool? MemoryMap { get; init; }
 }
 
 /// <summary>Commit-time hook for indexes that keep a value cache (see <see cref="ValueCache{TId,T}"/>).</summary>
@@ -199,7 +205,7 @@ public sealed class BPlusTreeStorageEngine : IStorageEngine, IDisposable
     {
         options ??= new BPlusTreeEngineOptions();
         ValueCacheEntries = options.ValueCacheEntries;
-        _pager = new Pager(path, options.PageCacheBytes, options.PendingWriteBytes, options.FileLockTimeout);
+        _pager = new Pager(path, options.PageCacheBytes, options.PendingWriteBytes, options.FileLockTimeout, options.MemoryMap);
         try
         {
             Meta meta = _pager.CurrentMeta;
@@ -472,6 +478,8 @@ public sealed class BPlusTreeStorageEngine : IStorageEngine, IDisposable
     }
 
     public long GetTotalDiskSpace() => _pager.IsMemoryOnly ? 0 : _pager.FileLength;
+    /// <summary>Whether the file is memory-mapped right now: only after a bulk write-out, and never with <see cref="BPlusTreeEngineOptions.MemoryMap"/> off.</summary>
+    public bool IsMemoryMapped => _pager.IsMapped;
 
     /// <summary>Bytes the engine holds in memory: cached pages plus pages published but not yet written out.</summary>
     public long GetMemoryUsage() => _pager.MemoryBytes;

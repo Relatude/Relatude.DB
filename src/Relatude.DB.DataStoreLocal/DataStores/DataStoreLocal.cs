@@ -125,6 +125,8 @@ public sealed partial class DataStoreLocal : IDataStore {
         _ioAutoBackup = bkup ?? _io;
         _ioLog = log ?? _io;
         _ioLog2 = secondaryLogIO ?? _io;
+        using var heldFiles = listenForHeldFiles();
+        noteInJournal("opening");
         // transcripts are conversions too (FileAdjustmentTranscript), made by the file-to-text provider the store is given later
         fileConverters = [.. (fileConverters ?? []), new NativeImageConverter(), new NativeVideoConverter(),
             new FileToText.TranscriptConverter(() => _analysisFileToText), new FileToText.TranscriptFormatConverter()];
@@ -200,7 +202,10 @@ public sealed partial class DataStoreLocal : IDataStore {
             _scheduler = new(this);
             _uploads = new(this);
             initialize();
-        } catch {
+            reportHeldFiles("While the database started", false);
+        } catch (Exception e) {
+            reportHeldFiles("The database could not start", true);
+            noteInJournal("failed to open: " + e.Message);
             Dispose(); // release resources
             throw;
         }
@@ -208,9 +213,8 @@ public sealed partial class DataStoreLocal : IDataStore {
     // Before the folder layout (data/state/backup/log) every file lived in the storage root. On
     // startup the old files are moved into their folders: the database log files, backups, the
     // state snapshot, index states, mapper dlls, queue files and the logger files. The moved state
-    // snapshot is then used at open, so the upgrade keeps the fast startup. (The ai cache and the
-    // sqlite queue live on the local disk outside the IO providers and are moved by the server
-    // layer.) Returns the log lines describing what was moved, to be logged once the logger exists.
+    // snapshot is then used at open, so the upgrade keeps the fast startup. (The ai cache lives on
+    // the local disk outside the IO providers and is moved by the server layer.) Returns the log lines describing what was moved, to be logged once the logger exists.
     List<string> moveLegacyFilesIntoFolders() {
         var log = new List<string>();
         // one listing of each provider's root, often the same provider; the patterns of the groups below never
@@ -345,20 +349,24 @@ public sealed partial class DataStoreLocal : IDataStore {
     public DataStoreState State => _state;
     void initialize() {
         _sets = new((long)(_settings.SetCacheSizeGb * 1024d * 1024d * 1024d));
-        _stateStore = _createStateStore?.Invoke() ?? new MemoryStateStore();
-        _guids = new(_stateStore.CreateGuidMap());
-        _addresses = new(_stateStore.CreateAddressMap());
         _definition = new(_sets, Datamodel, this);
-
-        Engines = _createIndexEngines?.Invoke() ?? IndexEngines.Empty;
-        if (_stateStore.Engine != null) Engines = Engines.WithStateEngine(_stateStore.Engine); // same transaction and durability protocol as the index engines
-        foreach (var engine in Engines.TransactionalEngines) {
-            if (engine.OpenRecoveryNotice is { } notice) logError(notice, null, null, isCritical: true);
-        }
+        // The log is locked first, and let go of last (see Dispose): whoever holds it is the one process running
+        // the database, so the files opened after it are held by no running database. One of them found held all
+        // the same is left behind and built again from the log (NativeKvOpenOptions.ReplaceHeldFileAfter).
         var fileKey = FileKeyUtility.WAL_GetLatestFileKey(_io);
         var io2 = _settings.SecondaryBackupLog ? _ioLog2 : null;
         var fileKey2 = _settings.SecondaryBackupLog ? FileKeyUtility.WAL_GetSecondaryFileKey() : null;
         _wal = new(fileKey, _definition, _io, updateNodeDataPositionInLogFile, io2, fileKey2);
+        using (Indexes.KvStore.NativeKvOpenOptions.Within(_settings.MemoryMapIndexFiles, holdsLog: true)) {
+            _stateStore = _createStateStore?.Invoke() ?? new MemoryStateStore();
+            Engines = _createIndexEngines?.Invoke() ?? IndexEngines.Empty;
+        }
+        _guids = new(_stateStore.CreateGuidMap());
+        _addresses = new(_stateStore.CreateAddressMap());
+        if (_stateStore.Engine != null) Engines = Engines.WithStateEngine(_stateStore.Engine); // same transaction and durability protocol as the index engines
+        foreach (var engine in Engines.TransactionalEngines) {
+            if (engine.OpenRecoveryNotice is { } notice) logCriticalNote(notice, journalOfOthers());
+        }
         _nodes = new(_definition, _settings, _wal, _stateStore.CreateSegmentMap(), _basicCounter);
         _relations = new(_definition);
         _index = new(_definition);
@@ -477,6 +485,7 @@ public sealed partial class DataStoreLocal : IDataStore {
     }
     internal bool IsWarmingIndexes { get { lock (_warmUpSync) return !_warmUpTask.IsCompleted; } }
     public void Open(bool throwOnBadLogFile = false, bool throwOnBadStateFile = false) {
+        using var heldFiles = listenForHeldFiles();
         var sw = Stopwatch.StartNew();
         _startedOpeningUtc = DateTime.UtcNow;
         _scheduler.Stop();
@@ -513,6 +522,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                     try { _index?.Dispose(); } catch { }
                     try { _wal?.Dispose(); } catch { }
                     try { Engines.Dispose(); } catch { }
+                    try { _stateStore?.Dispose(); } catch { }
                     initialize();
                     readState(throwOnBadStateFile, currentModelHash, activityId);
                     TaskQueue?.ReOpen();
@@ -526,6 +536,9 @@ public sealed partial class DataStoreLocal : IDataStore {
                 }
             }
         } finally {
+            var opened = _state == DataStoreState.Open;
+            reportHeldFiles(opened ? "While the database opened" : "The database could not open", !opened);
+            noteInJournal(opened ? "open, after " + sw.ElapsedMilliseconds.To1000N() + " ms" : "failed to open, in state " + _state);
             if (_state == DataStoreState.Error) Dispose();
             _openingActivityId = 0;
             DeRegisterActivity(activityId);
@@ -604,7 +617,9 @@ public sealed partial class DataStoreLocal : IDataStore {
         }
     }
     public void Dispose() {
-        try { _scheduler.Stop(); } catch { }
+        var noteClose = Interlocked.Exchange(ref _closeNoted, 1) == 0;
+        if (noteClose) noteInJournal("closing");
+        try { _scheduler?.Stop(); } catch { }
         // takes no store lock, so the warm-up would otherwise go on reading engines disposed below and
         // saving the facet-set sidecar after this returns:
         try { stopIndexWarmUp(); } catch { }
@@ -616,14 +631,17 @@ public sealed partial class DataStoreLocal : IDataStore {
         try { endRevertWindowAsCommitIfActive(); } catch { } // before the flush, so the engines become durable at the head
         try { if (_state == DataStoreState.Open) FlushToDisk(true, 0); } catch { }
         try { _index?.Dispose(); } catch { }
+        // before the log: a process that gets the log must find the files opened after it let go of
+        try { Engines.Dispose(); } catch { }
+        try { _stateStore?.Dispose(); } catch { }
         try { _wal?.Dispose(); } catch { }
         try { _logger?.Dispose(); } catch { }
         try { _ai?.Dispose(); } catch { }
-        try { Engines.Dispose(); } catch { }
-        try { _stateStore?.Dispose(); } catch { }
         try { TaskQueue?.Dispose(); } catch { }
         try { TaskQueuePersisted?.Dispose(); } catch { }
         if (_state == DataStoreState.Open) _state = DataStoreState.Disposed; // if in error state, do not change state
+        // the last thing written: on storage with a lock of its own, a write after the streams close would take it again
+        if (noteClose) noteInJournal("closed, letting go of its files");
         try { this._io.CloseAllOpenStreams(); } catch { }
         try { this._ioIndex.CloseAllOpenStreams(); } catch { } // its own provider when indexIO was passed; a stream left by a failed state save holds the file open
         try { this._ioAutoBackup.CloseAllOpenStreams(); } catch { }

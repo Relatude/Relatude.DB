@@ -13,7 +13,7 @@ namespace Relatude.DB.NodeServer.UI;
 /// A database has two queues and they are not interchangeable, so the page shows both rather than a
 /// single total: <see cref="IDataStore.TaskQueue"/> holds the task types that are cheap to lose and
 /// keeps them in memory only, while <see cref="IDataStore.TaskQueuePersisted"/> holds the ones that
-/// have to survive a restart (its own engine - native file or sqlite - is a setting). Which queue a
+/// have to survive a restart (its own engine is a setting). Which queue a
 /// task lands in is decided by its runner's PersistToDisk, never by the caller, which is why the type
 /// list says where each type goes.
 ///

@@ -63,19 +63,33 @@ internal sealed class AzureBlobContainerLock {
             client.CreateAppendBlobIfNotExists(BlobName);
             var proposedId = Guid.NewGuid().ToString(); // a retried acquire that already went through gets the lease back
             long sentAt = 0;
+            var path = client.ContainerUrl + "/" + BlobName;
+            var metUtc = DateTime.UtcNow;
+            const string held = "It is locked by a process that is running: the lock of one that stopped ends within 15 s. ";
             var id = Retry.Run(() => {
                 sentAt = Environment.TickCount64;
                 return client.AcquireLease(BlobName, LeaseSeconds, proposedId);
             }, isLeasedElsewhere, wait,
-                onWaitStarted: (_, _) => log("\"" + client.ContainerUrl + "\" is locked by another process, waiting up to "
-                    + wait.TotalSeconds.ToString("0") + " s for it to let go, or for its lock to end. "),
-                onWaitEnded: (attempts, elapsed) => log("\"" + client.ContainerUrl + "\" was let go of after "
-                    + elapsed.TotalSeconds.ToString("0.0") + " s, locked on attempt " + attempts + "."),
-                onExhausted: (err, _, elapsed) => new BlobLeasedException("\"" + client.ContainerUrl + "\" is locked by another process, which still held it after "
+                onWaitStarted: (_, err) => {
+                    metUtc = DateTime.UtcNow;
+                    log("\"" + client.ContainerUrl + "\" is locked by another process, waiting up to "
+                        + wait.TotalSeconds.ToString("0") + " s for it to let go, or for its lock to end. ");
+                    FileOpenRetry.Report(new FileLockEvent(path, metUtc, TimeSpan.Zero, 1, false, held, err.Message, Waiting: true));
+                },
+                onWaitEnded: (attempts, elapsed) => {
+                    log("\"" + client.ContainerUrl + "\" was let go of after "
+                        + elapsed.TotalSeconds.ToString("0.0") + " s, locked on attempt " + attempts + ".");
+                    FileOpenRetry.Report(new FileLockEvent(path, metUtc, elapsed, attempts, true, held, "The container's lock blob was leased."));
+                },
+                onExhausted: (err, attempts, elapsed) => {
+                    FileOpenRetry.Report(new FileLockEvent(path, metUtc, elapsed, attempts, false, held, err.Message));
+                    return leased(err, elapsed);
+                });
+            return new Lease(client, id, sentAt, renewInBackground);
+            BlobLeasedException leased(Exception err, TimeSpan elapsed) => new BlobLeasedException("\"" + client.ContainerUrl + "\" is locked by another process, which still held it after "
                     + elapsed.TotalSeconds.ToString("0") + " s. A process that stopped without letting go loses the lock within " + LeaseSeconds
                     + " s, so this one is still running: another instance of the application on the same storage, or the previous process of a "
-                    + "recycle that has not finished stopping. ", err, BlobName, false));
-            return new Lease(client, id, sentAt, renewInBackground);
+                    + "recycle that has not finished stopping. ", err, BlobName, false);
         }
         // LeaseAlreadyPresent, or LeaseIsBreakingAndCannotBeAcquired while a break with a period runs out
         static bool isLeasedElsewhere(Exception err) => err is AzureBlobRequestException { StatusCode: 409 } e

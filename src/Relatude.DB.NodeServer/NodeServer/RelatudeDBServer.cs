@@ -401,8 +401,10 @@ public partial class RelatudeDBServer {
         try {
             try { _licenseLogin?.Dispose(); } catch { } // no heartbeat on databases that are closing
             endAllRecovery(); // a recovery waiting for its next step would reopen a database behind the shutdown
+            stopHandoverTimer();
             logShutdown("Server stopping, flushing databases.");
             foreach (var container in GetContainers()) {
+                if (container.Store?.Datastore is DataStoreLocal local) local.NoteInProcessJournal("told to stop by the host");
                 if (!container.IsOpen()) continue;
                 var sw = Stopwatch.StartNew();
                 try {

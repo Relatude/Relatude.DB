@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Relatude.DB</RootNamespace>
     <AllowUnsafeBlocks>False</AllowUnsafeBlocks>
-    <Version>1.5.26.56</Version>
+    <Version>1.5.26.58</Version>
   </PropertyGroup>
 
     <ItemGroup>

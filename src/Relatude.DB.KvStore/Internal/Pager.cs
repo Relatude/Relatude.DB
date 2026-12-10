@@ -139,6 +139,10 @@ internal sealed class Pager : IPageSource, IDisposable
 
     public Meta CurrentMeta => _meta;
 
+    private readonly bool _memoryMap;
+    /// <summary>Whether the file is memory-mapped right now.</summary>
+    public bool IsMapped => _map is not null;
+
     /// <param name="path">
     /// Backing file for the database, or <c>null</c> for a memory-only engine that persists nothing
     /// and always starts empty (identical semantics to a freshly created file).
@@ -146,8 +150,11 @@ internal sealed class Pager : IPageSource, IDisposable
     /// <param name="cacheBytes"></param>
     /// <param name="pendingWriteBytes">Budget for published-but-unwritten pages; past it they are written out early (without becoming durable).</param>
     /// <param name="lockTimeout">How long to wait while another process holds the file; null for the default, zero for one attempt.</param>
-    public Pager(string? path, long cacheBytes, long pendingWriteBytes = 128L * 1024 * 1024, TimeSpan? lockTimeout = null)
+    /// <param name="memoryMap">Whether bulk write-outs may go through a memory-mapped view of the file; null for on a local disk, not on a network share.</param>
+    public Pager(string? path, long cacheBytes, long pendingWriteBytes = 128L * 1024 * 1024, TimeSpan? lockTimeout = null, bool? memoryMap = null)
     {
+        // on a network share the file server can keep a mapped file held after its process is gone
+        _memoryMap = memoryMap ?? (path is null || !NetworkStorage.IsNetworkFolder(Path.GetDirectoryName(Path.GetFullPath(path)) ?? path));
         Cache = new PageCache(cacheBytes, PageSize);
         _spillPages = (int)Math.Max(64, pendingWriteBytes / PageSize);
 
@@ -221,7 +228,7 @@ internal sealed class Pager : IPageSource, IDisposable
     /// </summary>
     private void EnsureMapped(long pagesNeeded)
     {
-        if (_mem is not null || Environment.Is64BitProcess == false)
+        if (_mem is not null || !_memoryMap || Environment.Is64BitProcess == false)
             return;
         MapState? current = _map;
         if (current is not null && current.Pages >= pagesNeeded)

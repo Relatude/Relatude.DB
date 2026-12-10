@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Relatude.DB.Cli.Commands;
 
 /// <summary>
-/// "relatude new --recipe": a project made by the new website wizard (services.relatude.com/start), which keeps the
+/// "relatude new --recipe": a project made by the new web application wizard (services.relatude.com/start), which keeps the
 /// wizard's answers as a recipe under a short code. The service makes the project of the recipe and hands it out as a
 /// zip, so the starters need not be in this tool. A recipe in a file (a project's relatude.json, or one an agent
 /// wrote) is sent to the service first, which checks it and keeps it under a code of its own.

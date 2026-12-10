@@ -12,7 +12,7 @@
 		<RootNamespace>Relatude.DB.Cli</RootNamespace>
 		<AssemblyName>relatude</AssemblyName>
 		<InvariantGlobalization>true</InvariantGlobalization>
-		<Version>1.5.26.56</Version>
+		<Version>1.5.26.58</Version>
 		<!-- Roslyn's messages in English alone: its translations were 2 MB of the package -->
 		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 		<PackAsTool>true</PackAsTool>
@@ -53,7 +53,6 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Relatude.DB.NodeServer\Relatude.DB.NodeServer.csproj" />
 		<ProjectReference Include="..\Relatude.DB.Providers\Relatude.DB.Providers.csproj" />
-		<!-- no SQLite or Lucene engine, which were three quarters of the package: a database set up with them is not opened -->
 	</ItemGroup>
 
 </Project>

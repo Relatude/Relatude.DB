@@ -17,14 +17,14 @@ namespace Relatude.DB.DataStores.Indexes;
 ///   persisted timestamp across all indexes to decide how far back to replay the WAL, so missing
 ///   this call causes silent full replays (or, worse, an index that claims to be current when it
 ///   is not). The base guarantees the call happens; engines never think about it. Engines whose
-///   indexes carry their own persisted timestamps (e.g. Lucene commit data) simply never register
+///   indexes carry their own persisted timestamps (the disk text index) simply never register
 ///   an index as just-created.</item>
 ///   <item>The add/remove queue lifecycle of the <see cref="OptimizedValueIndex{T}"/> /
 ///   <see cref="OptimizedWordIndex"/> wrappers the engine hands out. A queued remove only exists in
 ///   memory: it must be executed against the backend before every commit (otherwise the commit
 ///   durably records a timestamp that covers a remove it does not contain, and the later lazy
 ///   dequeue would mutate the backend outside any transaction). It must also be executed on
-///   rollback: non-transactional backends (e.g. Lucene) are not covered by
+///   rollback: non-transactional backends (the disk text index) are not covered by
 ///   <see cref="RollbackTransactionCore"/>, so for them the queued remove is the compensating
 ///   operation of the reversal actions that already ran; for transactional backends the extra
 ///   remove lands in the transaction that is rolled back right after, which is harmless.</item>
@@ -104,7 +104,7 @@ public abstract class IndexEngineBase : IIndexEngine {
     public void RollbackTransaction() {
         if (!_inTransaction) throw new InvalidOperationException("No transaction is currently active.");
         // Execute (not discard) queued removes: the reversal actions that ran before this call may
-        // have queued a compensating remove, and non-transactional backends (e.g. Lucene) are not
+        // have queued a compensating remove, and non-transactional backends (the disk text index) are not
         // undone by RollbackTransactionCore — dropping the remove would leave a phantom document.
         // For transactional backends the remove lands in the transaction rolled back below: harmless.
         foreach (var q in _indexQueues.Values) {

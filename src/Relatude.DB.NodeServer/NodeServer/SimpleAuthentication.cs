@@ -167,7 +167,7 @@ public class SimpleAuthentication(RelatudeDBServer server) {
         }
         if (string.IsNullOrEmpty(username) // empty username is not allowed
             || string.IsNullOrEmpty(password) // empty password is not allowed
-            || username.ToLower() != settings.MasterUserName // case insensitive, only one master user supported
+            || !string.Equals(username, settings.MasterUserName, StringComparison.OrdinalIgnoreCase) // only one master user supported
             || password != settings.MasterPassword // password must match 100%
             ) {
             _ipWall.RegisterFailedAttempt(requestIP); // register failed attempt for this IP

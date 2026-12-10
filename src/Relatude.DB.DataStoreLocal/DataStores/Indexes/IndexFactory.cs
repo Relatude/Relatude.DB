@@ -29,7 +29,7 @@ internal static class IndexFactory {
     // and empty, so the open reads the whole log into it, as for a property newly indexed, and the engine drops the
     // old one (DeleteUnopenedIndexes). By the former ids alone, not the types reading them, so a new subtype of a type
     // with a former property, whose nodes hold nothing under it, makes nothing again. A property no former id is read
-    // as keeps the key it always had; letters, digits and '_' only, as an SQLite table is named by the key.
+    // as keeps the key it always had; letters, digits and '_' only, as an engine may name files or tables by the key.
     static string formerIdsKey(Property property) {
         var formerIds = new SortedSet<Guid>();
         foreach (var type in property.Definition.Datamodel.NodeTypes.Values) {

@@ -16,7 +16,7 @@ How a model gets from your C# into a running engine, and what has to be configur
 
 ## Targets
 
-.NET 11+. The engine runs in-process or server-hosted. `Relatude.DB.Server` is the package that ships the server and the admin UI; plugin packages exist for Azure, Lucene and Sqlite (`Relatude.DB.Plugins.Azure` / `.Lucene` / `.Sqlite`).
+.NET 11+. The engine runs in-process or server-hosted. `Relatude.DB.Server` is the package that ships the server and the admin UI; a plugin package exists for Skia (`Relatude.DB.Plugins.Skia`).
 
 Because the project is pre-1.0, check the current package list on the repo rather than trusting a hard-coded list here: https://github.com/Relatude/Relatude.DB
 

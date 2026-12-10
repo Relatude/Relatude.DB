@@ -358,6 +358,55 @@ public static class Help {
             --from <address>        the Relatude service (default: https://services.relatude.com)
         {globalOptions}
         """,
+        ["deploy"] = $"""
+        relatude deploy [folder] [options]
+
+          Deploys a site to Relatude hosting with nothing asked, for a build pipeline, a terminal or an
+          agent: it runs dotnet publish in Release, zips the output, sends it to an app and follows the
+          deployment until the site is live. The local database is not sent.
+
+            relatude deploy                    (the web project in the current folder)
+            relatude deploy ./MySite --app my-site
+            relatude deploy --source           (send the source, and let the service build it)
+
+          What it deploys with is read from the environment, never from the command line:
+            RELATUDE_DEPLOY_TOKEN   a deploy token of the app, made in the portal on the app's Deploy
+                                    page. It is for that one app, so --app is not needed.
+          Without it, the personal key "relatude ui" keeps is used, and the app is the one named by
+          --app or RELATUDE_APP, else the one the project was last published to from "relatude ui".
+
+          Options:
+            --app <name|id>         the app's short name or id
+            --project <path>        the .csproj, when the folder has several web projects
+            --source                send the files of the folder for the service to build, leaving
+                                    out bin, obj, node_modules, .git and the database's folders
+            --no-wait               end when the service has taken the zip, without following it
+            --from <address>        the Relatude service (default: https://services.relatude.com)
+          With --json the result is one object: state, app, deployment, address, warnings, error.
+          Exit code 0 when the deployment is live (or taken, with --no-wait), 1 when it failed.
+        {globalOptions}
+        """,
+        ["skills"] = $"""
+        relatude skills [folder] [options]
+
+          Brings the project's AI agent skills up to date with the Relatude packages it references. The
+          packages carry the skills (the guides an agent such as Claude Code or Codex reads before it
+          writes code on Relatude), so after an upgrade the agent's guide is that of the new version.
+          Run "dotnet restore" first: the packages are found through the restored project.
+
+            relatude skills                    (the project in the current folder)
+            relatude skills --check            (change nothing: exit code 1 when a skill is behind)
+
+          Skills go to .claude/skills and .agents/skills, whichever the folder has; a folder with
+          neither gets those of the agents it is set up for (CLAUDE.md, AGENTS.md), else both. A skill
+          no package carries is left alone.
+
+          Options:
+            --check                 report only, and exit 1 when a skill is missing or differs
+            --references            also copy the reference files a skill comes with
+            --project <path>        the .csproj, when the folder has several web projects
+        {globalOptions}
+        """,
     };
 
     /// <summary>Whether there is help for this command, so a caller knows what to suggest.</summary>
@@ -407,6 +456,8 @@ public static class Help {
           delete        delete nodes by id
           version       print the Relatude.DB version
           ui            open the tool in the browser: publish a site to Relatude hosting
+          deploy        publish a site to Relatude hosting from a pipeline or a terminal
+          skills        bring the project's AI agent skills up to date with its packages
           help <command>, help all
 
         A database is named by its relatude.db.json, a datamodel by the code it lives in:

@@ -114,7 +114,7 @@ package and changing a few calls. Facts that shape the code:
   front matter) say the same; edit one, edit the other. The manual's Part VII, Websites (chapters 37–47), is the full
   guide. Manuals describe the current state only.
 
-## relatude ui (`src/Relatude.DB.Console/Ui/`, `Commands/UiCommand.cs`)
+## relatude ui and relatude deploy (`src/Relatude.DB.Console/Ui/`, `Commands/UiCommand.cs`, `Commands/DeployCommand.cs`)
 
 The tool as a page in the browser; for now it publishes a project to Relatude hosting. Facts that shape the code:
 
@@ -131,7 +131,67 @@ The tool as a page in the browser; for now it publishes a project to Relatude ho
   with the files at the root and forward slashes, leaving out `Relatude.Data`, `Relatude.Data.Temp` and
   `relatude.db`, checks the size against the service's `maxUploadMegabytes`, posts it to
   `/api/hosting/apps/{id}/deployments` with the personal key, and follows the deployment's operation
-  (`/api/hosting/operations/{id}`) until it succeeds or fails. It sends built output, not source, as hosting's
-  build job is not set up. The page polls the job every 700 ms and changes the progress in place.
+  (`/api/hosting/operations/{id}`) until it succeeds or fails. The page polls the job every 700 ms and changes
+  the progress in place. `PublishOptions` is how the command line runs it: `Source` zips the folder's files
+  (`ZipSource`: not `bin`, `obj`, `node_modules`, `.git`, the database's folders) with the project's path in it for
+  the service to build, `Follow` false ends once the zip is taken, `OnLine` is told each line of the log, and
+  `Completion` ends with the job.
+- **relatude deploy** (`Commands/DeployCommand.cs`) is the same job with no page and nothing asked, for a pipeline, a
+  terminal or an agent. The credential is `RELATUDE_DEPLOY_TOKEN`, else the personal key the page keeps; never an
+  option, as a command line is in a process list and a CI log. A deploy token (`rdbd_…`, `HostingClient.IsDeployToken`)
+  is for one app and has routes of its own on the service (`GET|POST /api/hosting/deploy`,
+  `GET /api/hosting/deploy/operations/{id}`), so the app is the one the service names; a personal key needs `--app`,
+  `RELATUDE_APP` or the app the page last published the project to. `HostingClient.UploadAsync` answers a
+  `TakenDeployment` whichever it was sent with. Progress is `Output.Info` (stderr), the result stdout, the exit code
+  1 unless the deployment succeeded.
+- **relatude skills** (`Commands/SkillsCommand.cs`) copies the AI agent skills of the packages a project references
+  into the project. It reads the restored project's `obj/project.assets.json` (`libraries` of type `package`, under
+  each of `packageFolders`) and takes each package's `skill` folder: `skill/SKILL.md` is the package's own skill,
+  named by its front matter's `name`, and `skill/<name>/SKILL.md` one more (`Relatude.DB.Server` carries
+  `relatude-db` and `relatude-web`, by the nuspec in the CMS repository; `Relatude.DB.CMS` its own, `relatude-mcp`,
+  `relatude-scriban` and `relatude-scripting`). A name becomes a folder, so only lower-case letters, digits and
+  hyphens are taken. It writes to `.claude/skills` and `.agents/skills`, whichever exist, else by `CLAUDE.md` and
+  `AGENTS.md`, else both; `--check` writes nothing and exits 1 when one is missing or differs; `--references` adds
+  the files beside a skill. A project that references projects, as the sites of these repositories do, has none.
 - **Hosting's API** is the license server's (Relatude.DB.Services, `Hosting/HostingUserEndpoints.cs`); its answers
-  are handed on to the page as JSON. Tested against a stand-in of that API, not the real service.
+  are handed on to the page as JSON. Both commands were tested against a stand-in of that API; the service's own
+  side of the deploy routes is tested in its repository (`HostingUserTests`). `relatude deploy` with a deploy token
+  deployed a site to the real service from GitHub Actions on 9 Dec 2026; `--source` and the page have run against
+  the stand-in alone.
+
+## Opening while another process holds the files
+
+A host that starts the new process before it has stopped the old one (Azure App Service's overlapped recycle) makes
+two processes meet at a database's files. Facts that shape the code (tests: `HeldFilesTests`, `ServerHandoverTests`
+in the CMS repository's `Relatude.DB.Tests`):
+
+- **The log is locked first and let go of last.** `DataStoreLocal.initialize()` makes the `WALFile` before the state
+  store and the index engines, and `Dispose()` disposes those before the log. So a process that has the log finds
+  the files opened after it held by no running database. Keep that order.
+- **A held index or state file is replaced, not waited for.** `NativeKvFileRecovery.Open` with
+  `NativeKvOpenOptions.ReplaceHeldFileAfter` (3 s, `HeldFileWait`) starts the next generation of the file beside it
+  (`nativekv.2.db`, `state.2.db`; `FileKeyUtility.IndexEngine_GenerationFileKey`), empty, which the store fills from
+  the log; the highest generation is the one in use, and an open deletes the lower ones it can. A database gives its
+  engines the options through `NativeKvOpenOptions.Within` (an `AsyncLocal`) around its factories, so an engine made
+  by anyone inside `initialize()` gets them; an engine opened by itself waits as before. The text and vector index
+  files still wait.
+- **Memory mapping.** `Pager` maps its file only for bulk write-outs, and not at all on a network share
+  (`NetworkStorage.IsNetworkPath`: UNC, a network drive, App Service's `%HOME%`, cifs/nfs/fuse mounts; unknown counts
+  as a share) unless `BPlusTreeEngineOptions.MemoryMap` says. `SettingsLocal.MemoryMapIndexFiles` (Auto, On, Off) is
+  the database's say for its index engine and state store; the service caches follow the disk.
+- **What is said.** `FileOpenRetry.Listen` hands every held file an open meets to a listener (`FileLockEvent`; one
+  with `Waiting` when a wait begins); `DataStoreLocal` collects them in its constructor and in `Open` and writes one
+  critical log entry (`DataStoreLocal.HeldFiles.cs`), a failed open's once an hour a file. An engine's
+  `OpenRecoveryNotice` is logged as critical with the same details. `ProcessJournal` (`logs/process.journal.txt`)
+  holds a line per process for opening, open, told to stop, closing and closed, which those entries quote.
+- **Handover** (`RelatudeDBServer.Handover.cs`, server setting `HandOverToNewerProcess`, on by default): before a
+  container opens, `TakeOverIfHeld` tries the log; held, it writes a `HandoverRequest` beside it
+  (`data/handover.request.txt`, `IIOProvider.WriteNote`, which on blob storage goes past the container's lock) and
+  waits up to 15 s. The process holding the database polls for one (2 s on disk, 6 s on other storage), writes its
+  critical log entry and journal line, then closes the container and keeps it closed. A process refuses for two
+  minutes after it took a database over. A request from before a process opened is not for it, and the opener
+  deletes the request.
+- **Nothing is written to the storage after a store's streams are closed.** On blob storage any append takes the
+  container's lease, which is let go of only in `CloseAllOpenStreams`: a line written after it would hold the
+  container for as long as the process lives. The journal's last line and the handover's entries are written before
+  the close for that reason.

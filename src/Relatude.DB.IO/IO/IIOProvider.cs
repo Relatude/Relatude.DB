@@ -18,6 +18,22 @@ public interface IIOProvider {
     /// <summary>As <see cref="OpenAppend(string[])"/>, waiting at most <paramref name="openWait"/> while the file, or
     /// the storage, is held elsewhere (zero: one attempt).</summary>
     IAppendStream OpenAppend(string[] path, TimeSpan openWait) => OpenAppend(path);
+    /// <summary>
+    /// Writes a small text file in place of what was there, whatever lock another process holds on the storage:
+    /// a note to that process, such as the request to hand the database over.
+    /// </summary>
+    void WriteNote(string[] path, string text) {
+        DeleteFileIfItExists(path);
+        using var stream = OpenAppend(path, TimeSpan.FromSeconds(1));
+        stream.WriteUTF8StringNoLengthPrefix(text);
+    }
+    /// <summary>The note at the path, or null when there is none.</summary>
+    string? ReadNote(string[] path) {
+        var size = GetFileSizeOrZeroIfUnknown(path);
+        if (size == 0 || size > 64 * 1024) return null;
+        using var stream = OpenRead(path, 0, TimeSpan.Zero);
+        return stream.ReadUTF8StringNoLengthPrefix((int)stream.Length);
+    }
     bool Exists(string[] path);
     bool DoesNotExistOrIsEmpty(string[] path);
     void DeleteFileIfItExists(string[] path);

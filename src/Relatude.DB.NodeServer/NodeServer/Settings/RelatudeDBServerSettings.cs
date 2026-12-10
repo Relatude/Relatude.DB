@@ -72,6 +72,9 @@ public class RelatudeDBServerSettings {
     public Guid DefaultStoreId { get; set; }
     public bool AutoRecovery { get; set; } = true;
     public bool AutoRecoveryRestartsProcess { get; set; } = false;
+    /// <summary>A process that finds a database held by another asks it to let go, and a process asked so closes the
+    /// database: the newest process is the one that has it. Off neither asks nor answers. Read each time.</summary>
+    public bool HandOverToNewerProcess { get; set; } = true;
     /// <summary>ASP.NET's error page, with the exception and its stack, for any request in the application that fails -
     /// to every visitor, so only while finding a fault. Read on each request.</summary>
     public bool ShowErrorsInBrowser { get; set; } = false;

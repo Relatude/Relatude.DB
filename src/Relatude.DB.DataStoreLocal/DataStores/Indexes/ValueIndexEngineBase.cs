@@ -4,7 +4,7 @@ using Relatude.DB.DataStores.Sets;
 namespace Relatude.DB.DataStores.Indexes;
 
 /// <summary>
-/// Base class for <see cref="IValueIndexEngine"/> implementations (SQLite, the native KV store).
+/// Base class for <see cref="IValueIndexEngine"/> implementations (the native KV store).
 /// The cross-cutting orchestration (transaction guard, first-commit protocol, queue lifecycle,
 /// WAL-id/timestamp/reset rules) lives in <see cref="IndexEngineBase"/>; this class owns the
 /// value/array index opening: it applies the add/remove optimization wrappers and registers their

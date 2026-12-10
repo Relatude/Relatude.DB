@@ -66,7 +66,7 @@ internal class StringProperty : ValueProperty<string>, IPropertyContainsValue, I
     protected override void WriteValue(string v, IAppendStream stream) => stream.WriteString(v);
     /// <summary>Whether the words of this property can be counted over a set of nodes: it has to be
     /// indexed by words, and the engine holding that index has to be one that can walk its terms
-    /// (the memory trie and the native text index; not Lucene, not SQLite).</summary>
+    /// (the memory trie and the native text index).</summary>
     public bool CanCountWords(QueryContext ctx) => IndexedByWords && GetWordIndex(ctx) is IWordCountIndex { CanCountWords: true };
     public bool TryCountWords(IdSet ids, WordCountOptions options, QueryContext ctx, out WordCountSet words) {
         if (IndexedByWords && GetWordIndex(ctx) is IWordCountIndex counter && counter.CanCountWords) {

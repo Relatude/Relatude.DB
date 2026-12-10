@@ -192,7 +192,7 @@ start by convention, so keep only models there. The database itself lives in
 `Relatude.Data/` and is never committed; `Relatude.Settings/` is.
 Everything else has a sensible default, and the file is normally written by the admin
 UI at `/relatude.db` (datamodel sources, file storage, backups, indexing, Azure blob,
-Lucene, AI provider) rather than by hand.
+AI provider) rather than by hand.
 
 Worth one sentence when setup comes up: a `RelatudeDB` section in standard configuration
 (appsettings.json, `appsettings.{Environment}.json`, environment variables, user secrets)

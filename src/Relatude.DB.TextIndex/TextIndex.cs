@@ -28,7 +28,7 @@ namespace Relatude.DB.DataStores.Indexes;
 /// What stays permanently in memory is O(unique words / documents), not O(text): the skip levels
 /// and the per-document word counts BM25 needs.</para>
 ///
-/// <para><b>Durability.</b> Like the Lucene-backed index, this index carries its own persisted
+/// <para><b>Durability.</b> This index carries its own persisted
 /// position: the manifest records the live segments together with the timestamp and WAL file id
 /// they correspond to, and is replaced atomically after the segments are fsynced. On open, a
 /// missing, corrupt or foreign-WAL manifest resets the index to empty (position 0), and the

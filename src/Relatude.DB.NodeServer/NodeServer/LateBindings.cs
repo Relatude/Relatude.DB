@@ -50,19 +50,12 @@ public static class LateBindings {
     public static IValueIndexEngine CreateValueIndexEngine(IndexEngineSettings engine, string engineFolder) {
         var bytes = engine.MaxMemoryUsageInBytes;
         if (IndexEngineTypes.Is(engine.TypeName, IndexEngineTypes.Native)) return new NativeKvIndexStore(engineFolder, null, bytes);
-        if (IndexEngineTypes.Is(engine.TypeName, IndexEngineTypes.Sqlite)) return CreateSqliteIndexStore(engineFolder, bytes);
         return createCustom<IValueIndexEngine>(engine, engineFolder, "value", IndexEngineTypes.ValueEngines);
     }
-    /// <summary>The engine behind a text index engine entry, writing below <paramref name="engineFolder"/>.
-    /// For SQLite, prefer <see cref="CreateSqliteIndexStore"/> shared with the value engine when both are
-    /// SQLite, so all index data commits in one SQLite transaction (see <see cref="NodeStoreContainer"/>).</summary>
+    /// <summary>The engine behind a text index engine entry, writing below <paramref name="engineFolder"/>.</summary>
     public static ITextIndexEngine CreateTextIndexEngine(IndexEngineSettings engine, string engineFolder) {
         var bytes = engine.MaxMemoryUsageInBytes;
         if (IndexEngineTypes.Is(engine.TypeName, IndexEngineTypes.Native)) return new TextIndexEngine(engineFolder, new TextIndexOptions { MaxCacheBytes = bytes });
-        if (IndexEngineTypes.Is(engine.TypeName, IndexEngineTypes.Sqlite)) return (ITextIndexEngine)CreateSqliteIndexStore(engineFolder, bytes);
-        if (IndexEngineTypes.Is(engine.TypeName, IndexEngineTypes.Lucene)) {
-            return create<ITextIndexEngine>("Relatude.DB.DataStores.Indexes.LuceneTextIndexEngine", "Relatude.DB.Lucene", "Relatude.DB.Plugins.Lucene", [engineFolder, bytes]);
-        }
         return createCustom<ITextIndexEngine>(engine, engineFolder, "text", IndexEngineTypes.TextEngines);
     }
     /// <summary>The engine behind a vector index engine entry, writing below <paramref name="engineFolder"/>.</summary>
@@ -76,10 +69,6 @@ public static class LateBindings {
         }
         return createCustom<ISemanticIndexEngine>(engine, engineFolder, "vector", IndexEngineTypes.VectorEngines);
     }
-    /// <summary>The SQLite engine, which serves value indexes and FTS5 word indexes from one database.</summary>
-    public static IValueIndexEngine CreateSqliteIndexStore(string engineFolder, long maxMemoryBytes) {
-        return create<IValueIndexEngine>("Relatude.DB.DataStores.Indexes.SqliteIndexStore", "Relatude.DB.Sqlite", "Relatude.DB.Plugins.Sqlite", [engineFolder, maxMemoryBytes]);
-    }
     static T createCustom<T>(IndexEngineSettings engine, string engineFolder, string kind, string[] known) {
         if (string.IsNullOrWhiteSpace(engine.TypeName)) throw new Exception("The " + kind + " index engine " + engine.Id + " has no TypeName. Use one of " + string.Join(", ", known) + " or the full type name of a custom engine. ");
         try {
@@ -90,12 +79,6 @@ public static class LateBindings {
         }
     }
 
-    public static IQueueStore CreateSqliteQueueStore(string queuePath) {
-        return create<IQueueStore>("Relatude.DB.Tasks.SqliteQueueStore", "Relatude.DB.Sqlite", "Relatude.DB.Plugins.Sqlite", [queuePath]);
-    }
-    public static IEmbeddingCache CreateSqlLiteEmbeddingCache(string? filePath) {
-        return create<IEmbeddingCache>("Relatude.DB.AI.SqlLiteEmbeddingCache", "Relatude.DB.Sqlite", "Relatude.DB.Plugins.Sqlite", [filePath]);
-    }
     /// <summary>
     /// The AI provider a database uses. The hosted Relatude service charges the installation's license,
     /// so it is given <paramref name="licenseApiKey"/>, the installation's own key, which it sends before

@@ -7,8 +7,8 @@ namespace Relatude.DB.DataStores.Indexes;
 /// individually, so the orchestration (transaction cycle, WAL binding, replay checkpoints,
 /// maintenance fan-out) is written once.
 ///
-/// <para>Engines are de-duplicated by reference: a dual-role backend (e.g. SQLite serving both
-/// value and FTS5 word indexes from one connection) is registered under several ids but receives
+/// <para>Engines are de-duplicated by reference: a dual-role backend (serving both value and word
+/// indexes from one store) is registered under several ids but receives
 /// each lifecycle call exactly once, keeping its single-transaction atomicity.</para>
 ///
 /// <para>Cross-engine atomicity is deliberately not required. After a crash, engines may be at
@@ -170,7 +170,7 @@ public sealed class IndexEngines : IDisposable {
     /// leaving phantom transactions in it. Meant to be called on a freshly created engine set (no
     /// indexes opened, nothing published in memory), where <see cref="IIndexEngine.GetTimestamp"/>
     /// is the durable position by construction. Engines whose fresh instance cannot know its
-    /// position before its indexes are opened (e.g. Lucene reports 0) are simply not reset here —
+    /// position before its indexes are opened (they report 0) are simply not reset here —
     /// the startup divergence check catches them and forces the full rebuild instead. Semantic
     /// engines carry no engine-level timestamp and are covered by the same startup check.
     /// Returns the names of the engines that were reset.
