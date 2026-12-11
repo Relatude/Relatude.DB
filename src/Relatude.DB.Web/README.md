@@ -109,7 +109,8 @@ public interface IArticle : IPage {
   pages made below the page. Web only keeps them: whatever makes a page gives it those groups, as Relatude.CMS does.
 - `ISite` is a page that is also a site, a collection of the database that can name its cultures. It has a
   `StartPage` (a `Reference<IPage>`), a `PrimaryDomain` and `SecondaryDomains` (`IDomain` nodes, each with a `Host`),
-  which decide what "/" shows. `IInstallation`, one node in a database, names the `DefaultSite`. `IBlocks` is the
+  which decide what "/" shows. `IInstallation`, one node in a database, names the `DefaultSite`; it is settings and no
+  page (`[Node(NoPreview = true, NoCultures = true, NoRevisions = true)]`). `IBlocks` is the
   base of block types, the inner nodes a page lists in an embedded property.
 - `ITemplate` and its kinds, `IRazorViewTemplate`, `IMvcControllerTemplate` and `IRazorPageTemplate`, are templates as
   data: a page may name one.
@@ -117,7 +118,9 @@ public interface IArticle : IPage {
   written) or `Email` and `Password`, Relatude.DB's `PasswordValue`: hashed when set, checked with
   `user.Password.Verify(typed)`, never sent out of the server.
 - `IItem` and `IPage` are abstract (`[Node(Abstract = true)]`): content is of a type inheriting them. Mark a site's own
-  bases the same way, and a type whose nodes only live inside another node `[Node(InnerNode = true)]`.
+  bases the same way, and a type whose nodes only live inside another node `[Node(InnerNode = true)]`. A type whose
+  nodes are settings, never a page, says `NoPreview`, `NoCultures` and `NoRevisions`: an editing interface then shows
+  no preview, no site or language and no versions for it.
 - `[Node(Title = "Article", Description = "A story with a picture.", Icon = "lucide:newspaper")]` names and describes a
   type for editors. Pin a site's types with `[Node(Id = "…")]`, as an unpinned id comes from the full name.
 

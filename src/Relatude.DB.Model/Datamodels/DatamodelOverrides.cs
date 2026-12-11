@@ -149,6 +149,15 @@ public sealed class NodeTypeOverride {
     /// <summary>Whether a node of the type only lives inside another node's embedded property (<see cref="NodeTypeModel.IsInnerNode"/>): this type's alone.</summary>
     [OverrideScope(OverrideScope.ThisType), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? IsInnerNode { get; set; }
+    /// <summary>Whether nodes of the type are not shown as pages of their own (<see cref="NodeTypeModel.NoPreview"/>), which the types inheriting from it follow.</summary>
+    [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? NoPreview { get; set; }
+    /// <summary>Whether nodes of the type are written in no language (<see cref="NodeTypeModel.NoCultures"/>), which the types inheriting from it follow.</summary>
+    [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? NoCultures { get; set; }
+    /// <summary>Whether nodes of the type have no versions (<see cref="NodeTypeModel.NoRevisions"/>), which the types inheriting from it follow.</summary>
+    [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? NoRevisions { get; set; }
     /// <summary>The icon the type is shown with (<see cref="NodeTypeModel.Icon"/>), which the types inheriting from it without one of their own show too.</summary>
     [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Icon { get; set; }

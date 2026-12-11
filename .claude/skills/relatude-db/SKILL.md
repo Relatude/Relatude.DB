@@ -159,7 +159,7 @@ Without an explicit id the engine hashes the type's full name, so renaming a typ
 public interface IOrganizer { /* ... */ }
 ```
 
-`BoolValue` is tri-state: `Default` (engine decides), `True`, `False`. `[Node]` also takes `MinNoInstances` / `MaxNoInstances`, and what may be made of the type: `Abstract = true` (no node is of the type itself, only of the types inheriting from it; an `abstract class` is abstract without saying so) and `InnerNode = true` (a node of it only lives inside another node's embedded property). The store refuses an insert that breaks either; nodes stored before stay. Each is the type's own, not inherited, and changing it rebuilds nothing.
+`BoolValue` is tri-state: `Default` (engine decides), `True`, `False`. `[Node]` also takes `MinNoInstances` / `MaxNoInstances`, and what may be made of the type: `Abstract = true` (no node is of the type itself, only of the types inheriting from it; an `abstract class` is abstract without saying so) and `InnerNode = true` (a node of it only lives inside another node's embedded property). The store refuses an insert that breaks either; nodes stored before stay. Each is the type's own, not inherited, and changing it rebuilds nothing. Three more say a type's nodes are settings rather than content, for an editing interface to go by: `NoPreview = true` (no page, so no preview or address), `NoCultures = true` (the same in every language: no site or language) and `NoRevisions = true` (one version: no drafts or publishing). A type has one when it or a type it inherits from says so (`NodeTypeModel.HasNoPreview`, `HasNoCultures`, `HasNoRevisions`); the database refuses nothing by them, Relatude.CMS keeps to them, and changing one rebuilds nothing.
 
 ## Properties: `Indexed` is the flag that matters
 

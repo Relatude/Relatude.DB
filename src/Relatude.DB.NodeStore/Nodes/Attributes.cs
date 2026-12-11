@@ -79,6 +79,24 @@ public class NodeAttribute : Attribute {
     /// property. Changing it rebuilds nothing.
     /// </summary>
     public bool InnerNode { get; set; }
+    /// <summary>
+    /// Nodes of this type are not shown as pages of their own, such as an installation's settings: an interface built
+    /// on the model, such as a CMS, offers no preview of one and no address for it. The types inheriting from it have
+    /// it too. Changing it rebuilds nothing.
+    /// </summary>
+    public bool NoPreview { get; set; }
+    /// <summary>
+    /// Nodes of this type are written in no language, the same in every culture: an interface built on the model offers
+    /// no language or site to choose and no language versions, and makes its nodes in no culture. The types inheriting
+    /// from it have it too. Changing it rebuilds nothing.
+    /// </summary>
+    public bool NoCultures { get; set; }
+    /// <summary>
+    /// Nodes of this type have no versions: no drafts and nothing to publish, what is saved is what there is. An
+    /// interface built on the model offers no versions of one. The types inheriting from it have it too. Changing it
+    /// rebuilds nothing.
+    /// </summary>
+    public bool NoRevisions { get; set; }
 }
 /// <summary>
 /// Overrides attributes of a property this type inherits, for this type and the types inheriting from

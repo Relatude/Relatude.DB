@@ -127,6 +127,9 @@ internal static class BuildUtils {
         // what may be made: an abstract class is abstract whatever the attribute says (an interface is abstract to .NET too)
         c.IsAbstract = nodeAttr.Abstract || (type.IsClass && type.IsAbstract);
         c.IsInnerNode = nodeAttr.InnerNode;
+        c.NoPreview = nodeAttr.NoPreview;
+        c.NoCultures = nodeAttr.NoCultures;
+        c.NoRevisions = nodeAttr.NoRevisions;
         if (nodeAttr.InstantTextIndexing != BoolValue.Default) c.InstantTextIndexing = nodeAttr.InstantTextIndexing == BoolValue.True;
         if (nodeAttr.History != BoolValue.Default) c.History = nodeAttr.History == BoolValue.True;
         if (nodeAttr.SemanticIndex != BoolValue.Default) c.SemanticIndex = nodeAttr.SemanticIndex == BoolValue.True;

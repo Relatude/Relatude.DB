@@ -130,6 +130,9 @@ public static class SchemaView {
             t.Hidden,
             t.IsInnerNode,
             t.IsAbstract,
+            NoPreview = t.HasNoPreview,
+            NoCultures = t.HasNoCultures,
+            NoRevisions = t.HasNoRevisions,
             IdMember = t.NameOfPublicIdProperty,
             AddressMember = t.NameOfAddressProperty,
             MetaMember = t.NameOfMetaProperty,
@@ -313,6 +316,9 @@ public static class SchemaView {
         if (t.Hidden) yield return "hidden";
         if (t.IsAbstract) yield return "abstract";
         if (t.IsInnerNode) yield return "embedded only";
+        if (t.HasNoPreview) yield return "no preview";
+        if (t.HasNoCultures) yield return "no cultures";
+        if (t.HasNoRevisions) yield return "no revisions";
         if (t.MinNoInstances != int.MinValue) yield return "min " + t.MinNoInstances + " instances";
         if (t.MaxNoInstances != int.MaxValue) yield return "max " + t.MaxNoInstances + " instances";
         var descendants = t.ThisAndDescendingTypes.Values.Count(d => d.Id != t.Id);

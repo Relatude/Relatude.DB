@@ -435,6 +435,29 @@ them as overrides on a type from compiled code (`IsAbstract`, `IsInnerNode`).
 The exceptions are in `Relatude.DB.DataStores`. `NodeTypeConstraintException.NodeTypeId` names the
 type; `ValueConstraintException.PropertyId` names the embedded property.
 
+### Optional: types that are settings, not content
+
+Some nodes are never shown as a page of their own: an installation's settings, a list of codes, a
+counter. Three switches say so, for an editing interface to go by:
+
+```csharp
+[Node(NoPreview = true, NoCultures = true, NoRevisions = true)]
+public interface IShopSettings : INamedNode { string OrderEmail { get; set; } }
+```
+
+| Switch | Says | An editing interface then |
+|---|---|---|
+| `NoPreview` | A node of the type has no page | shows no preview and no address for it |
+| `NoCultures` | A node is the same in every language | offers no site or language for it, and makes it in no culture |
+| `NoRevisions` | A node has one version | offers no drafts, versions or publishing: a save is what readers read |
+
+A type has a switch when it or any type it inherits from says so (`NodeTypeModel.HasNoPreview`,
+`HasNoCultures`, `HasNoRevisions`), so a base type can say it for all its kinds. The database itself
+refuses nothing by them: code may still give such a node a culture or a revision. Relatude.CMS keeps
+to them in its interface and its API. They do not change how nodes are stored, so changing one
+rebuilds nothing, and the datamodel editor sets them under *Editing*, as overrides on a type from
+compiled code.
+
 ### The `[Node]` attribute
 
 Every member is optional. "Inherited" means a derived type that does not set the member takes it from
@@ -447,6 +470,7 @@ its closest base type that does ([§3.1](#31-overriding-attributes)).
 | `Icon` | `string` | `set:name` or SVG source; inherited |
 | `Abstract` | `bool`, `false` | No node of the type itself; the type's own |
 | `InnerNode` | `bool`, `false` | Nodes of the type live only inside an embedded property; the type's own |
+| `NoPreview`, `NoCultures`, `NoRevisions` | `bool`, `false` | The type's nodes have no page, no languages, one version ([above](#optional-types-that-are-settings-not-content)); a type has each when it or a type it inherits from says so |
 | `TextIndex` | `BoolValue` | Whether the type's nodes are in the text (BM25) index; inherited |
 | `SemanticIndex` | `BoolValue` | Whether they are in the vector index; inherited. Implies the text index |
 | `InstantTextIndexing` | `BoolValue` | Index text inside the transaction rather than in the background; inherited |
@@ -454,8 +478,8 @@ its closest base type that does ([§3.1](#31-overriding-attributes)).
 | `MinNoInstances`, `MaxNoInstances` | `int`, `0` and `int.MaxValue` | How few and how many nodes of the type, descendants included, may exist ([Validation](#validation-happens-on-write)) |
 | `TextIndexBoost` | `double`, `0` | Kept in the model; the engine does not use it yet |
 
-`Title`, `Description`, `Icon`, `Abstract`, `InnerNode` and `History` do not change how nodes are
-stored or indexed, so changing them rebuilds nothing. Changing `TextIndex` or `SemanticIndex`
+`Title`, `Description`, `Icon`, `Abstract`, `InnerNode`, `NoPreview`, `NoCultures`, `NoRevisions` and
+`History` do not change how nodes are stored or indexed, so changing them rebuilds nothing. Changing `TextIndex` or `SemanticIndex`
 changes the model, and the type's nodes are queued for indexing
 ([Before you change a value](#31-overriding-attributes)). A type's default access groups and its
 `Hidden` switch have no attribute: set them as database overrides
@@ -883,7 +907,7 @@ database you can override these:
 
 | What | Attributes |
 |---|---|
-| Node type, inherited by derived types | `TextIndex`, `SemanticIndex`, `InstantTextIndexing`, `History`, `Icon` |
+| Node type, inherited by derived types | `TextIndex`, `SemanticIndex`, `InstantTextIndexing`, `History`, `Icon`, `NoPreview`, `NoCultures`, `NoRevisions` |
 | Node type, that type only | `Hidden`, `IsAbstract`, `IsInnerNode`, `Title`, `Description`, `DefaultReadAccess`, `DefaultEditViewAccess`, `DefaultEditAccess`, `DefaultPublishAccess`, `MinNoInstances`, `MaxNoInstances`, `TextIndexBoost` |
 | Property, per type | `DefaultValue`, `ExcludeFromTextIndex`, `IndexBoost` (`TextIndexBoost` on the attributes) |
 | Property, asked for by any type | `Indexed`, `NotFacet` |
@@ -949,7 +973,7 @@ Before you change a value on a running installation:
   derived type, changes the model. The database then rebuilds its state and indexes from the log at
   the next open. When text indexing changes for a type, its nodes are queued for text indexing.
 - **Some changes rebuild nothing**: a type's `Icon`, `Title`, `Description`, `History`,
-  `IsAbstract` and `IsInnerNode`; a property's `MaxCount`, a `StringType` among the plain-text kinds,
+  `IsAbstract`, `IsInnerNode`, `NoPreview`, `NoCultures` and `NoRevisions`; a property's `MaxCount`, a `StringType` among the plain-text kinds,
   and the [editor options](#options-that-only-say-how-an-editor-shows-a-field).
 
 ### Passwords
@@ -10011,7 +10035,9 @@ What may be made of your own types is said on `[Node]`. `Abstract = true` makes 
 node is of itself, such as a shared base for the site's pages. `InnerNode = true` makes a type whose
 nodes live only inside another node, in an embedded property, such as a page's blocks. The database
 refuses a node of either kind where it is not allowed
-([Abstract types and inner node types](#optional-abstract-types-and-inner-node-types)).
+([Abstract types and inner node types](#optional-abstract-types-and-inner-node-types)). A type whose
+nodes are settings and no pages says `NoPreview`, `NoCultures` and `NoRevisions`, as `IInstallation`
+does ([Types that are settings, not content](#optional-types-that-are-settings-not-content)).
 
 ```csharp
 using Relatude.DB.Datamodels.Properties;

@@ -43,6 +43,12 @@ namespace Relatude.DB.Datamodels {
         public int GetIndexBoost(PropertyModel property) => IndexBoosts.TryGetValue(property.Id, out var boost) ? boost : property.IndexBoost;
         /// <summary>Whether nodes of the type have a name: it inherits IName (<see cref="NodeConstants.NamePropertyId"/>).</summary>
         public bool HasName => AllProperties.ContainsKey(NodeConstants.NamePropertyId);
+        /// <summary>Whether the type, or one it inherits from, says <see cref="NoPreview"/>. Valid once the model is initialized.</summary>
+        public bool HasNoPreview => ThisAndAllInheritedTypes.Values.Any(t => t.NoPreview);
+        /// <summary>Whether the type, or one it inherits from, says <see cref="NoCultures"/>. Valid once the model is initialized.</summary>
+        public bool HasNoCultures => ThisAndAllInheritedTypes.Values.Any(t => t.NoCultures);
+        /// <summary>Whether the type, or one it inherits from, says <see cref="NoRevisions"/>. Valid once the model is initialized.</summary>
+        public bool HasNoRevisions => ThisAndAllInheritedTypes.Values.Any(t => t.NoRevisions);
         /// <summary>What a node of this type stored under a former property is read as: this type's <see cref="FormerPropertyIds"/> and those of the types it inherits from.</summary>
         public readonly Dictionary<Guid, Guid> AllFormerPropertyIds = [];
         public override string ToString() {

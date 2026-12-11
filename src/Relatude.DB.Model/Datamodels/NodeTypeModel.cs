@@ -79,6 +79,31 @@ public partial class NodeTypeModel { // with default values
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Description { get; set; }
 
+    /// <summary>
+    /// Nodes of the type are not shown as pages of their own, such as an installation's settings: an interface built on
+    /// the model, such as a CMS, offers no preview of one and no address for it. A type inheriting from one that says
+    /// so has it too (<see cref="HasNoPreview"/>). [Node(NoPreview = true)] in code. It only says how the type is
+    /// edited, so the store's checksum leaves it out. Left out of the JSON when false.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoPreview { get; set; } = false;
+    /// <summary>
+    /// Nodes of the type are written in no language, the same in every culture: an interface built on the model offers
+    /// no language or site to choose and no language versions, and makes its nodes in no culture. Inherited as
+    /// <see cref="NoPreview"/> is (<see cref="HasNoCultures"/>). [Node(NoCultures = true)] in code. The store itself
+    /// refuses nothing by it. Out of the store's checksum, and of the JSON when false.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoCultures { get; set; } = false;
+    /// <summary>
+    /// Nodes of the type have no versions: no drafts, nothing to publish, what is saved is what there is. An interface
+    /// built on the model offers no versions of one and makes its nodes without revisions. Inherited as
+    /// <see cref="NoPreview"/> is (<see cref="HasNoRevisions"/>). [Node(NoRevisions = true)] in code. The store itself
+    /// refuses nothing by it. Out of the store's checksum, and of the JSON when false.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoRevisions { get; set; } = false;
+
     public Guid DefaultReadAccess { get; set; } = NodeConstants.UserGroupUnspecified;
     public Guid DefaultEditAccess { get; set; } = NodeConstants.UserGroupUnspecified;
     public Guid DefaultEditViewAccess { get; set; } = NodeConstants.UserGroupUnspecified;
