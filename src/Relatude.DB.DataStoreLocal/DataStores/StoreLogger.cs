@@ -17,6 +17,8 @@ public class StoreLogger : IDisposable, IStoreLogger {
     static string _metricsLogKey = "metrics";
 
     readonly IIOProvider _io;
+    // told what a log moved out of the log folder of an older build, and what it could not move
+    readonly Action<string>? _report;
     LogStore _logStore;
     readonly CustomLogs _customLogs;
     readonly Datamodel? _datamodel;
@@ -213,11 +215,13 @@ public class StoreLogger : IDisposable, IStoreLogger {
     /// <param name="datamodel"></param>
     /// <param name="customLogDefinitions">Where the definitions of the custom logs are kept; null keeps
     /// them in the log folder (see <see cref="Logging.CustomLogs"/>).</param>
-    /// <param name="log">Told what loading the custom logs' definitions could not do.</param>
+    /// <param name="log">Told what loading the custom logs' definitions could not do, and what a log moved out
+    /// of the log folder of an older build when it was created (see <see cref="Logging.LegacyLogFiles"/>).</param>
     public StoreLogger(IIOProvider io, Datamodel? datamodel, LayeredDefinitionFolders? customLogDefinitions = null, Action<string>? log = null) {
         _io = io;
+        _report = log;
         _datamodel = datamodel;
-        _logStore = new LogStore(_io, getSettings());
+        _logStore = new LogStore(_io, getSettings(), _report);
         try {
             _customLogs = new CustomLogs(_io, _systemLogKeys, customLogDefinitions, log);
         } catch {
@@ -229,7 +233,7 @@ public class StoreLogger : IDisposable, IStoreLogger {
         // swap in the new store before disposing the old one, so concurrent Record* calls
         // never see a disposed store through the field (creating the new store does IO and takes time)
         var oldStore = _logStore;
-        _logStore = new LogStore(_io, getSettings());
+        _logStore = new LogStore(_io, getSettings(), _report);
         oldStore?.Dispose();
     }
 

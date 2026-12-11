@@ -16,6 +16,9 @@ internal sealed class LogOptions {
     public TimeSpan BacklogWait = TimeSpan.FromSeconds(1);
     // a log being closed waits this long for whoever holds it, then is abandoned (see Log.Abandon)
     public TimeSpan DisposeWait = TimeSpan.FromSeconds(10);
+    // told what a log moved out of the old log folder when it was created, and what it could not (see LegacyLogFiles);
+    // null reports it to FileOpenRetry.DefaultLog
+    public Action<string>? Report;
 }
 // threadsafe
 internal class Log : IDisposable {
@@ -50,6 +53,9 @@ internal class Log : IDisposable {
         _setting = settings;
         _io = io;
         _options = options ?? new();
+        // the files an older build kept in log/ are moved into the folder of this log before anything reads them;
+        // with no logger of the store's, what is moved or left behind still goes where file waits are reported
+        LegacyLogFiles.MoveIntoFolderOfLog(_io, _setting.Key, _options.Report ?? FileOpenRetry.DefaultLog);
         _logStream = new(_io, _setting.Key, _setting.Compressed, _setting.FileInterval);
         _logTextStream = new(io, _setting.Key, _setting.FileInterval);
         _statFileKey = FileKeyUtility.Logger_GetStatistics(_setting.Key);
