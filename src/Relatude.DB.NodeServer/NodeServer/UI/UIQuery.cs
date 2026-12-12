@@ -1699,6 +1699,8 @@ sealed class UIQuery {
         var dm = s.Datastore.Datamodel;
         if (!dm.NodeTypes.TryGetValue(p.TypeId, out var type)) throw new Exception("No node type with id " + p.TypeId + " in the data model. ");
         if (p.TypeId == NodeConstants.BaseNodeTypeId) throw new Exception("Pick a type: the base type stands for every node at once. ");
+        // a type another type replaces (NodeTypeModel.ReplaceType) is made as that one
+        if (dm.NodeTypes.TryGetValue(dm.ReplacementOf(type.Id), out var replacement)) type = replacement;
         if (type.IsInnerNode) throw new Exception(type.CodeName + " is an embedded type: it only exists inside another node's property. ");
         if (type.IsAbstract) throw new Exception(type.CodeName + " is abstract: no node is of the type itself. Pick one of the types inheriting from it. ");
         var clr = findClrType(s, type) ?? throw new Exception("The type " + type.FullName + " is in the data model, but no assembly loaded here implements it. ");

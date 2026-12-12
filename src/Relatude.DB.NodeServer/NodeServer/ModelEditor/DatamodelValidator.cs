@@ -126,6 +126,29 @@ public sealed class DatamodelValidator {
         checkStructure(dm, issues);
         return issues;
     }
+    // What a type replaces where nodes are made (NodeTypeModel.ReplaceType): as the datamodel itself checks it when
+    // it is initialized, said here as issues, so a model that would not open is not activated.
+    static void checkReplacedType(NodeTypeModel t, List<NodeTypeModel> types, List<DatamodelIssue> issues) {
+        var named = t.ReplaceType?.Trim();
+        if (string.IsNullOrEmpty(named)) return;
+        void error(string text) => issues.Add(DatamodelIssue.Error("bad-replaced-type", t.FullName + " replaces \"" + named + "\": " + text, nodeType: t.Id));
+        List<NodeTypeModel> found = Guid.TryParse(named, out var id) ? [.. types.Where(o => o.Id == id)]
+            : [.. types.Where(o => string.Equals(o.FullName, named, StringComparison.OrdinalIgnoreCase))];
+        if (found.Count == 0 && !Guid.TryParse(named, out _)) found = [.. types.Where(o => string.Equals(o.CodeName, named, StringComparison.OrdinalIgnoreCase))];
+        if (found.Count == 0) { error("no node type of the model has that id or name."); return; }
+        if (found.Count > 1) { error("more than one node type has that name. Give the full name or the id."); return; }
+        var replaced = found[0];
+        if (replaced.Id == t.Id) { error("a type cannot replace itself."); return; }
+        var byId = types.ToDictionary(o => o.Id);
+        var inherited = new HashSet<Guid>();
+        void walk(NodeTypeModel o) { foreach (var p in o.Parents) if (inherited.Add(p) && byId.TryGetValue(p, out var parent)) walk(parent); }
+        walk(t);
+        if (!inherited.Contains(replaced.Id)) error("it must inherit from or implement " + replaced.FullName + ", as a node made in place of that type's must be of that type too.");
+        if (t.IsInnerNode != replaced.IsInnerNode) error("only one of the two is an inner node type.");
+        var other = types.FirstOrDefault(o => o.Id != t.Id && !string.IsNullOrWhiteSpace(o.ReplaceType) && (Guid.TryParse(o.ReplaceType.Trim(), out var oid) ? oid == replaced.Id
+            : string.Equals(o.ReplaceType.Trim(), replaced.FullName, StringComparison.OrdinalIgnoreCase) || string.Equals(o.ReplaceType.Trim(), replaced.CodeName, StringComparison.OrdinalIgnoreCase)));
+        if (other != null) error(other.FullName + " replaces " + replaced.FullName + " too. A type is replaced by one type at most.");
+    }
     static void checkStructure(Datamodel dm, List<DatamodelIssue> issues) {
         var types = dm.NodeTypes.Values.Where(t => t.Id != NodeConstants.BaseNodeTypeId).ToList();
         var byFullName = new Dictionary<string, List<NodeTypeModel>>(StringComparer.OrdinalIgnoreCase);
@@ -137,6 +160,7 @@ public sealed class DatamodelValidator {
             list.Add(t);
             if (t.MaxNoInstances < 0 || t.MaxNoInstances < t.MinNoInstances) issues.Add(DatamodelIssue.Error("bad-range", t.FullName + ": the maximum number of instances cannot be negative or below the minimum.", nodeType: t.Id));
             if (!string.IsNullOrWhiteSpace(t.Icon) && !Icons.IconLibrary.IsValid(t.Icon, out var iconProblem)) issues.Add(DatamodelIssue.Error("bad-icon", t.FullName + ": " + iconProblem, nodeType: t.Id));
+            checkReplacedType(t, types, issues);
             if (t.IsAbstract && !types.Any(o => o.Parents.Contains(t.Id))) issues.Add(DatamodelIssue.Warning("abstract-without-descendants", t.FullName
                 + " is abstract, and no type inherits from it, so no node can be made of it. Give it a type that inherits from it, or make it concrete.", nodeType: t.Id));
         }

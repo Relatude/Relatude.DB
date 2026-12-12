@@ -103,6 +103,26 @@ public partial class NodeTypeModel { // with default values
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NoRevisions { get; set; } = false;
+    /// <summary>
+    /// The type is left out where an interface built on the model, such as a CMS, lists the types of content or offers
+    /// what to create, until its user asks for every type. Not <see cref="Hidden"/>, which takes the type's nodes out
+    /// of queries: this changes nothing in the store or the admin UI. Inherited as <see cref="NoPreview"/> is
+    /// (<see cref="HasHiddenInCms"/>). [Node(HiddenInCms = true)] in code. Out of the store's checksum, and of the
+    /// JSON when false.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HiddenInCms { get; set; } = false;
+    /// <summary>
+    /// The type this one takes the place of where nodes are made: its id (a Guid as text) or its name, full or, where
+    /// only one type has it, short. Every new node that would be of that type is of this one: an object made for it
+    /// (Create), a node inserted, a node changed to it, a new inner node. This type must inherit from or implement
+    /// the type it replaces, and a type is replaced by one type at most; a replacement that is itself replaced gives
+    /// way to the last (<see cref="Datamodel.ReplacementOf"/>). Nodes stored before stay of the type they are. The
+    /// type's own, not inherited. [Node(ReplaceType = "...")] in code. Out of the store's checksum, and of the JSON
+    /// when null.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReplaceType { get; set; }
 
     public Guid DefaultReadAccess { get; set; } = NodeConstants.UserGroupUnspecified;
     public Guid DefaultEditAccess { get; set; } = NodeConstants.UserGroupUnspecified;

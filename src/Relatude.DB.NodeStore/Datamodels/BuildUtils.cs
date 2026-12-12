@@ -130,6 +130,8 @@ internal static class BuildUtils {
         c.NoPreview = nodeAttr.NoPreview;
         c.NoCultures = nodeAttr.NoCultures;
         c.NoRevisions = nodeAttr.NoRevisions;
+        c.HiddenInCms = nodeAttr.HiddenInCms;
+        if (!string.IsNullOrWhiteSpace(nodeAttr.ReplaceType)) c.ReplaceType = nodeAttr.ReplaceType.Trim();
         if (nodeAttr.InstantTextIndexing != BoolValue.Default) c.InstantTextIndexing = nodeAttr.InstantTextIndexing == BoolValue.True;
         if (nodeAttr.History != BoolValue.Default) c.History = nodeAttr.History == BoolValue.True;
         if (nodeAttr.SemanticIndex != BoolValue.Default) c.SemanticIndex = nodeAttr.SemanticIndex == BoolValue.True;

@@ -99,6 +99,8 @@ public static class ModelGen {
             if (nodeDef.NoPreview) sb.Append(", " + nameof(NodeAttribute.NoPreview) + " = true");
             if (nodeDef.NoCultures) sb.Append(", " + nameof(NodeAttribute.NoCultures) + " = true");
             if (nodeDef.NoRevisions) sb.Append(", " + nameof(NodeAttribute.NoRevisions) + " = true");
+            if (nodeDef.HiddenInCms) sb.Append(", " + nameof(NodeAttribute.HiddenInCms) + " = true");
+            if (!string.IsNullOrWhiteSpace(nodeDef.ReplaceType)) sb.Append(", " + nameof(NodeAttribute.ReplaceType) + " = " + stringLiteral(nodeDef.ReplaceType));
             // instance limits are only written when set: the attribute and the model disagree on what
             // "unset" is (0 and int.MinValue), and the model builder treats an unset attribute as no limit
             if (nodeDef.MinNoInstances != int.MinValue && nodeDef.MinNoInstances != 0) sb.Append(", " + nameof(NodeAttribute.MinNoInstances) + " = " + nodeDef.MinNoInstances.ToString(CultureInfo.InvariantCulture));

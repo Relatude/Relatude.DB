@@ -23,14 +23,14 @@ public interface IName{
     public string Name { get; set; }
 }
 
-[Node(Id = NodeConstants.BaseUserIdString, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False)]
+[Node(Id = NodeConstants.BaseUserIdString, HiddenInCms = true, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False)]
 public interface ISystemUser: IId, IName {    
     [IntegerProperty(Id = NodeConstants.NativeUserPropertyUserTypeString)]
     SystemUserType UserType { get; set; }
     [RelationProperty(Id = NodeConstants.NativeUserPropertyMembershipsString)]
     UsersToGroups.Groups Memberships { get; }
 }
-[Node(Id = NodeConstants.BaseUserGroupIdString, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False)]
+[Node(Id = NodeConstants.BaseUserGroupIdString, HiddenInCms = true, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False)]
 [FormerProperty(NodeConstants.NativeUserGroupPropertyGroupNameString, nameof(IName.Name))]
 public interface ISystemUserGroup : IId, IName {
     [RelationProperty(Id = NodeConstants.NativeUserGroupPropertyUserMembersString)]
@@ -45,7 +45,7 @@ public interface ISystemCollection : IId, IName {
     [RelationProperty(Id = NodeConstants.NativeCollectionPropertyCulturesString)]
     CollectionsToCultures.Cultures Cultures { get; }
 }
-[Node(Id = NodeConstants.BaseCultureIdString, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False)]
+[Node(Id = NodeConstants.BaseCultureIdString, HiddenInCms = true, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False)]
 [FormerProperty(NodeConstants.NativeCulturePropertyEnglishNameString, nameof(IName.Name))]
 public interface ISystemCulture : IId, IName {    
     [StringProperty(Id = NodeConstants.NativeCulturePropertyCultureCodeString, UniqueValues = true)]

@@ -8,7 +8,7 @@ namespace Relatude.DB.Web.Models;
 /// that lists its node type most directly. The subtypes say themselves what renders them; a plain ITemplate is
 /// rendered only by a selector.
 /// </summary>
-[Node(Id = "ef56b0c2-92b0-44d0-8f2b-93b1d0b86c53", Icon = "fluent-color:content-view-24", Abstract = true)]
+[Node(Id = "ef56b0c2-92b0-44d0-8f2b-93b1d0b86c53", HiddenInCms = true, Icon = "fluent-color:content-view-24", Abstract = true)]
 [FormerName("Relatude.DB.CMS.Models.ITemplate")]
 public interface ITemplate : IItem {
     /// <summary>The node types the template is for; a type's subtypes are included. Empty: every type, as the last choice.</summary>

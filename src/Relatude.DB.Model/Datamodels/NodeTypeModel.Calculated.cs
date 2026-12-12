@@ -49,6 +49,12 @@ namespace Relatude.DB.Datamodels {
         public bool HasNoCultures => ThisAndAllInheritedTypes.Values.Any(t => t.NoCultures);
         /// <summary>Whether the type, or one it inherits from, says <see cref="NoRevisions"/>. Valid once the model is initialized.</summary>
         public bool HasNoRevisions => ThisAndAllInheritedTypes.Values.Any(t => t.NoRevisions);
+        /// <summary>Whether the type, or one it inherits from, says <see cref="HiddenInCms"/>. Valid once the model is initialized.</summary>
+        public bool HasHiddenInCms => ThisAndAllInheritedTypes.Values.Any(t => t.HiddenInCms);
+        /// <summary>The type this one replaces where nodes are made (<see cref="ReplaceType"/>, resolved), Guid.Empty for none. Valid once the model is initialized.</summary>
+        public Guid ReplacesTypeId;
+        /// <summary>The type new nodes of this type are made as (<see cref="Datamodel.ReplacementOf"/>), Guid.Empty when it is not replaced. Valid once the model is initialized.</summary>
+        public Guid ReplacedByTypeId;
         /// <summary>What a node of this type stored under a former property is read as: this type's <see cref="FormerPropertyIds"/> and those of the types it inherits from.</summary>
         public readonly Dictionary<Guid, Guid> AllFormerPropertyIds = [];
         public override string ToString() {

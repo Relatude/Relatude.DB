@@ -214,7 +214,8 @@ public class NodeMapper {
             guid = key.Value.Guid != Guid.Empty ? key.Value.Guid : Guid.NewGuid();
             id = key.Value.Int;
         }
-        var typeId = GetNodeTypeId(type);
+        // a type another type replaces (NodeTypeModel.ReplaceType) is made as that one, which is of the type asked for too
+        var typeId = _store.Datastore.Datamodel.ReplacementOf(GetNodeTypeId(type));
         var nowUtc = DateTime.UtcNow;
         var nodeData = new NodeData(guid, id, typeId, nowUtc, nowUtc, new Properties<object>(10), null);
         var node = CreateObjectFromNodeData(nodeData, null);

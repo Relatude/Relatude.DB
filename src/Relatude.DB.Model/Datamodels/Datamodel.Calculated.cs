@@ -121,6 +121,7 @@ public partial class Datamodel {
             }
             calculateEmbeddedNodeTypesAndPropertyKeys();
             verifyReferenceNodeTypes();
+            resolveReplacedTypes();
             _hasInitialized = true;
         }
     }
@@ -172,6 +173,74 @@ public partial class Datamodel {
                     throw new Exception("The embedded property " + p.GetFullNameBaseType(this) + " has an unsupported EmbeddedValueType: " + inp.EmbeddedValueType);
             }
         }
+    }
+    /// <summary>
+    /// The type a new node of the type given is made as: the type that replaces it (<see cref="NodeTypeModel.ReplaceType"/>),
+    /// followed through to the last where a replacement is itself replaced, else the type itself. Valid once the model is initialized.
+    /// </summary>
+    public Guid ReplacementOf(Guid nodeTypeId) => _replacedTypes.TryGetValue(nodeTypeId, out var by) ? by : nodeTypeId;
+    readonly Dictionary<Guid, Guid> _replacedTypes = [];
+    /// <summary>The node type a <see cref="NodeTypeModel.ReplaceType"/> names: by id, by full name, else by a short name only one type has.</summary>
+    public bool TryFindReplacedType(string? idOrName, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out NodeTypeModel type, out string? problem) {
+        type = null; problem = null;
+        idOrName = idOrName?.Trim();
+        if (string.IsNullOrEmpty(idOrName)) return false;
+        if (Guid.TryParse(idOrName, out var id)) {
+            if (NodeTypes.TryGetValue(id, out type)) return true;
+            problem = "no node type of the datamodel has the id " + id;
+            return false;
+        }
+        if (NodeTypesByFullName.TryGetValue(idOrName, out type)) return true;
+        if (NodeTypesByShortName.TryGetValue(idOrName, out var named)) {
+            if (named.Length == 1) { type = named[0]; return true; }
+            problem = "more than one node type has the name \"" + idOrName + "\" (" + string.Join(", ", named.Select(t => t.FullName)) + "): give the full name or the id";
+            return false;
+        }
+        problem = "no node type of the datamodel is named \"" + idOrName + "\"";
+        return false;
+    }
+    // A value a database's overrides gave that breaks a rule is skipped with a notice, the type going back to what its
+    // code says, one override at a time until the rest hold; what the code itself says wrong stops the model.
+    void resolveReplacedTypes() {
+        while (true) {
+            var (problem, type, other) = tryResolveReplacedTypes();
+            if (problem == null) return;
+            var skipped = type != null && _replaceTypeBeforeOverride.ContainsKey(type.Id) ? type
+                : other != null && _replaceTypeBeforeOverride.ContainsKey(other.Id) ? other : null;
+            if (skipped == null) throw new Exception(problem);
+            notice("The override of ReplaceType on " + skipped.FullName + " (\"" + skipped.ReplaceType + "\") is skipped: " + problem);
+            _replaceTypeBeforeOverride.Remove(skipped.Id, out var before);
+            skipped.ReplaceType = before;
+        }
+    }
+    (string? problem, NodeTypeModel? type, NodeTypeModel? other) tryResolveReplacedTypes() {
+        _replacedTypes.Clear();
+        foreach (var t in NodeTypes.Values) { t.ReplacesTypeId = Guid.Empty; t.ReplacedByTypeId = Guid.Empty; }
+        var direct = new Dictionary<Guid, NodeTypeModel>(); // the type replaced -> the one replacing it
+        foreach (var t in NodeTypes.Values) {
+            if (string.IsNullOrWhiteSpace(t.ReplaceType)) continue;
+            if (!TryFindReplacedType(t.ReplaceType, out var replaced, out var problem)) return (
+                "The node type " + t.FullName + " replaces \"" + t.ReplaceType + "\" (ReplaceType), but " + problem + ". ", t, null);
+            if (replaced.Id == t.Id) return ("The node type " + t.FullName + " replaces itself (ReplaceType). ", t, null);
+            if (!t.ThisAndAllInheritedTypes.ContainsKey(replaced.Id)) return (
+                "The node type " + t.FullName + " replaces " + replaced.FullName + " (ReplaceType) without inheriting from or implementing it. "
+                + "A node made in place of another type's must be of that type too. ", t, null);
+            if (replaced.Id == NodeConstants.BaseNodeTypeId) return ("The node type " + t.FullName + " replaces the base type of every node (ReplaceType), which cannot be replaced. ", t, null);
+            if (t.IsInnerNode != replaced.IsInnerNode) return (
+                "The node type " + t.FullName + " replaces " + replaced.FullName + " (ReplaceType), but only one of them is an inner node type. ", t, null);
+            if (direct.TryGetValue(replaced.Id, out var other)) return (
+                "The node types " + other.FullName + " and " + t.FullName + " both replace " + replaced.FullName + " (ReplaceType). A type is replaced by one type at most. ", t, other);
+            direct.Add(replaced.Id, t);
+            t.ReplacesTypeId = replaced.Id;
+        }
+        // a replacement inherits what it replaces, so following them always ends
+        foreach (var replacedId in direct.Keys) {
+            var last = direct[replacedId];
+            while (direct.TryGetValue(last.Id, out var next)) last = next;
+            _replacedTypes[replacedId] = last.Id;
+            NodeTypes[replacedId].ReplacedByTypeId = last.Id;
+        }
+        return (null, null, null);
     }
     void verifyReferenceNodeTypes() {
         foreach (var p in Properties.Values.Where(p => p.PropertyType == PropertyType.Reference || p.PropertyType == PropertyType.References)) {

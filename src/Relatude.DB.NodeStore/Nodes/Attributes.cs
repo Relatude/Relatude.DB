@@ -97,6 +97,21 @@ public class NodeAttribute : Attribute {
     /// rebuilds nothing.
     /// </summary>
     public bool NoRevisions { get; set; }
+    /// <summary>
+    /// The type is left out where an interface built on the model, such as a CMS, lists the types of content or offers
+    /// what to create, until its user asks for every type ("Show all types"). A field of links to the type still
+    /// offers to make one. It changes nothing in the store, its queries or the admin UI. The types inheriting from it
+    /// have it too. Changing it rebuilds nothing.
+    /// </summary>
+    public bool HiddenInCms { get; set; }
+    /// <summary>
+    /// The type this one takes the place of where nodes are made: its id (a Guid as text) or its name, as
+    /// <c>nameof(IWebUser)</c> or <c>typeof(IWebUser).FullName</c>. Every new node that would be of that type is of this
+    /// one, whoever makes it: <c>Create&lt;T&gt;()</c>, an insert, a change of type, an interface built on the model.
+    /// This type must inherit from or implement it, and a type is replaced by one type at most. Nodes stored before
+    /// stay as they are. The type's own, not inherited. Changing it rebuilds nothing.
+    /// </summary>
+    public string? ReplaceType { get; set; }
 }
 /// <summary>
 /// Overrides attributes of a property this type inherits, for this type and the types inheriting from

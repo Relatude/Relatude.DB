@@ -133,6 +133,9 @@ public static class SchemaView {
             NoPreview = t.HasNoPreview,
             NoCultures = t.HasNoCultures,
             NoRevisions = t.HasNoRevisions,
+            HiddenInCms = t.HasHiddenInCms,
+            Replaces = dm.NodeTypes.TryGetValue(t.ReplacesTypeId, out var replaces) ? replaces.FullName : null,
+            ReplacedBy = dm.NodeTypes.TryGetValue(t.ReplacedByTypeId, out var replacedBy) ? replacedBy.FullName : null,
             IdMember = t.NameOfPublicIdProperty,
             AddressMember = t.NameOfAddressProperty,
             MetaMember = t.NameOfMetaProperty,
@@ -319,6 +322,7 @@ public static class SchemaView {
         if (t.HasNoPreview) yield return "no preview";
         if (t.HasNoCultures) yield return "no cultures";
         if (t.HasNoRevisions) yield return "no revisions";
+        if (t.HasHiddenInCms) yield return "hidden in CMS";
         if (t.MinNoInstances != int.MinValue) yield return "min " + t.MinNoInstances + " instances";
         if (t.MaxNoInstances != int.MaxValue) yield return "max " + t.MaxNoInstances + " instances";
         var descendants = t.ThisAndDescendingTypes.Values.Count(d => d.Id != t.Id);

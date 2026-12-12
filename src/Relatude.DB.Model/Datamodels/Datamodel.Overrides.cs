@@ -103,8 +103,12 @@ public partial class Datamodel {
             notice("The override of " + name + " on " + where + " is skipped: " + error);
             return;
         }
+        // what the code says is kept, as a replaced type that breaks a rule is found only once the model is initialized,
+        // and the override is then skipped (resolveReplacedTypes)
+        if (target is NodeTypeModel t && name == nameof(NodeTypeModel.ReplaceType)) _replaceTypeBeforeOverride[t.Id] = t.ReplaceType;
         member.SetValue(target, converted);
     }
+    readonly Dictionary<Guid, string?> _replaceTypeBeforeOverride = [];
     void reportUnknown(Dictionary<string, System.Text.Json.JsonElement>? unknown, string where) {
         if (unknown == null) return;
         foreach (var key in unknown.Keys) notice("The overrides of " + where + " hold \"" + key + "\", which is not an attribute that can be overridden; it is skipped. ");

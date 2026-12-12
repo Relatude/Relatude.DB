@@ -458,6 +458,48 @@ to them in its interface and its API. They do not change how nodes are stored, s
 rebuilds nothing, and the datamodel editor sets them under *Editing*, as overrides on a type from
 compiled code.
 
+A fourth switch, `HiddenInCms`, says a type is not one to offer: `[Node(HiddenInCms = true)]`. An
+editing interface leaves the type out where it lists the types of content or offers what to create,
+until its user asks for every type; a field of links to the type still offers to make one. It is
+inherited and overridable as the three are (`NodeTypeModel.HasHiddenInCms`). It is not the model's
+`Hidden`, which takes a type's nodes out of queries: `HiddenInCms` changes nothing in the database,
+its queries or the admin UI.
+
+### A type that takes another's place
+
+`ReplaceType` has every new node of one type made as another. The type that says it names the type
+it replaces, by its id or its name, and must inherit from or implement it:
+
+```csharp
+[Node(ReplaceType = nameof(IWebUser))]
+public interface IMember : IWebUser {
+    string MembershipNumber { get; set; }
+}
+```
+
+From then on a new `IWebUser` is an `IMember`, whoever makes it: `db.Create<IWebUser>()` answers an
+object that is an `IMember`, a node inserted or upserted as an `IWebUser` is stored as one, a node
+changed to `IWebUser` becomes one, and the admin UI and an application built on the model, such as a
+CMS, make one. So a library's own code, which knows only its own type, makes the site's. Queries for
+`IWebUser` find them as ever, as an `IMember` is one.
+
+- The name is the full name, or the short name where only one type has it; an id is a Guid as text.
+- The replacing type must inherit from or implement the type it replaces, a type is replaced by one
+  type at most, and both are inner node types or neither is. A model that breaks one of these does not
+  open, and the datamodel editor says so before it is activated.
+- A replacement that is itself replaced gives way to the last: with `IVip` replacing `IMember`, a new
+  `IWebUser` is an `IVip`. `Datamodel.ReplacementOf(typeId)` answers the type a new node is made as.
+- An abstract type that is replaced can be asked for: the node is of the replacement.
+- Nodes stored before keep their type, and stay so when saved. `ChangeType` moves one.
+- An object made with `new` is of the class it was made of; inserted, its node is the replacement's,
+  and stays so when the object is written again. Read it again to have the replacement's members.
+- Inner nodes are made by the code that adds them to an embedded property, so the store leaves a new
+  inner node as it is given; an editing interface offers the replacement.
+- It is the type's own, not inherited, overridable per database (empty text takes away what the code
+  says), and no part of the state: setting it rebuilds nothing. An override that breaks a rule, such
+  as one naming a type no longer in the model, is skipped with a notice in the log and the datamodel
+  editor, and what the code says holds; the database opens.
+
 ### The `[Node]` attribute
 
 Every member is optional. "Inherited" means a derived type that does not set the member takes it from
@@ -471,6 +513,8 @@ its closest base type that does ([§3.1](#31-overriding-attributes)).
 | `Abstract` | `bool`, `false` | No node of the type itself; the type's own |
 | `InnerNode` | `bool`, `false` | Nodes of the type live only inside an embedded property; the type's own |
 | `NoPreview`, `NoCultures`, `NoRevisions` | `bool`, `false` | The type's nodes have no page, no languages, one version ([above](#optional-types-that-are-settings-not-content)); a type has each when it or a type it inherits from says so |
+| `HiddenInCms` | `bool`, `false` | An editing interface lists the type only among all types, not where it offers content to create; nothing changes in the database or the admin UI. A type has it when it or a type it inherits from says so |
+| `ReplaceType` | `string`, none | The type this one takes the place of where nodes are made, by id or name; this type must inherit it. See *A type that takes another's place* |
 | `TextIndex` | `BoolValue` | Whether the type's nodes are in the text (BM25) index; inherited |
 | `SemanticIndex` | `BoolValue` | Whether they are in the vector index; inherited. Implies the text index |
 | `InstantTextIndexing` | `BoolValue` | Index text inside the transaction rather than in the background; inherited |
@@ -478,7 +522,7 @@ its closest base type that does ([§3.1](#31-overriding-attributes)).
 | `MinNoInstances`, `MaxNoInstances` | `int`, `0` and `int.MaxValue` | How few and how many nodes of the type, descendants included, may exist ([Validation](#validation-happens-on-write)) |
 | `TextIndexBoost` | `double`, `0` | Kept in the model; the engine does not use it yet |
 
-`Title`, `Description`, `Icon`, `Abstract`, `InnerNode`, `NoPreview`, `NoCultures`, `NoRevisions` and
+`Title`, `Description`, `Icon`, `Abstract`, `InnerNode`, `NoPreview`, `NoCultures`, `NoRevisions`, `HiddenInCms` and
 `History` do not change how nodes are stored or indexed, so changing them rebuilds nothing. Changing `TextIndex` or `SemanticIndex`
 changes the model, and the type's nodes are queued for indexing
 ([Before you change a value](#31-overriding-attributes)). A type's default access groups and its
@@ -907,7 +951,7 @@ database you can override these:
 
 | What | Attributes |
 |---|---|
-| Node type, inherited by derived types | `TextIndex`, `SemanticIndex`, `InstantTextIndexing`, `History`, `Icon`, `NoPreview`, `NoCultures`, `NoRevisions` |
+| Node type, inherited by derived types | `TextIndex`, `SemanticIndex`, `InstantTextIndexing`, `History`, `Icon`, `NoPreview`, `NoCultures`, `NoRevisions`, `HiddenInCms` |
 | Node type, that type only | `Hidden`, `IsAbstract`, `IsInnerNode`, `Title`, `Description`, `DefaultReadAccess`, `DefaultEditViewAccess`, `DefaultEditAccess`, `DefaultPublishAccess`, `MinNoInstances`, `MaxNoInstances`, `TextIndexBoost` |
 | Property, per type | `DefaultValue`, `ExcludeFromTextIndex`, `IndexBoost` (`TextIndexBoost` on the attributes) |
 | Property, asked for by any type | `Indexed`, `NotFacet` |
@@ -973,7 +1017,7 @@ Before you change a value on a running installation:
   derived type, changes the model. The database then rebuilds its state and indexes from the log at
   the next open. When text indexing changes for a type, its nodes are queued for text indexing.
 - **Some changes rebuild nothing**: a type's `Icon`, `Title`, `Description`, `History`,
-  `IsAbstract`, `IsInnerNode`, `NoPreview`, `NoCultures` and `NoRevisions`; a property's `MaxCount`, a `StringType` among the plain-text kinds,
+  `IsAbstract`, `IsInnerNode`, `NoPreview`, `NoCultures`, `NoRevisions` and `HiddenInCms`; a property's `MaxCount`, a `StringType` among the plain-text kinds,
   and the [editor options](#options-that-only-say-how-an-editor-shows-a-field).
 
 ### Passwords

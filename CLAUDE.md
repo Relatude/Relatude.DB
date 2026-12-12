@@ -55,6 +55,29 @@ site's own models go in `Relatude.Models/` (namespace `<Site>.Relatude.Models`).
 Tests for the server's convention, folder names and generated classes are in the CMS repository:
 `Relatude.DB.Tests/Server/ModelsByConventionTests.cs`.
 
+## A type that replaces another (`NodeTypeModel.ReplaceType`)
+
+`[Node(ReplaceType = "…")]` on a type names, by id or name, the type it takes the place of where nodes are made
+(12 Dec 2026). Facts that shape the code (tests: `ReplaceTypeTests` in the CMS repository's `Relatude.DB.Tests`):
+
+- **Resolved when the model is initialized** (`Datamodel.resolveReplacedTypes`, `TryFindReplacedType`: a Guid, a full
+  name, else a short name one type has): the replacing type must inherit the replaced one, a type is replaced once
+  at most, both inner node types or neither, never the base type; each broken rule throws, so the database does not
+  open, and `DatamodelValidator.checkReplacedType` says the same as the issue `bad-replaced-type`. Not for a value a
+  database's overrides gave: `resolveReplacedTypes` skips that override with a notice (`OverrideNotices`, logged as a
+  warning at open and listed by the datamodel editor) and the type goes back to what its code says
+  (`_replaceTypeBeforeOverride`, kept by `setOverridden`), one override at a time until the rest hold. A chain is followed
+  to its end: `Datamodel.ReplacementOf(typeId)`, `NodeTypeModel.ReplacedByTypeId` and `ReplacesTypeId` (fields, as
+  get-set properties are serialized).
+- **Where it is applied.** `NodeMapper.NewObjectFromType` (so `Create<T>`, `CreateAndInsert<T>`) makes the
+  replacement's object; `ActionConverter.asReplacement` retypes a node inserted or upserted as new (after the ids are
+  set on the node as given, which its caller reads them from); `ChangeType` to a replaced type goes to its
+  replacement; an update whose node is of a replaced type while the stored one is its replacement keeps the stored
+  type (an object made with `new`, inserted and written again). The admin UI's new node resolves it too. New inner
+  nodes are left as given.
+- **Presentation-like.** The type's own (`OverrideScope.ThisType`), overridable (empty text for none), out of the
+  state checksum, the datamodel editor's *Replaces type* under *Editing*, written by `ModelGen`.
+
 ## Relatude.DB.Web (`src/Relatude.DB.Web/`)
 
 Websites on Relatude.DB: the page model, URLs from the page tree, the request as the visitor reads it, rendering pages
@@ -83,7 +106,12 @@ package and changing a few calls. Facts that shape the code:
   bools; presentation only: out of the state checksum, overridable, the datamodel editor's *Editing* group) say a
   type's nodes have no page, no languages and one version. A type has one when it or a type it inherits from says so
   (`HasNoPreview`, `HasNoCultures`, `HasNoRevisions`). The engine refuses nothing by them: an editing interface, the
-  CMS's, keeps to them. `IInstallation` has all three.
+  CMS's, keeps to them. `IInstallation` has all three. `HiddenInCms` (`[Node(HiddenInCms = true)]`, `HasHiddenInCms`)
+  is a fourth of the same kind: an editing interface lists the type only among all types, not where it offers content
+  to create. It is not `NodeTypeModel.Hidden`, which takes a type's nodes out of queries and the admin UI's query page. The engine's
+  `ISystemUser`, `ISystemUserGroup` and `ISystemCulture` and Web's `IDomain`, `IInstallation` and `ITemplate` have it
+  (so users, groups and every template kind); `ISystemCollection` and `ISite` do not, as a site's own site type would
+  be hidden with them.
 - **Ids are pinned.** Every model type carries `[Node(Id = …)]` and `[FormerName(…)]` naming the full name it had in
   Relatude.CMS (`IWebUser` was `ICMSUser`, `IWebUserGroup` `ICMSUserGroup`), so databases made by the CMS open with
   their data. Never change them.

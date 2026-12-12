@@ -94,6 +94,18 @@ internal class ActionConverter {
         if (model.IsAbstract) throw new NodeTypeConstraintException(model.FullName + " is abstract: no node is of the type itself, only of the types inheriting from it. ", typeId);
         if (model.IsInnerNode) throw new NodeTypeConstraintException(model.FullName + " is an inner node type: its nodes only live inside another node's embedded property, never on their own. ", typeId);
     }
+    // A node made of a type another type replaces (NodeTypeModel.ReplaceType) is made of that one, which inherits the
+    // type given and so holds every value it came with. Only where a node is made: one stored before keeps its type.
+    static INodeDataInternal asReplacement(DataStoreLocal db, INodeDataInternal node) {
+        var typeId = db._definition.Datamodel.ReplacementOf(node.NodeType);
+        if (typeId == node.NodeType) return node;
+        return node switch {
+            NodeDataRevisions held => new NodeDataRevisions(held.Id, held.__Id, typeId, [.. held.Revisions.Select(r => r.CopyAndChangeNodeType(typeId))]),
+            NodeDataRevision => node, // a revision is written into the node it is of, whose type stands
+            NodeData plain => plain.CopyAndChangeNodeType(typeId),
+            _ => node,
+        };
+    }
     // Users, groups, collections and cultures have no versions: the native model store reads each as one node, and one
     // with versions put the store in its critical error state when it was added. Refused before anything is written.
     static void ensureNoVersions(DataStoreLocal db, Guid typeId) {
@@ -107,9 +119,10 @@ internal class ActionConverter {
         if (nodeAction.Node is NodeDataRevisions withVersions) ensureNoVersions(db, withVersions.NodeType);
         switch (nodeAction.Operation) {
             case NodeOperation.InsertOrFail: {
-                    if (nodeAction.Node is not INodeDataInternal node) throw new Exception("NodeAction with operation InsertOrFail requires node to be of type INodeDataInner. ");
+                    if (nodeAction.Node is not INodeDataInternal given) throw new Exception("NodeAction with operation InsertOrFail requires node to be of type INodeDataInner. ");
+                    ensureIdsAndCreateIdIfMissing(db, given); // on the node as given, which its caller reads the ids from
+                    var node = asReplacement(db, given);
                     ensureCanBeNode(db, node.NodeType);
-                    ensureIdsAndCreateIdIfMissing(db, node);
                     db._urls.InternalizeContentValues(node, QueryContext.MasterAdmin);
                     db._urls.RegisterNodeAtCommit(node, Web.UrlSystem.UrlVersions(node));
                     if (node.CreatedUtc == DateTime.MinValue) node.CreatedUtc = DateTime.UtcNow;
@@ -189,6 +202,10 @@ internal class ActionConverter {
                         // one without revisions keeps its meta (its access groups, collection, release and expiry): an
                         // object written carries none, and the update stored the node without them
                         else if (oldNode is NodeData stored && stored.Meta != null && node is NodeData plain && plain.Meta == null) node = (NodeData)plain.CopyAndChangeMeta(stored.Meta);
+                        // an object of a replaced type (NodeTypeModel.ReplaceType), inserted as the type replacing it,
+                        // is written again as what it was made as: the node keeps the type it has
+                        if (node.NodeType != oldNode.NodeType && node is NodeData asGiven && oldNode is NodeData
+                            && db._definition.Datamodel.ReplacementOf(node.NodeType) == oldNode.NodeType) node = asGiven.CopyAndChangeNodeType(oldNode.NodeType);
                         var performUpdate = nodeAction.Operation switch {
                             NodeOperation.UpdateIfExists
                             or NodeOperation.UpdateOrFail => isChanged(db, node, oldNode),
@@ -239,6 +256,7 @@ internal class ActionConverter {
                     if (nodeAction.Node is not INodeDataInternal node) throw new Exception("NodeAction with operation InsertOrFail requires node to be of type INodeDataInner. ");
                     ensureIdsAndCreateIdIfMissing(db, node);
                     if (!db._nodes.TryGet(node.__Id, out var oldNode, out _)) { // is new
+                        node = asReplacement(db, node);
                         ensureCanBeNode(db, node.NodeType);
                         db._urls.InternalizeContentValues(node, QueryContext.MasterAdmin);
                         db._urls.RegisterNodeAtCommit(node, Web.UrlSystem.UrlVersions(node)); // registration was missing on this path before the multi-owner registry
@@ -282,10 +300,13 @@ internal class ActionConverter {
                     if (!db._nodes.TryGet(uid, out var oldNode, out _)) {
                         throw new Exception("Node with id " + idNode.Id + " does not exist, cannot change type. ");
                     } else {
-                        if (idNode.NodeType != oldNode.NodeType) ensureCanBeNode(db, idNode.NodeType);
-                        if (oldNode is NodeDataRevisions) ensureNoVersions(db, idNode.NodeType);
+                        // a change to a type another type replaces is a change to that one; a node of the replaced type
+                        // from before, named as it is, is left as it is
+                        var toType = idNode.NodeType == oldNode.NodeType ? idNode.NodeType : db._definition.Datamodel.ReplacementOf(idNode.NodeType);
+                        if (toType != oldNode.NodeType) ensureCanBeNode(db, toType);
+                        if (oldNode is NodeDataRevisions) ensureNoVersions(db, toType);
                         var oldType = db._definition.NodeTypes[oldNode.NodeType];
-                        var newType = db._definition.NodeTypes[idNode.NodeType];
+                        var newType = db._definition.NodeTypes[toType];
                         INodeDataInternal newNode;
                         if (oldNode is NodeDataRevisions held) {
                             var revisions = new NodeDataRevision[held.Revisions.Length];

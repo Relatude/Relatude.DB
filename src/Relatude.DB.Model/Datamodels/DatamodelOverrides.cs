@@ -158,6 +158,12 @@ public sealed class NodeTypeOverride {
     /// <summary>Whether nodes of the type have no versions (<see cref="NodeTypeModel.NoRevisions"/>), which the types inheriting from it follow.</summary>
     [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? NoRevisions { get; set; }
+    /// <summary>Whether the type is left out where a CMS lists types or offers what to create, until every type is asked for (<see cref="NodeTypeModel.HiddenInCms"/>), which the types inheriting from it follow.</summary>
+    [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HiddenInCms { get; set; }
+    /// <summary>The type this one takes the place of where nodes are made (<see cref="NodeTypeModel.ReplaceType"/>), by id or name: this type's alone. Empty text for none, over what the code says.</summary>
+    [OverrideScope(OverrideScope.ThisType), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReplaceType { get; set; }
     /// <summary>The icon the type is shown with (<see cref="NodeTypeModel.Icon"/>), which the types inheriting from it without one of their own show too.</summary>
     [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Icon { get; set; }
