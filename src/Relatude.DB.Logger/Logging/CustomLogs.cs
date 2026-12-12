@@ -31,6 +31,7 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
     const int moveChunkFiles = 500;
 
     readonly IIOProvider _io;
+    readonly Action<string>? _report;
     readonly LayeredDefinitionFolders _folders;
     readonly HashSet<string> _reserved;
     readonly object _lock = new();
@@ -50,12 +51,14 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
     /// which keep their files in the same folder.</param>
     /// <param name="definitions">Where the definitions are kept. Null keeps them in the log folder of
     /// <paramref name="io"/>, as logs/{key}.json, with no SETTINGS folder.</param>
-    /// <param name="log">Unused; kept for callers that pass a logger.</param>
+    /// <param name="log">Told what a log moved out of the log folder of an older build when it was created,
+    /// and what it could not move (see <see cref="LegacyLogFiles"/>).</param>
     public CustomLogs(IIOProvider io, IEnumerable<string>? reservedKeys = null, LayeredDefinitionFolders? definitions = null, Action<string>? log = null) {
         _io = io;
+        _report = log;
         _folders = definitions ?? new LayeredDefinitionFolders(null, new DefinitionFolder(io, [FileKeyUtility.LogFolderName], FileKeyUtility.LogFolderName));
         _reserved = new(reservedKeys ?? [], StringComparer.OrdinalIgnoreCase);
-        _store = new LogStore(io, load());
+        _store = new LogStore(io, load(), _report);
     }
 
     public ILogStore LogStore => _store;
@@ -593,7 +596,7 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
             ensureOpen();
             // closed first, so its statistics are on disk for the new store to read back
             _store.Dispose();
-            _store = new LogStore(_io, load());
+            _store = new LogStore(_io, load(), _report);
         }
     }
 

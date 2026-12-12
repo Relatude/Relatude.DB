@@ -9,8 +9,16 @@ public class LogStore : IDisposable, ILogStore {
     readonly object _addLock = new();
     readonly IIOProvider _io;
     readonly LogOptions _options = new();
-    public LogStore(IIOProvider io, IEnumerable<LogSettings> logSettings) {
+    /// <param name="io">The provider the log folder is in.</param>
+    /// <param name="logSettings">The logs of the store.</param>
+    public LogStore(IIOProvider io, IEnumerable<LogSettings> logSettings) : this(io, logSettings, null) { } // kept for callers compiled against it
+    /// <param name="io">The provider the log folder is in.</param>
+    /// <param name="logSettings">The logs of the store.</param>
+    /// <param name="report">Told what a log moved out of the log folder of an older build when it was created,
+    /// and what it could not move (see <see cref="LegacyLogFiles"/>); null tells FileOpenRetry.DefaultLog.</param>
+    public LogStore(IIOProvider io, IEnumerable<LogSettings> logSettings, Action<string>? report) {
         _io = io;
+        _options.Report = report;
         _logs = logSettings.ToDictionary(s => s.Key, s => new Log(s, _io, _options), StringComparer.OrdinalIgnoreCase);
     }
     /// <summary>How long a page, a search or a graph waits for a busy log before it says what the log is busy with.</summary>

@@ -33,6 +33,10 @@ public static class FileKeyUtility {
     public const string StateFolderName = "state";
     public const string BackupFolderName = "backup";
     public const string LogFolderName = "logs";
+    /// <summary>The log folder of the builds from 23 August to 6 October 2026, which kept the files of every log
+    /// directly in it: log/log.{key}.... A log store moves them into the folder of their log, logs/{key}/,
+    /// before it opens the log (see Relatude.DB.Logging.LegacyLogFiles).</summary>
+    public const string LegacyLogFolderName = "log";
     /// <summary>
     /// The folder the datamodel editor keeps its files in: the draft model being edited, and the
     /// history of every model that has been active (see the Datamodel_* methods below).
@@ -332,12 +336,16 @@ public static class FileKeyUtility {
 
     /// <summary>The folder holding every file of one log: logs/{key}, the key lowercased.</summary>
     public static string[] Logger_FolderKey(string loggerKey) => [LogFolderName, loggerKey.ToLowerInvariant()];
-    /// <summary>The folder of the log a file named log.{key}.... belongs to - a key has no dots, so it is the
-    /// second part of the name - or the log folder itself for any other name.</summary>
-    public static string[] Logger_FolderKeyOfFileName(string fileName) {
+    /// <summary>The key of the log a file named log.{key}.... belongs to - a key has no dots, so it is the
+    /// second part of the name - or null for any other name.</summary>
+    public static string? Logger_KeyOfFileName(string fileName) {
         var parts = fileName.Split('.');
-        return parts.Length >= 3 && parts[0] == loggerNamePrefix && parts[1].Length > 0 ? Logger_FolderKey(parts[1]) : [LogFolderName];
+        return parts.Length >= 3 && parts[0] == loggerNamePrefix && parts[1].Length > 0 ? parts[1] : null;
     }
+    /// <summary>The folder of the log a file named log.{key}.... belongs to (see <see cref="Logger_KeyOfFileName"/>),
+    /// or the log folder itself for any other name.</summary>
+    public static string[] Logger_FolderKeyOfFileName(string fileName)
+        => Logger_KeyOfFileName(fileName) is { } key ? Logger_FolderKey(key) : [LogFolderName];
     public static string[] Logger_GetStatistics(string loggerKey) => [.. Logger_FolderKey(loggerKey), loggerNamePrefix + loggerFilePartDelim + loggerKey + loggerFilePartDelim + loggerStatisticsSuffix + loggerBinaryExt];
     public static string[] Logger_GetStatisticsBackUp(string loggerKey) {
         var key = Logger_GetStatistics(loggerKey);
@@ -436,6 +444,24 @@ public static class FileKeyUtility {
     /// <summary>Logger files and the critical error log in the storage root; they now live in the log folder.</summary>
     public static string[][] Legacy_GetRootLoggerFileKeys(IIOProvider io) => Legacy_GetRootLoggerFileKeys(RootFileKeys(io));
     public static string[][] Legacy_GetRootLoggerFileKeys(string[][] rootKeys) => matching(rootKeys, ["log.*"], ["critical.error.txt"]);
+    /// <summary>
+    /// The files of one log kept directly in the log folder of the builds from 23 August to 6 October 2026,
+    /// <see cref="LegacyLogFolderName"/>: log/log.{key}...., the key compared without regard to case. A disk
+    /// provider lists only the folders in use today, which that one no longer is, so a provider with a local
+    /// folder is read from the disk itself; that is also a single look at one folder where nothing is left
+    /// to move, as a log store asks again for every log it opens.
+    /// </summary>
+    public static string[][] Legacy_GetLogFolderLoggerFileKeys(IIOProvider io, string loggerKey) {
+        string[] folder = [LegacyLogFolderName];
+        string[][] keys;
+        if (io.TryGetLocalFolderPath(folder, out var local)) {
+            keys = Directory.Exists(local) ? [.. Directory.EnumerateFiles(local).Select(path => (string[])[.. folder, Path.GetFileName(path)])] : [];
+        } else {
+            keys = [.. io.GetFiles(folder, recursive: false).Select(f => f.KeyOf())];
+        }
+        return [.. matching(keys, [LegacyLogFolderName, loggerNamePrefix + loggerFilePartDelim + "*"])
+            .Where(k => string.Equals(Logger_KeyOfFileName(k.FileName()), loggerKey, StringComparison.OrdinalIgnoreCase))];
+    }
     /// <summary>
     /// The file name the ai cache had in the root of its local disk folder before it moved into the
     /// prefixed indexes folder (where the prefix left the file name), or null when the cache type
@@ -580,6 +606,7 @@ public static class FileKeyUtility {
             UploadFolderName => "Uploads still arriving",
             multiFileStoreFolderPattern => "File store",
             LogFolderName => "Logs",
+            LegacyLogFolderName => "Logs (older layout, moved into logs/ as each log opens)",
             OverridesFolderName => "Changes made in the admin UI",
             InstallationFolderName => "This installation's id",
             ModelSourcesFolderName => "Data model files",
