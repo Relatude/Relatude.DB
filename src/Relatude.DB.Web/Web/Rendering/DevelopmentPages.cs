@@ -35,7 +35,7 @@ public static class DevelopmentPages {
     /// <summary>"/" with nothing to show, and why (<see cref="StartPageAnswer.Problem"/>).</summary>
     public static IResult NoStartPage(HttpContext http, string problem) {
         var body = new StringBuilder().Append("<p>").Append(e(problem)).Append("</p>");
-        return page(http, "Nothing to show at \"/\"", body, "Make a site", StatusCodes.Status500InternalServerError,
+        return page(http, "Nothing to show at \"/\"", body, "Edit sites", StatusCodes.Status500InternalServerError,
             "Shown in Development only: elsewhere \"/\" answers 500 with the reason in plain text.");
     }
 

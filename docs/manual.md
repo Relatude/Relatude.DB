@@ -592,7 +592,7 @@ override, rebuilds no state and no index. They are:
 |---|---|---|
 | `Title` | every attribute | The field's label. Unset, the editor makes one from the member's name |
 | `Width` | every attribute | A percentage is a share of the form's row, which fields share while they fit, so two fields of `50%` sit side by side; a CSS length such as `300px` is a field of that width, at most the row's. Unset, the whole row |
-| `TitleLayout` | every attribute | `Left` of the control on one line, `Above` it, or `None`. `Default` (also when unset) lets the editor choose: the CMS puts the title above a text area, code, HTML, embedded nodes and lists of nodes, and left of anything else |
+| `TitleLayout` | every attribute | `Left` of the control on one line, `Above` it, or `None`. `Default` (also when unset) lets the editor choose: the CMS puts the title above code, HTML, embedded nodes and lists of nodes, and left of anything else, a text area too |
 | `Unit` | every attribute | Text shown to the right of the control: `"kg"` |
 | `Height` | every attribute | A CSS length for a control that has a height to give, such as a text area or an HTML field. The CMS reads a number alone as pixels, and a percentage as a share of the form's height in view |
 | `TextLines` | `[StringProperty]` | How many lines a text area or code editor shows; 0, the editor's own |

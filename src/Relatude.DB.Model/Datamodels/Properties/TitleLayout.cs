@@ -6,7 +6,7 @@ namespace Relatude.DB.Datamodels.Properties;
 public enum TitleLayout {
     /// <summary>
     /// What suits the control, as the editing interface decides: a CMS puts the title to the left of most controls and
-    /// above a text area and an HTML field. What a property is when nothing is said, on the attribute or the model.
+    /// above a code editor, an HTML field and a list of nodes. What a property is when nothing is said, on the attribute or the model.
     /// </summary>
     Default = 0,
     /// <summary>To the left of the control, on the same line.</summary>

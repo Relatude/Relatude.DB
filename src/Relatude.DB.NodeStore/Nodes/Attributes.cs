@@ -218,7 +218,7 @@ public abstract class PropertyAttribute : Attribute {
     public int TextIndexBoost { get; set; }
     /// <summary>
     /// Where an editing interface puts the property's title beside its control: Default (what suits the control: a CMS
-    /// puts it left of most controls and above a text area or an HTML field), Left, Above or None. Left out, Default.
+    /// puts it left of most controls and above a code editor, an HTML field or a list of nodes), Left, Above or None. Left out, Default.
     /// Presentation only (<see cref="Relatude.DB.Datamodels.Properties.PropertyModel.TitleLayout"/>).
     /// </summary>
     public Relatude.DB.Datamodels.Properties.TitleLayout TitleLayout { get; set; }
