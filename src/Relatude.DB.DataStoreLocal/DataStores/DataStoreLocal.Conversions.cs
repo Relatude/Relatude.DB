@@ -42,7 +42,12 @@ public sealed partial class DataStoreLocal : IDataStore {
         serveOriginal = false;
         adj = adj.Normalized(); // a copy: the caller's instance may be shared (the URL decoders cache theirs)
         // a transcript in no language named is the one the text analysis makes: one transcript, paid once
-        if (adj is FileAdjustmentTranscript transcript) transcript.Language ??= FileAdjustmentTranscript.LanguageCodeOf(analysisLanguage());
+        if (adj is FileAdjustmentTranscript transcript) {
+            transcript.Language ??= FileAdjustmentTranscript.LanguageCodeOf(analysisLanguage());
+            if (transcript.TranslateTo == transcript.Language) transcript.TranslateTo = null;
+            // a translation is of the transcript as it is now: one made again has its translations made again
+            transcript.TranslatedFrom = transcript.TranslateTo == null ? null : transcriptMark(fileValue);
+        }
         if (adj is FileAdjustmentImage asked) applyPictureDefaults(fileValue, asked);
         if (adj is not FileAdjustmentImage image || image.RequestedFormat != FileFormat.Image) return adj;
         if (image.IsPlainRequest() && fileValue.Format != FileFormat.Ora // a browser shows no OpenRaster file: its picture is made
@@ -211,7 +216,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         var (info, source) = conversionOf(propertyPath, fileValue, adj);
         if (adj is FileAdjustmentTranscript transcript && madeBefore(fileValue, info, source, transcript) is { } kept) {
             // rare (once a file, after its conversions were cleared), and a write of a small file: not worth an async version
-            Task.Run(() => _fileConversionEngine.KeepAsync(info, transcript.AsJson(), kept.ToBytes())).GetAwaiter().GetResult();
+            Task.Run(() => _fileConversionEngine.KeepAsync(info, transcript.AsSpoken(), kept.ToBytes())).GetAwaiter().GetResult();
         }
         return _fileConversionEngine.TryGetProgressInfo(info, requestIfNot, source, out progressInfo, firstInQueue);
     }
@@ -229,13 +234,23 @@ public sealed partial class DataStoreLocal : IDataStore {
         }, null));
     }
 
+    /// <summary>When the transcript the file keeps was made, as a translation of it is keyed by; null with none kept.</summary>
+    static string? transcriptMark(FileValue fileValue) {
+        try {
+            return fileValue.GetMeta().TextExtraction is { Error: null } step && step.CompletedUtc.Ticks > 0 ? step.CompletedUtc.Ticks.ToString("x") : null;
+        } catch {
+            return null;
+        }
+    }
+
     /// <summary>
     /// Why a URL may not have the transcript asked for: none made, none being made, or the last try failed. Null when it
     /// is made or being made, so the format asked for (written from it at no cost) may be.
     /// </summary>
     string? transcriptNotStarted(FileConversionInfo info, InputFileSource source, FileAdjustmentTranscript transcript) {
         var json = FileConversionEngine.InfoOf(info, transcript.AsJson());
-        if (!_fileConversionEngine.TryGetProgressInfo(json, false, source, out var status)) return "No transcript of this file has been made. ";
+        if (!_fileConversionEngine.TryGetProgressInfo(json, false, source, out var status)) return transcript.TranslateTo != null
+            ? "No transcript of this file has been translated into \"" + transcript.TranslateTo + "\". " : "No transcript of this file has been made. ";
         return status.Status == FileConversionStatus.Error ? "The transcript of this file could not be made: " + status.Message : null;
     }
 
@@ -249,7 +264,8 @@ public sealed partial class DataStoreLocal : IDataStore {
         var meta = fileValue.GetMeta();
         if (meta.TextExtraction is not { Timed: true, Error: null } step) return null;
         if (transcript.Language != FileAdjustmentTranscript.LanguageCodeOf(analysisLanguage())) return null;
-        var json = FileConversionEngine.InfoOf(info, transcript.AsJson());
+        // the transcript as spoken, which a translation is made from too
+        var json = FileConversionEngine.InfoOf(info, transcript.AsSpoken());
         if (_fileConversionEngine.TryGetProgressInfo(json, false, source, out var status) && status.Status != FileConversionStatus.Error) return null; // made, or being made
         return new TranscriptData {
             Text = fileValue.TextExtract,
@@ -264,7 +280,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         };
     }
     async Task keepTranscriptMadeBeforeAsync(FileValue fileValue, FileConversionInfo info, InputFileSource source, FileAdjustmentTranscript transcript) {
-        if (madeBefore(fileValue, info, source, transcript) is { } kept) await _fileConversionEngine.KeepAsync(info, transcript.AsJson(), kept.ToBytes());
+        if (madeBefore(fileValue, info, source, transcript) is { } kept) await _fileConversionEngine.KeepAsync(info, transcript.AsSpoken(), kept.ToBytes());
     }
 
     /// <summary>

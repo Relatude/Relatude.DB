@@ -25,6 +25,9 @@ public sealed partial class DataStoreLocal : IDataStore {
         _fileToTextFormats = null;
     }
 
+    Relatude.DB.Translation.ITranslationProvider? _transcriptTranslation;
+    public void UseTranscriptTranslation(Relatude.DB.Translation.ITranslationProvider? translation) => _transcriptTranslation = translation;
+
     public FileAnalysisKinds GetWantedFileAnalyses(FilePropertyModel property, FileValue value) {
         if (value.IsEmpty) return FileAnalysisKinds.None;
         var kinds = FileAnalysisKinds.None;

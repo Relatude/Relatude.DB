@@ -22,6 +22,8 @@ public sealed partial class DataStoreLocal : IDataStore {
         var seed = versionSeed(adj);
         // a picture's own crop mode, background and focus point, where they change what the URL serves (applyPictureDefaults)
         if (adj != null && pictureDefaultsKey(fileValue, adj) is { Length: > 0 } defaults) seed = seed.CombineHashGuid(defaults.GenerateHashGuid());
+        // a translated transcript is of the transcript as it is now
+        if (adj is FileAdjustmentTranscript { TranslateTo: not null } && transcriptMark(fileValue) is { } mark) seed = seed.CombineHashGuid(mark.GenerateHashGuid());
         return content.GetShortHashForUrl(seed);
     }
     Guid versionSeed(FileAdjustmentBase? adj) {

@@ -596,13 +596,15 @@ override, rebuilds no state and no index. They are:
 | `Unit` | every attribute | Text shown to the right of the control: `"kg"` |
 | `Height` | every attribute | A CSS length for a control that has a height to give, such as a text area or an HTML field. The CMS reads a number alone as pixels, and a percentage as a share of the form's height in view |
 | `TextLines` | `[StringProperty]` | How many lines a text area or code editor shows; 0, the editor's own |
+| `EditorStylesheet` | `[StringProperty]` | For HTML: the style sheet an editor shows the text with, as a path such as `"editor/article.css"`. The CMS reads it from its design library, before the site's `HtmlEditorStylesheet` and the library's own `htmleditor.css` |
 | `StringType` (the plain-text kinds) | `[StringProperty]` | `SingleLineText`, `MultiLineText` and `Code` choose the editor ([Strings](#strings)) |
 | `GuidType` | `[GuidProperty]`, `[GuidArrayProperty]` | Offer ids of node types, properties, relations or user groups by name ([Ids](#ids-of-node-types-properties-and-relations)) |
 | `ControlType` | `[StringArrayProperty]` | Show the values as tags, a list or lines of text ([Lists of text](#lists-of-text)) |
 | `Display`, `AllowInlineEditing` | embedded, reference and relation attributes | How lists of nodes are shown ([§10](#how-an-editor-shows-them-display)) |
 
 The model has them as `PropertyModel.Title`, `Width`, `TitleLayout` (null for `Default`), `Unit` and
-`Height`, and `StringPropertyModel.TextLines`. `TitleLayout` is in `Relatude.DB.Datamodels.Properties`.
+`Height`, and `StringPropertyModel.TextLines` and `EditorStylesheet`. `TitleLayout` is in
+`Relatude.DB.Datamodels.Properties`.
 
 ```csharp
 using Relatude.DB.Datamodels.Properties;   // TitleLayout
@@ -4683,7 +4685,7 @@ given, the other follows the picture's shape and the mode does not matter.
 | --- | --- | --- |
 | `FileAdjustmentVideo` | A video in another format or size, made with FFmpeg. An MP4 is 8-bit H.264 with its index first, so every browser plays it before the whole file has come. | `RequestedFormat` (set it, as `Mp4` or `Webm`); `Width`, `Height` (rounded up to even; give one side to keep the shape, as two sides stretch it); `TargetBitRateInMbps` (0: the encoder's choice) |
 | `FileAdjustmentAudio` | The sound of a recording or a video. | `RequestedFormat` (`Mp3` by default), `Channels`, `SampleRate`, `BitRateKbps`, `StartMs`, `DurationMs`, `Speech` (tunes Opus for speech) |
-| `FileAdjustmentTranscript` | What is said in a recording or a video, as `Json`, `Txt`, `Vtt` or `Srt`. Costs AI credits, and a URL never starts one ([A stored recording's transcript](#a-stored-recordings-transcript)). | `RequestedFormat`, `Language`, `Timestamps` |
+| `FileAdjustmentTranscript` | What is said in a recording or a video, as `Json`, `Txt`, `Vtt` or `Srt`. Costs AI credits, and a URL never starts one ([A stored recording's transcript](#a-stored-recordings-transcript)). | `RequestedFormat`, `Language`, `Timestamps`, `TranslateTo` |
 | `FileAdjustmentMeta` | The file's metadata as JSON: size, length, codecs. | none |
 
 #### A video's frames as a series
@@ -8839,6 +8841,13 @@ string track = db.GetUrl(talk.Recording, new FileAdjustmentTranscript { Requeste
 - **Made again** with the text analysis and force:
   `await db.Datastore.AnalyseFileAsync(path, FileAnalysisKinds.Text, force: true)`. The transcript
   is made anew, while the sound stays kept.
+- **Translated.** `TranslateTo` names a language, by two or three letters, and the transcript comes
+  back in it, line by line with the times kept:
+  `new FileAdjustmentTranscript { RequestedFormat = FileFormat.Vtt, TranslateTo = "de" }`. It is made
+  from the transcript as spoken by `db.Services.Translation`, charged as a translation, and kept like
+  any conversion, so a language is paid for once. It never starts the transcript itself: asked for
+  before the spoken one is made, it fails. As with every transcript, a URL serves it only once code
+  has asked for it. A transcript made again has its translations made again, at new URLs.
 
 ### 34.4 Translation
 
@@ -9856,6 +9865,7 @@ it:
 | `Content`, `Render` | the page with its template, and what renders it ([chapter 45](#45-reading-the-content)) |
 | `GetUrl(node)`, `GetUrl(file)`, `GetUrl(file, adjustment)` | URLs for links and pictures, read through `VisitorDB`; each takes `absolute: true` |
 | `GetDynamicImageHtml(file, …)` | a picture cropped to whatever size the page shows it at ([Pictures cropped in the browser](#pictures-cropped-in-the-browser)) |
+| `GetVideoPlayerHtml(file, options)` | a video in the site's player, with subtitles and qualities to choose ([The video player](#the-video-player)) |
 | `Preview`, `PreviewVersions`, `PreviewTime`, `PreviewNodes`, `PreviewTemplates` | what an editing system above previews in this request ([An editing system on top](#an-editing-system-on-top)); null on a site alone |
 | `Http`, `IsOpen` | the `HttpContext`, and whether the database is open yet |
 
@@ -10118,7 +10128,7 @@ type from the start, as above, and never change it. The page model's own types a
 
 | Type | Extends | Members | Use |
 | --- | --- | --- | --- |
-| `ISite` | `ISystemCollection`, `IPage` | `Cultures`, and those of a page | a site: a collection of content with its cultures, and the page at the top of its tree |
+| `ISite` | `ISystemCollection`, `IPage` | `Cultures`, `HtmlEditorStylesheet`, `SubtitleLanguages`, and those of a page | a site: a collection of content with its cultures, and the page at the top of its tree |
 | `IBlocks` | `IItem` | none | an empty abstract base for content that is not a page, such as shared blocks |
 | `IWebUser` | `ISystemUser` | `Name`, `Email`, `Username`, `Password`, `AllowCloudSignIn`, `AccessToCMS`, `Forename`, `Surname`, `Company`, `JobTitle`, `Mobile`, `CultureCode`, `Meta` | a person who signs in |
 | `IWebUserGroup` | `ISystemUserGroup` | `Name`, and from Relatude.DB `UserMembers`, `GroupMembers`, `GroupMemberships` | a group of users |
@@ -10128,6 +10138,11 @@ A site is both a collection and a page. Let your home page type extend `ISite`, 
 tree. A node belongs to one collection or none, and a site's `Cultures` names the cultures it is in
 (none means any). A site never limits what code reads: shared content, such as templates, is in no
 site and is read from every one.
+
+Two of a site's members are settings for what is built on it. `HtmlEditorStylesheet` is the path of
+a style sheet an editing system shows the site's HTML with; the web layer only keeps it.
+`SubtitleLanguages` lists language codes, such as `"de"` and `"fr"`, that
+[the video player](#the-video-player) offers subtitles in besides the site's own languages.
 
 ### Users and groups
 
@@ -10581,6 +10596,60 @@ crops to whatever size the page shows it at, read as the visitor
     @Current.GetDynamicImageHtml(Model.Picture, 1200, 1200)
 </div>
 ```
+
+### The video player
+
+A `<video>` tag plays one file. The site's player plays a stored video with a quality the visitor
+chooses and subtitles, in the language spoken or translated. `GetVideoPlayerHtml` writes it:
+
+```cshtml
+@Current.GetVideoPlayerHtml(Model.Film, new VideoPlayerOptions { Width = 800, Captions = true })
+```
+
+```html
+<relatude-video src="/assets/…/film.mp4" width="800" captions>
+    <video src="/assets/…/film.mp4" controls preload="none"></video>
+</relatude-video>
+```
+
+The HTML is an element with a plain video inside, so nothing is converted as the page is made, and
+the video plays anywhere the script does not run. HTML stored with the element, as an editor may
+write it into a text, works the same when written with `Html.Raw`. In the browser a script makes a
+player of each element: play, a scrubber, volume, full screen, a quality and subtitles. Its keys are
+Space or K, the arrows, M, C and F.
+
+| Option | Attribute | What it does |
+|---|---|---|
+| `Width` | `width` | The widest the player is, in CSS pixels. Left out, it fills the element it is in |
+| `Poster` | `poster` | A picture's URL shown before it plays. Left out, the video's poster frame |
+| `Autoplay` | `autoplay` | Starts by itself, without sound, as browsers allow nothing else |
+| `Loop`, `Muted` | `loop`, `muted` | Plays again when it ends; starts without sound |
+| `Captions` | `captions` | Subtitles on to begin with |
+| `Title` | `title` | The video's name, for screen readers |
+
+- **The script** is added to every HTML page that holds `<relatude-video`, before its last
+  `</body>`. A page without one is sent as it is. To add it yourself, turn that off and write the
+  tag: `builder.AddRelatudeWeb().ConfigureVideoPlayer(o => o.AddScript = false)`, then
+  `@VideoPlayer.ScriptTag()` in the layout.
+- **Read access.** The player asks the site for the video's data as the visitor. A video the
+  visitor may not read is not found, and the plain video, which is refused too, is all there is.
+- **Qualities** are MP4 versions smaller than the video itself: 360, 720 and 1080 pixels on the
+  shorter side unless `o.Qualities` says otherwise. The database makes them when a player first asks,
+  and each is offered once made. *Auto* picks by the player's size.
+- **The poster** is the video's poster frame, made the same way and shown once made.
+- **Subtitles** are the video's transcript
+  ([A stored recording's transcript](#a-stored-recordings-transcript)). A visitor never starts one:
+  the player offers subtitles only for a video whose transcript the text analysis or your code has
+  made.
+- **Other languages.** With a translation service, the player offers the transcript in the
+  languages of the site the request is in (the database's, when the site names none) and in the
+  site's `SubtitleLanguages`. The first visitor to choose a language has the transcript translated
+  into it, which is charged once for that video and language; everyone after gets the one kept.
+  Only these languages can be asked for.
+- **Its look** follows two CSS custom properties, `--relatude-video-accent` and
+  `--relatude-video-bar`.
+- **Its addresses** are under `/relatude.web` (`o.Path`): `video.js`, `video` and
+  `video/subtitles`.
 
 ### Options
 

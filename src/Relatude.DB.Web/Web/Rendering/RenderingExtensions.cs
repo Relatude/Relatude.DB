@@ -50,7 +50,7 @@ public static class RelatudeWebRenderingExtensions {
 public static class RelatudeWebEndpointExtensions {
     /// <summary>
     /// Maps the store's URLs: pages to the adapters that were added, and one endpoint for stored files and
-    /// <see cref="ResultTarget"/>s. The routes are catch-alls, so the host's explicit routes win. Content with
+    /// <see cref="ResultTarget"/>s; and the video player's script and data (<see cref="VideoPlayer"/>). The routes are catch-alls, so the host's explicit routes win. Content with
     /// nothing to render it falls through to MapFallback or a 404.
     /// </summary>
     public static IEndpointRouteBuilder MapRelatudeWeb(this IEndpointRouteBuilder endpoints, string pattern = "{**url}") {
@@ -60,6 +60,7 @@ public static class RelatudeWebEndpointExtensions {
         }
         if (registered.IsService(typeof(MvcContentRouteTransformer))) endpoints.MapDynamicControllerRoute<MvcContentRouteTransformer>(pattern);
         if (registered.IsService(typeof(PageContentRouteTransformer))) endpoints.MapDynamicPageRoute<PageContentRouteTransformer>(pattern);
+        VideoPlayer.Map(endpoints);
         endpoints.Map(pattern, ContentEndpointMatcherPolicy.ExecuteAsync)
             .WithMetadata(new ContentEndpointMetadata())
             .WithDisplayName("Relatude content");

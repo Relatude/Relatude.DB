@@ -375,6 +375,11 @@ public class StringPropertyAttribute : PropertyAttribute, IAttrWithUniqueContrai
     /// (<see cref="StringPropertyModel.TextLines"/>).
     /// </summary>
     public int TextLines { get; set; }
+    /// <summary>
+    /// The style sheet an editing interface shows an HTML property with, by its path from the top of the CMS's design
+    /// library (editor/article.css). Presentation only (<see cref="StringPropertyModel.EditorStylesheet"/>).
+    /// </summary>
+    public string? EditorStylesheet { get; set; }
     public bool PrefixSearch { get; set; }
     public bool InfixSearch { get; set; }
     public bool Indexed { get; set; }

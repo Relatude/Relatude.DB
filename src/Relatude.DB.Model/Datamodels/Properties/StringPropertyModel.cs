@@ -17,6 +17,12 @@ public class StringPropertyModel : PropertyModel, IPropertyModelUniqueContraints
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? TextLines { get; set; }
+    /// <summary>
+    /// The style sheet an editing interface shows an HTML property with, by its path from the top of the CMS's
+    /// design library; null for none. Presentation only, as <see cref="TextLines"/> is.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? EditorStylesheet { get; set; }
     public bool PrefixSearch { get; set; }
     public bool InfixSearch { get; set; }
     public bool IndexedByWords { get; set; }

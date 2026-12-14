@@ -447,6 +447,7 @@ public static class ModelGen {
                     if (s.DefaultValue != null) sb.Append(", " + nameof(StringPropertyAttribute.DefaultValue) + " = " + stringLiteral(s.DefaultValue));
                     if (s.StringType != StringValueType.AnyString) sb.Append(", " + nameof(StringPropertyAttribute.StringType) + " = " + "global::" + typeof(StringValueType).Namespace + "." + nameof(StringValueType) + "." + s.StringType);
                     if (s.TextLines is > 0) sb.Append(", " + nameof(StringPropertyAttribute.TextLines) + " = " + s.TextLines.Value.ToString(CultureInfo.InvariantCulture));
+                    if (!string.IsNullOrEmpty(s.EditorStylesheet)) sb.Append(", " + nameof(StringPropertyAttribute.EditorStylesheet) + " = " + stringLiteral(s.EditorStylesheet));
                     if (!string.IsNullOrEmpty(s.RegularExpression)) sb.Append(", " + nameof(StringPropertyAttribute.RegularExpression) + " = " + stringLiteral(s.RegularExpression));
                     if (s.LegalValues != null) sb.Append(", " + nameof(StringPropertyAttribute.LegalValues) + " = " + stringArrayArg(s.LegalValues.Select(stringLiteral)));
                     if (!string.IsNullOrEmpty(s.RegularExpressionMessage)) sb.Append(", " + nameof(StringPropertyAttribute.RegularExpressionMessage) + " = " + stringLiteral(s.RegularExpressionMessage));

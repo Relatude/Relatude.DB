@@ -113,7 +113,9 @@ public interface IArticle : IPage {
   pages made below the page. Web only keeps them: whatever makes a page gives it those groups, as Relatude.CMS does.
 - `ISite` is a page that is also a site, a collection of the database that can name its cultures. It has a
   `StartPage` (a `Reference<IPage>`), a `PrimaryDomain` and `SecondaryDomains` (`IDomain` nodes, each with a `Host`),
-  which decide what "/" shows. `IInstallation`, one node in a database, names the `DefaultSite`; it is settings and no
+  which decide what "/" shows. `HtmlEditorStylesheet` names a design file (a path from the top of a CMS's design
+  library) an HTML editor shows the site's content with, and `SubtitleLanguages` the language codes ("de", "fr") the
+  video player offers subtitles in besides the site's own languages. `IInstallation`, one node in a database, names the `DefaultSite`; it is settings and no
   page (`[Node(NoPreview = true, NoCultures = true, NoRevisions = true)]`). `IBlocks` is the
   base of block types, the inner nodes a page lists in an embedded property.
 - `ITemplate` and its kinds, `IRazorViewTemplate`, `IMvcControllerTemplate` and `IRazorPageTemplate`, are templates as
@@ -210,6 +212,7 @@ Inject `RelatudeRequest` (scoped) in views, controllers and endpoints. Each stor
 | `StartPage` | for "/", the page, redirect or problem it answers |
 | `GetUrl(node)`, `GetUrl(file)` | URLs, as the visitor's store makes them |
 | `GetDynamicImageHtml(file, maxW, maxH)` | a picture that fills its box, cropped by CSS as the server would crop it |
+| `GetVideoPlayerHtml(file, options)` | a video in the site's player (below) |
 
 Code with no request injects `IRelatudeDB` (`Relatude.DB.NodeServer`): `.AdminDB`, `.AsUser(id, culture)`,
 `.AsAnonymous(culture)` and `.IsOpen`.
@@ -285,6 +288,36 @@ they would be without; a layer above asks for the marks, as Relatude.CMS's previ
 
 `HtmlReader` reads HTML as tokens without allocating, `HtmlRewriter.Rewrite(html, handler)` changes elements and
 attributes as it reads, `HtmlRewriter.ToText(html)` gives the text, and `HtmlEntities` encodes and decodes.
+
+## Videos
+
+`current.GetVideoPlayerHtml(article.Video, new VideoPlayerOptions { Width = 800, Captions = true })` (or
+`file.GetVideoPlayerHtml(db, options)`) writes a video as an element holding a plain video, which plays as it is
+anywhere:
+
+```html
+<relatude-video src="/files/…/clip.mp4" width="800" captions><video src="/files/…/clip.mp4" controls preload="none"></video></relatude-video>
+```
+
+HTML stored with such an element (as Relatude.CMS's text editor writes it) works the same, written with `Html.Raw`:
+nothing runs on the server as the page is made. A script Web serves makes a player of each element in the browser:
+play, a scrubber, volume, full screen, a quality to choose (`Auto`, the versions made, the original) and subtitles on
+or off, in the language spoken or, translated, in another. Its attributes: `src`, `poster` (else the video's poster
+frame), `width` (the widest it is, in CSS pixels; none fills its box), `autoplay` (muted too), `loop`, `muted`, `captions`
+(subtitles on to begin with) and `title`. Keys: Space or K, the arrows, M, C, F. Its colours are
+`--relatude-video-accent` and `--relatude-video-bar`.
+
+- **The script** is added to every HTML page that holds `<relatude-video`, before its last `</body>`, as the page is
+  written: pages without one are left as they are. A site that adds it itself turns that off with
+  `builder.AddRelatudeWeb().ConfigureVideoPlayer(o => o.AddScript = false)` and writes `@VideoPlayer.ScriptTag()`.
+- **Its data** comes from `{Path}/video?src=` (`Path` is `/relatude.web`, `ConfigureVideoPlayer(o => o.Path = …)`), read as
+  the visitor: a video the visitor may not read is not found, and the plain video is all there is.
+- **Qualities** are MP4 versions of the video below its own height, 360, 720 and 1080 pixels on the shorter side by
+  default (`o.Qualities`), converted by the database once the player first asks for them, and offered once made.
+- **Subtitles** are the video's transcript (`FileAdjustmentTranscript`), made by the database's text analysis or by code,
+  never by a visitor. Translations of it are offered in the request's site's languages and its `SubtitleLanguages`, when
+  the database has a translation service; the first visitor who chooses a language has it translated, once for the
+  video and language, and everyone after gets the translation kept.
 
 ## Timing a request
 

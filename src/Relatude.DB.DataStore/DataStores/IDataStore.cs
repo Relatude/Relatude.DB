@@ -247,6 +247,8 @@ public interface IDataStore : IDisposable {
     Task<bool> IsFileUploadedAndAvailableAsync(PropertyPath target, QueryContext? ctx = null);
     FileValue? UpdateFileMetaIfNotSet(PropertyPath propertyPath, Guid fileId, BasicFileMeta meta, QueryContext? ctx = null);
     void UseFileAnalysisProviders(Relatude.DB.Imaging.IImagingProvider? imaging, Relatude.DB.FileToText.IFileToTextProvider? fileToText);
+    /// <summary>What translates transcripts for <see cref="FileConversion.FileAdjustmentTranscript.TranslateTo"/>; a store without one translates none.</summary>
+    void UseTranscriptTranslation(Relatude.DB.Translation.ITranslationProvider? translation) { }
     int QueueMissingFileAnalyses(IEnumerable<Guid>? nodeTypeIds = null);
     /// <summary>The analyses the file property wants of the file it holds, those done, and those the database can do here.</summary>
     FileAnalysisState GetFileAnalyses(PropertyPath propertyPath, FileValue value);

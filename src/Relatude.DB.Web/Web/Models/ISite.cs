@@ -17,4 +17,10 @@ public interface ISite : ISystemCollection, IPage {
     RSitePrimaryDomain.PrimaryDomain PrimaryDomain { get; set; }
     /// <summary>Other domains of the site, whose "/" is sent on to the primary domain.</summary>
     RSiteSecondaryDomains.SecondaryDomains SecondaryDomains { get; set; }
+    /// <summary>The design file, by its path from the top of the design library, an HTML editor shows the site's content with.</summary>
+    [StringProperty(Title = "HTML editor style sheet", ExcludeFromTextIndex = true)]
+    string HtmlEditorStylesheet { get; set; }
+    /// <summary>Language codes ("de", "fr") a video player offers subtitles in besides the site's own languages.</summary>
+    [StringArrayProperty(Title = "Subtitle languages", ExcludeFromTextIndex = true)]
+    string[] SubtitleLanguages { get; set; }
 }

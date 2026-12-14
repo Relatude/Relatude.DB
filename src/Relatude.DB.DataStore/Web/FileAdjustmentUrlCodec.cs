@@ -61,6 +61,7 @@ public static class FileAdjustmentUrlCodec {
         new("spc", Kind.Flag),    // Speech (audio)
         new("lng", Kind.Name),    // Language (transcript), a code of lower case letters
         new("nts", Kind.Flag),    // Timestamps left out (transcript)
+        new("tto", Kind.Name),    // TranslateTo (transcript), a code of two or three lower case letters
         new("tmp", Kind.Flag),    // Temporary
     ];
     static readonly keyDef[] _keysLongestFirst = [.. _keys.OrderByDescending(k => k.Key.Length)];
@@ -133,6 +134,8 @@ public static class FileAdjustmentUrlCodec {
                 break;
             case FileAdjustmentTranscript transcript:
                 pair(sb, "k", "t");
+                // first, and held to three letters, so a short string tells where it ends ("ttodelngnb")
+                if (FileAdjustmentTranscript.TranslationCodeOf(transcript.TranslateTo) is { } to) pair(sb, "tto", to);
                 if (transcript.RequestedFormat != _defaultTranscriptFormat) pair(sb, "f", name(transcript.RequestedFormat));
                 if (FileAdjustmentTranscript.LanguageCodeOf(transcript.Language) is { } language) pair(sb, "lng", language);
                 if (!transcript.Timestamps) pair(sb, "nts", "1");
@@ -204,6 +207,7 @@ public static class FileAdjustmentUrlCodec {
         "ald" => tryEnumName<AutoLightDarkSwitch>(value, out _),
         "k" => value is "i" or "v" or "a" or "m" or "t",
         "lng" => FileAdjustmentTranscript.LanguageCodeOf(value) == value,
+        "tto" => FileAdjustmentTranscript.TranslationCodeOf(value) == value,
         "bg" => value.All(char.IsAsciiHexDigit),
         _ => true,
     };
@@ -272,6 +276,7 @@ public static class FileAdjustmentUrlCodec {
                                 case "f": if (!fmt(value, transcript) || !FileAdjustmentTranscript.IsTranscriptFormat(transcript.RequestedFormat)) return null; break;
                                 case "lng": if (FileAdjustmentTranscript.LanguageCodeOf(value) is not { } language) return null; transcript.Language = language; break;
                                 case "nts": transcript.Timestamps = value != "1"; break;
+                                case "tto": if (FileAdjustmentTranscript.TranslationCodeOf(value) is not { } to) return null; transcript.TranslateTo = to; break;
                                 case "tmp": transcript.Temporary = value == "1"; break;
                                 default: return null; // a key the transcript does not have
                             }

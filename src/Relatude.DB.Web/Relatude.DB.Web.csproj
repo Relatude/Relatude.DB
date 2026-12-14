@@ -23,6 +23,12 @@
 		<ProjectReference Include="..\Relatude.DB.NodeServer\Relatude.DB.NodeServer.csproj" />
 	</ItemGroup>
 	<ItemGroup>
+		<!-- the video player's script, served as it is (VideoPlayer) -->
+		<None Remove="Web\Video\video.js" />
+		<Content Remove="Web\Video\video.js" />
+		<EmbeddedResource Include="Web\Video\video.js" LogicalName="video/video.js" />
+	</ItemGroup>
+	<ItemGroup>
 		<InternalsVisibleTo Include="Relatude.DB.Web.Tests" />
 	</ItemGroup>
 </Project>

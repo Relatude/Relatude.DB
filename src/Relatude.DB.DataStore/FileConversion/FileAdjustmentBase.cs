@@ -534,6 +534,9 @@ public class FileAdjustmentAudio : FileAdjustmentBase {
 /// or <see cref="FileFormat.Srt"/>. Every format is written from the one Json transcript, at no cost.
 /// <para>A request by URL never starts a transcript, which costs credits: it serves one already made, and a status
 /// otherwise. Code asking the store starts it, as the text analysis does.</para>
+/// <para><see cref="TranslateTo"/> asks for the transcript in another language: each stretch of speech translated by the
+/// database's translation provider, its times kept, made from the transcript as spoken, which must be made already
+/// (a translation never starts the speech to text).</para>
 /// </summary>
 public class FileAdjustmentTranscript : FileAdjustmentBase {
     public FileAdjustmentTranscript() {
@@ -548,8 +551,22 @@ public class FileAdjustmentTranscript : FileAdjustmentBase {
     public string? Language { get; set; }
     /// <summary>For <see cref="FileFormat.Txt"/>: false gives the lines of speech without when each is spoken.</summary>
     public bool Timestamps { get; set; } = true;
+    /// <summary>
+    /// The language the transcript is translated into, a code of two or three letters such as "de"; null is the transcript
+    /// as spoken. Made from the transcript as spoken (<see cref="AsSpoken"/>) by the database's translation provider.
+    /// </summary>
+    public string? TranslateTo { get; set; }
+    /// <summary>
+    /// Which transcript a translation is made from: a mark the store sets (when the transcript as spoken was made), part
+    /// of the key, so a transcript made again has its translations made again too. Not a caller's to set.
+    /// </summary>
+    public string? TranslatedFrom { get; set; }
     /// <summary>The same transcript in the canonical form, <see cref="FileFormat.Json"/>, which every other format is written from.</summary>
-    public FileAdjustmentTranscript AsJson() => new() { Language = Language, Temporary = Temporary };
+    public FileAdjustmentTranscript AsJson() => new() { Language = Language, TranslateTo = TranslateTo, TranslatedFrom = TranslatedFrom, Temporary = Temporary };
+    /// <summary>The transcript as spoken, as <see cref="FileFormat.Json"/>: what a translation is made from.</summary>
+    public FileAdjustmentTranscript AsSpoken() => new() { Language = Language, Temporary = Temporary };
+    /// <summary>A code to translate into as the adjustment keeps it: two or three lower case letters, else none.</summary>
+    public static string? TranslationCodeOf(string? code) => LanguageCodeOf(code) is { Length: <= 3 } c ? c : null;
     /// <summary>A language code as the adjustment keeps it: lower case letters, 2 to 8 of them, else none.</summary>
     public static string? LanguageCodeOf(string? code) {
         if (string.IsNullOrWhiteSpace(code)) return null;
@@ -560,27 +577,46 @@ public class FileAdjustmentTranscript : FileAdjustmentBase {
         if (!IsTranscriptFormat(RequestedFormat)) RequestedFormat = FileFormat.Json;
         base.BasicSanitization();
         Language = LanguageCodeOf(Language);
+        TranslateTo = TranslationCodeOf(TranslateTo);
+        if (TranslateTo != null && TranslateTo == Language) TranslateTo = null; // into the language spoken: the transcript itself
+        TranslatedFrom = TranslateTo == null ? null : markOf(TranslatedFrom);
         if (RequestedFormat != FileFormat.Txt) Timestamps = true; // only text leaves them out: one key for the others
     }
     public override FileAdjustmentType GetAdjustmentType() => FileAdjustmentType.Transcript;
-    const int CURRENT_VERSION = 1;
+    static string? markOf(string? mark) => !string.IsNullOrEmpty(mark) && mark.Length <= 32 && mark.All(char.IsAsciiLetterOrDigit) ? mark : null;
+    // version 2 adds TranslateTo, written only for a translation, so every other transcript keeps its bytes and URL tokens;
+    // version 3 adds TranslatedFrom, written only when set
+    const int CURRENT_VERSION = 3;
     protected override string GenerateStringKey() {
         var key = "Transcript" + (int)RequestedFormat + "|" + Language;
+        if (TranslateTo != null) key += "|to" + TranslateTo;
+        if (TranslateTo != null && TranslatedFrom != null) key += "@" + TranslatedFrom;
         if (!Timestamps) key += "NoTimes";
         if (Temporary) key += "Tmp";
         return key;
     }
     public override byte[] ToBytes() {
         var language = Encoding.ASCII.GetBytes(LanguageCodeOf(Language) ?? string.Empty);
-        var buf = new byte[1 + 4 + 4 + 1 + 1 + language.Length];
+        var to = Encoding.ASCII.GetBytes(TranslationCodeOf(TranslateTo) ?? string.Empty);
+        var from = Encoding.ASCII.GetBytes(to.Length > 0 ? markOf(TranslatedFrom) ?? string.Empty : string.Empty);
+        var version = from.Length > 0 ? 3 : to.Length > 0 ? 2 : 1;
+        var buf = new byte[1 + 4 + 4 + 1 + 1 + language.Length + (version >= 2 ? 1 + to.Length : 0) + (version >= 3 ? 1 + from.Length : 0)];
         var s = buf.AsSpan();
         int p = 0;
         s[p++] = (byte)FileAdjustmentType.Transcript;
-        BinaryPrimitives.WriteInt32LittleEndian(s[p..], CURRENT_VERSION); p += 4;
+        BinaryPrimitives.WriteInt32LittleEndian(s[p..], version); p += 4;
         BinaryPrimitives.WriteInt32LittleEndian(s[p..], (int)RequestedFormat); p += 4;
         s[p++] = (byte)((Timestamps ? 0 : 1) | (Temporary ? 2 : 0));
         s[p++] = (byte)language.Length;
-        language.CopyTo(s[p..]);
+        language.CopyTo(s[p..]); p += language.Length;
+        if (version >= 2) {
+            s[p++] = (byte)to.Length;
+            to.CopyTo(s[p..]); p += to.Length;
+        }
+        if (version >= 3) {
+            s[p++] = (byte)from.Length;
+            from.CopyTo(s[p..]);
+        }
         return buf;
     }
     static public new FileAdjustmentTranscript FromBytes(byte[] bytes) {
@@ -595,7 +631,19 @@ public class FileAdjustmentTranscript : FileAdjustmentBase {
         obj.Temporary = (flags & 2) != 0;
         int length = s[p++];
         if (bytes.Length < p + length) throw new ArgumentException("Invalid byte array length for FileAdjustmentTranscript");
-        obj.Language = length == 0 ? null : Encoding.ASCII.GetString(s.Slice(p, length));
+        obj.Language = length == 0 ? null : Encoding.ASCII.GetString(s.Slice(p, length)); p += length;
+        if (version >= 2) {
+            if (bytes.Length < p + 1) throw new ArgumentException("Invalid byte array length for FileAdjustmentTranscript");
+            int toLength = s[p++];
+            if (bytes.Length < p + toLength) throw new ArgumentException("Invalid byte array length for FileAdjustmentTranscript");
+            obj.TranslateTo = toLength == 0 ? null : Encoding.ASCII.GetString(s.Slice(p, toLength)); p += toLength;
+        }
+        if (version >= 3) {
+            if (bytes.Length < p + 1) throw new ArgumentException("Invalid byte array length for FileAdjustmentTranscript");
+            int fromLength = s[p++];
+            if (bytes.Length < p + fromLength) throw new ArgumentException("Invalid byte array length for FileAdjustmentTranscript");
+            obj.TranslatedFrom = fromLength == 0 ? null : Encoding.ASCII.GetString(s.Slice(p, fromLength));
+        }
         return obj;
     }
 }

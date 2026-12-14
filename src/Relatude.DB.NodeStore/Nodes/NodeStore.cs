@@ -207,6 +207,7 @@ public class NodeStore : IDisposable {
         Datastore = datastore;
         Services = new NodeStoreServices(datastore, sms, imaging, fileToText, translation, ipLookup, email, aiAnswers);
         datastore.UseFileAnalysisProviders(imaging, fileToText);
+        datastore.UseTranscriptTranslation(translation);
         Settings = new NodeStoreSettings(settings);
         _ownsProviders = true;
         var sw = Stopwatch.StartNew();

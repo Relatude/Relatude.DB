@@ -312,6 +312,9 @@ public sealed class PropertyOverride {
     /// <summary>How many lines a text area shows before it is resized (<see cref="StringPropertyModel.TextLines"/>).</summary>
     [OverrideScope(OverrideScope.WholeProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? TextLines { get; set; }
+    /// <summary>The style sheet an editing interface shows an HTML property with (<see cref="StringPropertyModel.EditorStylesheet"/>).</summary>
+    [OverrideScope(OverrideScope.WholeProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EditorStylesheet { get; set; }
     /// <summary>What a Guid or Guid[] property's ids are ids of, for an editing interface (<see cref="GuidPropertyModel.GuidType"/>).</summary>
     [OverrideScope(OverrideScope.WholeProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuidValueType? GuidType { get; set; }

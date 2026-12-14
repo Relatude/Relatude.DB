@@ -174,6 +174,8 @@ public class FileConversionEngine : IDisposable {
             throw new Exception("No converter available for " + entry.FileInfo.Formats.ToString()?.ToUpper());
         }
         var conversionResult = await converter.DoConvertWork(entry.InputSource, entry.FileInfo);
+        // a failure has nothing to cache: its reason is kept as the error, where throwing kept "Conversion failed"
+        if (conversionResult.ProgressInfo.Status == FileConversionStatus.Error && conversionResult.Output == null && conversionResult.LocalFilePathOutput == null) return conversionResult.ProgressInfo;
         if (conversionResult.Output != null) {
             await _fileCache.SetFromStreamAsync(entry.FileInfo.IdWithAdjustment, conversionResult.Output);
         } else if (conversionResult.LocalFilePathOutput != null) {

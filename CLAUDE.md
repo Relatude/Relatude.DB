@@ -146,6 +146,41 @@ package and changing a few calls. Facts that shape the code:
 - **Docs.** `src/Relatude.DB.Web/README.md` and its skill (`.claude/skills/relatude-web/SKILL.md`, the README under
   front matter) say the same; edit one, edit the other. The manual's Part VII, Websites (chapters 37–47), is the full
   guide. Manuals describe the current state only.
+- **The video player** (`Web/VideoPlayer.cs`, `Web/VideoScript.cs`, `Web/Video/video.js` embedded as `video/video.js`;
+  `VideoPlayerTests` in the CMS repository's `Relatude.DB.Web.Tests`). A page holds `<relatude-video src="file URL" …>`
+  with a plain `<video controls preload="none">` inside (`FileValue.GetVideoPlayerHtml(db, VideoPlayerOptions)`,
+  `RelatudeRequest.GetVideoPlayerHtml`, which marks the field as `GetDynamicImageHtml` does, or HTML an editor stored),
+  so nothing runs on the server as the page is made. `video.js` (plain JavaScript, no build or dependencies, a custom
+  element in an open shadow root; its pure parts on `customElements.get('relatude-video').core`) makes the player in the
+  browser and leaves the plain video when its data cannot be read. `MapRelatudeWeb()` maps, under
+  `VideoPlayerSettings.Path` (`/relatude.web`): `GET video.js` (immutable at `?v={VideoPlayer.ScriptHash}`),
+  `GET video?src=` (JSON, no-store: name, title, duration, size, poster, original, `qualities`, `subtitles`, `languages`)
+  and `POST video/subtitles?src=&language=`. `src` is parsed by the store's URL manager and read as the visitor (else as
+  the `IRequestFileReader` user, the CMS's preview), a stored video with no adjustment, else 404. Qualities are
+  `FileAdjustmentVideo` MP4s below the video's shorter side (`VideoPlayerSettings.Qualities`), queued by the data request,
+  offered once made, as is the poster (its URL would answer the waiting picture before); the size is ffprobe's display size when FFmpeg is ready and the file is on disk, else the stored one.
+  Subtitles only once the spoken transcript is made (its Vtt asked for and waited for up to 3 s, at no cost); languages
+  only with a translation provider: the request's site's cultures (else the database's) and `ISite.SubtitleLanguages`,
+  as predefined two-letter codes. The POST is the one place a visitor's choice spends translation credits: it starts the
+  translated Vtt (`FileAdjustmentTranscript.TranslateTo`) once per video and language. `VideoScriptMiddleware`
+  (`AddRelatudeWeb()`'s `VideoScriptStartupFilter`, off with `ConfigureVideoPlayer(o => o.AddScript = false)`, then
+  `VideoPlayer.ScriptTag()`) wraps GET responses that are uncompressed UTF-8 HTML in `VideoScriptStream`: bytes written
+  through as they come, scanned for `<relatude-video`, holding only what follows the last `</body` seen (matched
+  literally, not parsed), so a page without a player leaves byte for byte as it came and costs a scan; one with a
+  Content-Length is held whole (16 MB at most) and its length set again.
+- **ISite's editing hints.** `HtmlEditorStylesheet` (a design file's path for an HTML editor) and `SubtitleLanguages`
+  (codes the player offers besides the site's languages); Web only keeps the first.
+- **Engine pieces they use.** `StringPropertyModel.EditorStylesheet` (`[StringProperty(EditorStylesheet = "…")]`, a path from
+  the top of a CMS's design library, presentation like `TextLines`: out of the state checksum, overridable, the datamodel
+  editor's *Editor style sheet*, written by `ModelGen`). `FileAdjustmentTranscript.TranslateTo` (two or three letters;
+  bytes version 2, `|to` in the key and URL name `tto` only when set, so every other transcript keeps its key and URL):
+  made by `TranscriptConverter` from the spoken Json only when that is made already, never calling the file-to-text
+  provider (else it fails), through the translation provider `NodeStore` hands the store (`IDataStore.UseTranscriptTranslation`),
+  cue by cue within the provider's limits (`TranscriptTranslation`), times kept; the same language as spoken is the
+  spoken transcript. The store marks a translated transcript with the spoken one it is made of
+  (`TranslatedFrom`, the ticks of `TextExtraction.CompletedUtc` as hex, set in `resolveAdaptiveFormat`; `@mark` in the key,
+  bytes version 3, and in `getFileVersionId`), so a transcript made again has its translations made again at new URLs. A converter's failure without output is kept with its own message (`FileConversionEngine.doConvertWork`),
+  where throwing kept "Conversion failed".
 
 ## relatude ui and relatude deploy (`src/Relatude.DB.Console/Ui/`, `Commands/UiCommand.cs`, `Commands/DeployCommand.cs`)
 

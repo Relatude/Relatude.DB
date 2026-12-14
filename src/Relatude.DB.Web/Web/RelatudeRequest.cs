@@ -430,6 +430,21 @@ public sealed class RelatudeRequest(IHttpContextAccessor accessor, IRelatudeDB r
         return file.GetDynamicImageHtml(VisitorDB, maxWidthPx, maxHeightPx, options);
     }
 
+    /// <summary>
+    /// The video in the site's player, read as the visitor (<see cref="VideoPlayerExtensions.GetVideoPlayerHtml"/>). On a page
+    /// that marks its fields (<see cref="RelatudeField.IsShown"/>), the element is marked as the field it shows.
+    /// </summary>
+    public HtmlString GetVideoPlayerHtml(FileValue? file, VideoPlayerOptions? options = null) {
+        if (file?.PropertyPath is { } path && RelatudeField.IsShown(Http) && path.NodePath.Path.Length == 0 && path.NodePath.NodeKey.HasGuid
+            && options?.Attributes?.ContainsKey(RelatudeField.AttributeName) != true
+            && store.Datamodel.Properties.TryGetValue(path.PropertyId, out var property)
+            && RelatudeField.ValueOf(Http, path.NodePath.NodeKey.Guid, property.CodeName) is { } field) {
+            var attributes = new Dictionary<string, string?>(options?.Attributes ?? new Dictionary<string, string?>()) { [RelatudeField.AttributeName] = field };
+            options = (options ?? new()) with { Attributes = attributes };
+        }
+        return file.GetVideoPlayerHtml(VisitorDB, options);
+    }
+
     /// <summary>On pages that mark their fields, the mark of a dynamic image placed about a focus point of its own, not the picture's.</summary>
     public const string OwnFocusAttribute = "data-relatude-focus";
 

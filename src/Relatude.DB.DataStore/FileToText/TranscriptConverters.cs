@@ -90,8 +90,11 @@ public static class TranscriptStatus {
 /// any other gets the file itself. The service's wait, which says nothing of how far it has come, is crept through in
 /// the live status, slower the longer the sound. The provider is asked for when a transcript is made, as a store is
 /// given it after its converters.
+/// <para>A translated transcript (<see cref="FileAdjustmentTranscript.TranslateTo"/>) is made from the transcript as
+/// spoken, only when that is made already, by the translation provider: each stretch of speech translated, its times
+/// kept. It never calls the file-to-text provider.</para>
 /// </summary>
-public sealed class TranscriptConverter(Func<IFileToTextProvider?> provider) : IFileConverter {
+public sealed class TranscriptConverter(Func<IFileToTextProvider?> provider, Func<Translation.ITranslationProvider?>? translation = null) : IFileConverter {
     FileConversionEngine? _engine;
     readonly ConcurrentDictionary<Guid, Working> _working = new();
     /// <summary>Two at once: each waits mostly for the service, and for its speech, which the video converter makes.</summary>
@@ -112,8 +115,9 @@ public sealed class TranscriptConverter(Func<IFileToTextProvider?> provider) : I
         if (info.IdWithAdjustment.Adjustment is not FileAdjustmentTranscript adjustment) {
             return failed("A transcript is asked for with FileAdjustmentTranscript. ");
         }
-        if (provider() is not { } reader) return failed("The database has no file-to-text service, which makes transcripts. ");
         var key = info.IdWithAdjustment.GetKey();
+        if (adjustment.TranslateTo != null) return await translateAsync(engine, source, info, adjustment, key);
+        if (provider() is not { } reader) return failed("The database has no file-to-text service, which makes transcripts. ");
         using var working = new Working();
         _working[key] = working;
         try {
@@ -138,6 +142,34 @@ public sealed class TranscriptConverter(Func<IFileToTextProvider?> provider) : I
         }
     }
     static ConversionProgress failed(string why) => new(new FileConversionProgressInfo(FileConversionStatus.Error, 0, 0, why));
+    static ConversionProgress ready(TranscriptData data) => new(new FileConversionProgressInfo(FileConversionStatus.Ready, 100, 0), new MemoryStream(data.ToBytes(), writable: false));
+
+    async Task<ConversionProgress> translateAsync(FileConversionEngine engine, InputFileSource source, FileConversionInfo info, FileAdjustmentTranscript adjustment, Guid key) {
+        var to = adjustment.TranslateTo!;
+        var spokenAdjustment = adjustment.AsSpoken();
+        // never the speech to text, which costs credits: only a transcript made already is translated
+        if (!engine.TryGetProgressInfo(FileConversionEngine.InfoOf(info, spokenAdjustment), false, source, out var status) || status.Status != FileConversionStatus.Ready) {
+            return failed("No transcript of this file has been made in the language spoken, which a translation is made from. ");
+        }
+        using var working = new Working();
+        _working[key] = working;
+        try {
+            working.Report(new FileToTextProgress("Translating into " + to, 0));
+            var spoken = TranscriptData.FromBytes((await engine.ConvertAsync(info, spokenAdjustment, source, null, working.Cancellation.Token)).Bytes);
+            if (TranscriptTranslation.SameLanguage(spoken.Language, to)) return ready(spoken);
+            if (translation?.Invoke() is not { } translator) return failed("The database has no translation provider, which translates transcripts. ");
+            var made = await TranscriptTranslation.TranslateAsync(spoken, to, translator, working, working.Cancellation.Token);
+            return ready(made);
+        } catch (OperationCanceledException) when (working.Cancellation.IsCancellationRequested) {
+            throw;
+        } catch (RelatudeServiceException error) {
+            return failed(error.Reason ?? error.Message);
+        } catch (Exception error) {
+            return failed(error.Message);
+        } finally {
+            _working.TryRemove(new KeyValuePair<Guid, Working>(key, working));
+        }
+    }
 
     public bool TryGetLiveStatus(Guid key, [MaybeNullWhen(false)] out FileConversionProgressInfo status) {
         status = _working.TryGetValue(key, out var working) ? working.Now() : null;
@@ -275,4 +307,82 @@ public sealed class TranscriptFormatConverter : IFileConverter {
     }
     public byte[] CreateStatusResponse(FileFormat requestedFormat, int width, int height, List<string> text, string textColor, string fillColor)
         => TranscriptStatus.Of(requestedFormat, text);
+}
+
+/// <summary>
+/// A transcript translated stretch by stretch (<see cref="FileAdjustmentTranscript.TranslateTo"/>): each cue's text sent to
+/// the translation provider within what one call may carry, the times kept, the language the one translated into.
+/// </summary>
+public static class TranscriptTranslation {
+    /// <summary>Whether a language heard ("en", "en-US") is the one named.</summary>
+    public static bool SameLanguage(string? heard, string code) {
+        if (string.IsNullOrWhiteSpace(heard)) return false;
+        var primary = heard.Trim().Split('-', '_')[0].ToLowerInvariant();
+        return primary == code || primary.Length == 3 && code.Length == 2 && CultureInfo.GetCultures(CultureTypes.NeutralCultures)
+            .Any(c => c.ThreeLetterISOLanguageName == primary && c.TwoLetterISOLanguageName == code);
+    }
+
+    public static async Task<TranscriptData> TranslateAsync(TranscriptData spoken, string to, Translation.ITranslationProvider translator,
+        IProgress<FileToTextProgress>? progress = null, CancellationToken cancellationToken = default) {
+        var languages = await translator.GetLanguagesAsync(cancellationToken);
+        if (!Translates(languages, to)) throw new InvalidOperationException("The translation provider does not translate into \"" + to + "\". ");
+        var from = TranscriptLanguageOf(spoken.Language);
+        if (!spoken.Timed) {
+            var text = await translateTextsAsync([spoken.Text], to, from, translator, languages, progress, cancellationToken);
+            return spoken with { Text = text[0], Language = to, Characters = text[0].Length, Credits = 0, MadeUtc = DateTime.UtcNow, Provider = translator.Name };
+        }
+        var cues = Transcript.Parse(spoken.Text);
+        var translated = await translateTextsAsync(cues.Select(c => c.Text).ToList(), to, from, translator, languages, progress, cancellationToken);
+        var written = Transcript.Write(cues.Select((c, i) => c with { Text = translated[i] }));
+        return spoken with { Text = written, Language = to, Characters = written.Length, Credits = 0, MadeUtc = DateTime.UtcNow, Provider = translator.Name };
+    }
+
+    /// <summary>Whether the provider's languages name the code, by code or by an alias.</summary>
+    public static bool Translates(Translation.TranslationLanguages languages, string code) =>
+        languages.Languages.Any(l => string.Equals(l.Code, code, StringComparison.OrdinalIgnoreCase))
+        || languages.Aliases.TryGetValue(code, out var alias) && languages.Languages.Any(l => string.Equals(l.Code, alias, StringComparison.OrdinalIgnoreCase));
+
+    static string? TranscriptLanguageOf(string? heard) => string.IsNullOrWhiteSpace(heard) ? null : heard.Trim();
+
+    // texts in calls within what one may carry, a text longer than one may be cut between words and joined again
+    static async Task<string[]> translateTextsAsync(IReadOnlyList<string> texts, string to, string? from, Translation.ITranslationProvider translator,
+        Translation.TranslationLanguages limits, IProgress<FileToTextProgress>? progress, CancellationToken cancellationToken) {
+        var maxTexts = limits.MaxTexts > 0 ? limits.MaxTexts : 100;
+        var maxTotal = limits.MaxTotalChars > 0 ? limits.MaxTotalChars : 20_000;
+        var maxText = Math.Min(limits.MaxTextChars > 0 ? limits.MaxTextChars : 5_000, maxTotal);
+        var pieces = new List<(int Of, string Text)>();
+        for (var i = 0; i < texts.Count; i++) foreach (var piece in piecesOf(texts[i], maxText)) pieces.Add((i, piece));
+        var done = new string[pieces.Count];
+        var start = 0;
+        while (start < pieces.Count) {
+            var end = start;
+            var chars = 0;
+            while (end < pieces.Count && end - start < maxTexts && (end == start || chars + pieces[end].Text.Length <= maxTotal)) chars += pieces[end++].Text.Length;
+            var call = pieces.Skip(start).Take(end - start).Select(p => new Translation.TranslationText(p.Text)).ToArray();
+            var result = await translator.TranslateAsync(call, to, from, Translation.TranslationFormat.Text, false, cancellationToken);
+            for (var j = 0; j < call.Length; j++) done[start + j] = result.Translations[j].Text;
+            start = end;
+            progress?.Report(new FileToTextProgress("Translating into " + to, (double)start / pieces.Count));
+        }
+        var joined = new string[texts.Count];
+        for (var i = 0; i < pieces.Count; i++) joined[pieces[i].Of] = joined[pieces[i].Of] == null ? done[i] : joined[pieces[i].Of] + " " + done[i];
+        for (var i = 0; i < joined.Length; i++) joined[i] ??= string.Empty;
+        return joined;
+    }
+    static IEnumerable<string> piecesOf(string text, int max) {
+        if (text.Length <= max) {
+            yield return text;
+            yield break;
+        }
+        var at = 0;
+        while (at < text.Length) {
+            var length = Math.Min(max, text.Length - at);
+            if (at + length < text.Length) {
+                var space = text.LastIndexOf(' ', at + length - 1, length);
+                if (space > at) length = space - at;
+            }
+            yield return text.Substring(at, length).Trim();
+            at += length;
+        }
+    }
 }

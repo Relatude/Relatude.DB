@@ -22,7 +22,7 @@ public class RelatudeWebBuilder(IServiceCollection services) {
 public static class RelatudeWebBuilderExtensions {
     /// <summary>
     /// Adds Relatude.DB and a site on it: the request as Relatude reads it (RelatudeRequest), content routing (pages and
-    /// stored files, mapped by MapRelatudeWeb()) and the request timer (<c>?rdebug=timer</c>). Rendering systems are
+    /// stored files, mapped by MapRelatudeWeb()), the video player (<see cref="VideoPlayer"/>) and the request timer (<c>?rdebug=timer</c>). Rendering systems are
     /// added on the returned builder. <paramref name="configure"/> sets how a request is read: who the visitor is, which
     /// culture, and what content the visitor may not read answers.
     /// </summary>
@@ -30,9 +30,19 @@ public static class RelatudeWebBuilderExtensions {
         builder.AddRelatudeDB();
         var services = builder.Services;
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, RequestTimerStartupFilter>()); // ?rdebug=timer
+        RelatudeWebBuilder.Options<VideoPlayerSettings>(services);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, VideoScriptStartupFilter>()); // the video player's script on pages with a player
         // the sites as the URLs' roots, kept as they are written (SiteUrls.Manager)
         var web = new RelatudeWebBuilder(services).AddRendering();
         configure?.Invoke(RelatudeWebBuilder.Options<RelatudeRequestOptions>(services));
+        return web;
+    }
+}
+
+public static class RelatudeWebVideoPlayerExtensions {
+    /// <summary>Sets where the video player's script and data are served, the qualities it offers and whether its script is added to pages.</summary>
+    public static T ConfigureVideoPlayer<T>(this T web, Action<VideoPlayerSettings> configure) where T : RelatudeWebBuilder {
+        configure(RelatudeWebBuilder.Options<VideoPlayerSettings>(web.Services));
         return web;
     }
 }

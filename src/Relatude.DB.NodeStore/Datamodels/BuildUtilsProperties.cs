@@ -268,6 +268,7 @@ internal static class BuildUtilsProperties {
         p.PrefixSearch = a.PrefixSearch;
         p.StringType = a.StringType;
         p.TextLines = a.TextLines > 0 ? a.TextLines : null;
+        p.EditorStylesheet = string.IsNullOrWhiteSpace(a.EditorStylesheet) ? null : a.EditorStylesheet.Trim();
         p.RegularExpression = string.IsNullOrEmpty(a.RegularExpression) ? null : a.RegularExpression;
         p.LegalValues = a.LegalValues;
         p.RegularExpressionMessage = string.IsNullOrEmpty(a.RegularExpressionMessage) ? null : a.RegularExpressionMessage;
