@@ -310,6 +310,10 @@ frame), `width` (the widest it is, in CSS pixels; none fills its box), `autoplay
   the visitor: a video the visitor may not read is not found, and the plain video is all there is.
 - **Qualities** are MP4 versions of the video below its own height, 360, 720 and 1080 pixels on the shorter side by
   default (`o.Qualities`), converted by the database once the player first asks for them, and offered once made.
+- **Scrubbing** shows the frame and time where the scrubber is pointed at, and while it is dragged the frame there in
+  the video's place at once, the video following. The frames are 120 across the video (`o.ScrubFrames`, 0 for none),
+  one animated WebP the database makes when a player first asks, a quick one of its keyframes meanwhile; fetched once
+  someone is at the player.
 - **Subtitles** are the video's transcript (`FileAdjustmentTranscript`), made by the database's text analysis or by code,
   never by a visitor. Translations of it are offered in the request's site's languages and its `SubtitleLanguages`, when
   the database has a translation service; the first visitor who chooses a language has it translated, once for the

@@ -409,6 +409,7 @@ internal static class BuildUtilsProperties {
         }
         p.IncludeTypes = a.IncludeTypes;
         p.Display = a.Display;
+        p.HideUpload = a.HideUpload;
         p.MaxCount = a.MaxCount;
     }
     static EmbeddedPropertyModel getEmbeddedPropertyModel(MemberInfo m, EmbeddedPropertyAttribute a, Type valueType, EmbeddedValueType shape) {
@@ -471,6 +472,7 @@ internal static class BuildUtilsProperties {
         p.Indexed = a.Indexed;
         p.Display = a.Display;
         p.AllowInlineEditing = a.AllowInlineEditing;
+        p.HideUpload = a.HideUpload;
         return p;
     }
     static ReferencesPropertyModel getReferencesPropertyModel(ReferencesPropertyAttribute a, MemberInfo m, Type valueType) {
@@ -520,6 +522,7 @@ internal static class BuildUtilsProperties {
         p.Indexed = a.Indexed;
         p.Display = a.Display;
         p.AllowInlineEditing = a.AllowInlineEditing;
+        p.HideUpload = a.HideUpload;
         p.MaxCount = a.MaxCount;
         return p;
     }
@@ -604,6 +607,7 @@ internal static class BuildUtilsProperties {
         r.Facet = attr.Facet;
         r.Display = attr.Display;
         r.AllowInlineEditing = attr.AllowInlineEditing;
+        r.HideUpload = attr.HideUpload;
         r.MaxCount = attr.MaxCount;
         Type? typeOfRelated = null;
         Type? relationType = null;

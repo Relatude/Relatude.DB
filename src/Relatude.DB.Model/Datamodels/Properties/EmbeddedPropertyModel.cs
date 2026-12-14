@@ -30,6 +30,9 @@ public class EmbeddedPropertyModel : PropertyModel {
     public DisplayMode Display { get; set; } = DefaultDisplay;
     /// <summary>What <see cref="Display"/> is when nothing is said.</summary>
     public const DisplayMode DefaultDisplay = DisplayMode.Inline;
+    /// <summary>Whether an editing interface leaves out uploading files into the field; see <see cref="RelationPropertyModel.HideUpload"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideUpload { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int MaxCount { get; set; }
 

@@ -57,6 +57,13 @@ public class RelationPropertyModel : PropertyModel {
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AllowInlineEditing { get; set; }
+    /// <summary>
+    /// Whether an editing interface leaves out its ways of putting files into the field (a CMS's Upload and From
+    /// library buttons, and files dropped on it), where it would otherwise make a node of each file. Off when nothing
+    /// is said. Presentation only, as <see cref="Display"/> is. Reference, references and embedded properties have it too.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideUpload { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int MaxCount { get; set; }
 

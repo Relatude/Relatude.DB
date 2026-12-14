@@ -516,6 +516,7 @@ public static class ModelGen {
                     if (r.Facet) sb.Append(", " + nameof(RelationPropertyAttribute.Facet) + " = true");
                     appendDisplay(r.Display, sb);
                     appendAllowInline(r.AllowInlineEditing, sb);
+                    appendHideUpload(r.HideUpload, sb);
                     appendMaxCount(r.MaxCount, sb);
                     sb.AppendLine(")]");
                 }
@@ -567,6 +568,7 @@ public static class ModelGen {
                         }
                     }
                     appendDisplay(e.Display, sb, EmbeddedPropertyModel.DefaultDisplay);
+                    appendHideUpload(e.HideUpload, sb);
                     appendMaxCount(e.MaxCount, sb);
                     sb.AppendLine(")]");
                 }
@@ -583,6 +585,7 @@ public static class ModelGen {
                     if (r.IncludeTypes != IncludeTypeOptions.ThisTypeAndDescending) sb.Append(", " + nameof(ReferencePropertyAttribute.IncludeTypes) + " = " + "global::" + typeof(IncludeTypeOptions).Namespace + "." + nameof(IncludeTypeOptions) + "." + r.IncludeTypes);
                     appendDisplay(r.Display, sb);
                     appendAllowInline(r.AllowInlineEditing, sb);
+                    appendHideUpload(r.HideUpload, sb);
                     sb.AppendLine(")]");
                 } break;
                 case PropertyType.References: {
@@ -598,6 +601,7 @@ public static class ModelGen {
                     if (r.IncludeTypes != IncludeTypeOptions.ThisTypeAndDescending) sb.Append(", " + nameof(ReferencesPropertyAttribute.IncludeTypes) + " = " + "global::" + typeof(IncludeTypeOptions).Namespace + "." + nameof(IncludeTypeOptions) + "." + r.IncludeTypes);
                     appendDisplay(r.Display, sb);
                     appendAllowInline(r.AllowInlineEditing, sb);
+                    appendHideUpload(r.HideUpload, sb);
                     appendMaxCount(r.MaxCount, sb);
                     sb.AppendLine(")]");
                 } break;
@@ -619,6 +623,9 @@ public static class ModelGen {
     }
     static void appendAllowInline(bool allow, StringBuilder sb) {
         if (allow) sb.Append(", " + nameof(RelationPropertyAttribute.AllowInlineEditing) + " = true");
+    }
+    static void appendHideUpload(bool hide, StringBuilder sb) {
+        if (hide) sb.Append(", " + nameof(RelationPropertyAttribute.HideUpload) + " = true");
     }
     static void appendRelationCode(RelationModel relation, Datamodel dm, StringBuilder sb, bool addAttributes) {
         if (addAttributes) {

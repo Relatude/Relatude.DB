@@ -388,6 +388,9 @@ public sealed class PropertyOverride {
     /// <summary>Whether an editing interface may show the nodes a relation, reference or references property holds as forms in place (<see cref="RelationPropertyModel.AllowInlineEditing"/>).</summary>
     [OverrideScope(OverrideScope.WholeProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? AllowInlineEditing { get; set; }
+    /// <summary>Whether an editing interface leaves out uploading files into a relation, reference, references or embedded property's field (<see cref="RelationPropertyModel.HideUpload"/>).</summary>
+    [OverrideScope(OverrideScope.WholeProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HideUpload { get; set; }
     /// <summary>How wide an editing interface makes the property's field (<see cref="PropertyModel.Width"/>).</summary>
     [OverrideScope(OverrideScope.WholeProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Width { get; set; }

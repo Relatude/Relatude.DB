@@ -16,6 +16,7 @@ public interface IPage : IItem {
     [BooleanProperty(DefaultValue = true, Indexed = true)]
     bool ShowInTree { get; set; }
     Reference<ITemplate> Template { get; set; }
+    [RelationProperty(HideUpload = true)] // a parent is chosen, never made of a file
     RTree.Parent Parent { get; }
     RTree.Children Children { get; }
     Embedded<EmbeddedFile> PageFiles { get; }

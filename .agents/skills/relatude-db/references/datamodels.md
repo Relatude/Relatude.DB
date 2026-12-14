@@ -758,6 +758,8 @@ References<IOrganizer> Sponsors { get; }
 
 Nodes of their own, a relation's or a reference's, are shown `Inline` only where the property says `AllowInlineEditing = true` (`[RelationProperty]`, `[ReferenceProperty]`, `[ReferencesProperty]`; `AllowInlineEditing` on their models, presentation like `Display`); without it an editor edits each in an editor of its own and does not offer `Inline`. Embedded nodes are the node's own values and can always be shown inline, which is how they are shown when the property says nothing.
 
+`HideUpload = true` (`[RelationProperty]`, `[ReferenceProperty]`, `[ReferencesProperty]`, `[EmbeddedProperty]`; `HideUpload` on their models, presentation like `Display`: out of the checksum, overridable) has an editing interface leave out its ways of putting files into the field: a CMS's *Upload* and *From library* buttons, and files dropped on it. For a field whose nodes are chosen, never made of files, as `IPage.Parent`.
+
 ## Validation the model builder enforces
 
 **At build time** — you find out on startup:

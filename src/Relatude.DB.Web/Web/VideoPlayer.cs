@@ -62,6 +62,11 @@ namespace Relatude.DB.Web {
         public string Path { get; set; } = "/relatude.web";
         /// <summary>The heights, the shorter side in pixels, of the versions a video is offered in besides the file itself: those below the video's.</summary>
         public int[] Qualities { get; set; } = [360, 720, 1080];
+        /// <summary>
+        /// How many frames across the video the player has for scrubbing: shown by the scrubber as it is pointed at, and in
+        /// the video's place while it is dragged. 2 to 200; 0 for none.
+        /// </summary>
+        public int ScrubFrames { get; set; } = 120;
         /// <summary>Whether the script is added to every HTML page holding a player. Off for a site that adds it itself (<see cref="VideoPlayer.ScriptTag"/>).</summary>
         public bool AddScript { get; set; } = true;
     }
@@ -216,6 +221,16 @@ namespace Relatude.DB.Web {
                 var ready = store.TryGetConversionInfo(path, adjustment, true, out var state, ctx) && state.Status == FileConversionStatus.Ready;
                 qualities.Add(new { height = h, label = h.ToString(CultureInfo.InvariantCulture) + "p", url = db.GetUrl(file, adjustment), ready });
             }
+            // the scrubber's frames: two series of the video's frames, each one animated WebP, queued here and offered once
+            // made, as until then its URL answers a waiting picture. The keyframes come within a second, the whole after
+            object? frames = null;
+            if (settings.ScrubFrames > 0) {
+                string? made(FileAdjustmentImage series) =>
+                    store.CanConvert(path, series, ctx) && store.TryGetConversionInfo(path, series, true, out var state, ctx) && state.Status == FileConversionStatus.Ready
+                        ? db.GetUrl(file, series) : null;
+                var quick = made(ScrubSeries(settings.ScrubFrames, true));
+                frames = new { quick, all = made(ScrubSeries(settings.ScrubFrames, false)) };
+            }
             var spoken = await spokenOfAsync(video);
             object? subtitles = null;
             if (spoken != null) {
@@ -238,10 +253,21 @@ namespace Relatude.DB.Web {
                 poster = posterUrl,
                 original = new { url = db.GetUrl(file), type = file.ContentType },
                 qualities,
+                frames,
                 subtitles,
                 languages,
             };
         }
+
+        /// <summary>
+        /// The frames a scrubber shows, as one converted file: an animated WebP in which a frame is shown until the next
+        /// one's time (<see cref="FileAdjustmentImage.Frames"/>), 384 on its longer side. The quick one is the keyframes
+        /// before ten times across the video, made in about a second whatever the video. With 120 frames they are the
+        /// series Relatude.CMS's video editor asks for, so a video's are made once for both.
+        /// </summary>
+        public static FileAdjustmentImage ScrubSeries(int frames, bool quick) => quick
+            ? new() { RequestedFormat = FileFormat.Webp, Frames = 10, KeyframesOnly = true, Width = 384, Height = 384, Quality = 70 }
+            : new() { RequestedFormat = FileFormat.Webp, Frames = Math.Clamp(frames, 2, 200), Width = 384, Height = 384, Quality = 70 };
 
         /// <summary>A translation of the video's subtitles: made, being made (started now when not asked for before), or failed.</summary>
         internal static object Subtitles(Video video, string language) {

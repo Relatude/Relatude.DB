@@ -31,6 +31,9 @@ public class ReferencePropertyModel : PropertyModel {
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool AllowInlineEditing { get; set; }
+    /// <summary>Whether an editing interface leaves out uploading files into the field; see <see cref="RelationPropertyModel.HideUpload"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideUpload { get; set; }
 
     public Guid DefaultValue { get; set; }
     public override PropertyType PropertyType { get => PropertyType.Reference; }

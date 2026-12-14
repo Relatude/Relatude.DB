@@ -465,6 +465,7 @@ public class EmbeddedPropertyAttribute : PropertyAttribute {
     public IncludeTypeOptions IncludeTypes { get; set; } = IncludeTypeOptions.ThisTypeAndDescending;
     public string[]? InnerTypeIds { get; set; }
     public DisplayMode Display { get; set; } = EmbeddedPropertyModel.DefaultDisplay; // how an editing interface shows the inner nodes: as forms in place (Inline) unless said
+    public bool HideUpload { get; set; } // whether an editing interface leaves out uploading files into the field
     public int MaxCount { get; set; }
 }
 public enum KeyPropertyType {
@@ -485,6 +486,7 @@ public class ReferencePropertyAttribute : PropertyAttribute, IAttrWithNotFacet {
     public bool NotFacet { get; set; } // excluded from faceting even when indexed
     public DisplayMode Display { get; set; } // how an editing interface shows the node referred to
     public bool AllowInlineEditing { get; set; } // whether an editing interface may show it as a form in place (Display Inline)
+    public bool HideUpload { get; set; } // whether an editing interface leaves out uploading files into the field
 }
 [AttributeUsage(AttributeTargets.Property)]
 public class ReferencesPropertyAttribute : PropertyAttribute, IAttrWithUniqueContraints, IAttrWithNotFacet {
@@ -495,6 +497,7 @@ public class ReferencesPropertyAttribute : PropertyAttribute, IAttrWithUniqueCon
     public bool UniqueValues { get; set; }
     public DisplayMode Display { get; set; } // how an editing interface shows the nodes referred to
     public bool AllowInlineEditing { get; set; } // whether an editing interface may show them as forms in place (Display Inline)
+    public bool HideUpload { get; set; } // whether an editing interface leaves out uploading files into the field
     public int MaxCount { get; set; }
 }
 [AttributeUsage(AttributeTargets.Property)]
@@ -518,6 +521,11 @@ public class RelationPropertyAttribute : PropertyAttribute {
     /// saved with this node. Off, each is edited in an editor of its own. It says nothing to the store.
     /// </summary>
     public bool AllowInlineEditing { get; set; }
+    /// <summary>
+    /// Whether an editing interface leaves out its ways of putting files into the field (a CMS's Upload and From library
+    /// buttons, and files dropped on it). It says nothing to the store. Reference, references and embedded properties take it too.
+    /// </summary>
+    public bool HideUpload { get; set; }
     public int MaxCount { get; set; }
 }
 [AttributeUsage(AttributeTargets.Property)]

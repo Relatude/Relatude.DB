@@ -19,6 +19,9 @@ public class ReferencesPropertyModel : GuidArrayPropertyModel {
     /// <summary>Whether an editing interface may show the nodes referred to as forms that open in place; see <see cref="ReferencePropertyModel.AllowInlineEditing"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool AllowInlineEditing { get; set; }
+    /// <summary>Whether an editing interface leaves out uploading files into the field; see <see cref="RelationPropertyModel.HideUpload"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideUpload { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int MaxCount { get; set; }
 

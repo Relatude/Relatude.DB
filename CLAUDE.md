@@ -102,6 +102,11 @@ package and changing a few calls. Facts that shape the code:
   and `ChildrenPublishAccess` are `Guid`s marked `GuidValueType.UserGroup` (an editing interface offers the groups).
   Web only keeps them: whoever makes a page below one writes them to the new page's meta, as the CMS's `tree.create`
   and `nodes.insert` do.
+- **Fields that take no uploads.** `HideUpload` on `[RelationProperty]`, `[ReferenceProperty]`, `[ReferencesProperty]`
+  and `[EmbeddedProperty]` and their models (`PropertyOverride.HideUpload`) is presentation like `Display` and
+  `AllowInlineEditing`: out of the state checksum, overridable, the datamodel editor's *Hide upload*, written by
+  `ModelGen`. An editing interface, the CMS's, then leaves out Upload and From library on the field and takes no
+  files dropped on it. `IPage.Parent` says it. `HideUploadTests` in the CMS repository's `Relatude.DB.Tests`.
 - **Settings, not content.** `[Node(NoPreview = true, NoCultures = true, NoRevisions = true)]` (`NodeTypeModel`'s
   bools; presentation only: out of the state checksum, overridable, the datamodel editor's *Editing* group) say a
   type's nodes have no page, no languages and one version. A type has one when it or a type it inherits from says so
@@ -168,6 +173,18 @@ package and changing a few calls. Facts that shape the code:
   through as they come, scanned for `<relatude-video`, holding only what follows the last `</body` seen (matched
   literally, not parsed), so a page without a player leaves byte for byte as it came and costs a scan; one with a
   Content-Length is held whole (16 MB at most) and its length set again.
+- **The player's scrubbing** (14 Dec 2026). The data's `frames { quick, all }` are two series of the video's frames,
+  each one animated WebP (`VideoPlayer.ScrubSeries`: `FileAdjustmentImage.Frames`, 384 on the longer side, quality 70;
+  `all` is `VideoPlayerSettings.ScrubFrames`, 120, and `quick` ten keyframes, the adjustments Relatude.CMS's video
+  editor asks for, so a video's are made once for both), queued by the data request and offered once made, null before.
+  `video.js` fetches one at the first pointer over the player or the first play (`_loadFrames`: `all`, else `quick`
+  and the data asked again at most every 5 s, 24 times, until `all` is made), takes the RIFF container apart
+  (`core.readFrames`: each `ANMF`'s picture a still WebP of its own at the sum of the durations before it; the series'
+  frames are whole pictures) into object URLs, and `core.frameAt` picks the last begun at a time. Pointed at, the
+  scrubber's `.tip` shows the frame and the time; dragged, `.still` (an `<img>` over the video) shows it at once while
+  the video is sought one seek at a time (`fastSeek` where there is one), then exactly at the drag's end, the still
+  going at that `seeked` or after 1.5 s; `_tick` shows the time dragged to meanwhile. Tests: `VideoPlayerTests` and the
+  CMS interface's `test/videoPlayer.test.ts`, which runs the script from its file.
 - **ISite's editing hints.** `HtmlEditorStylesheet` (a design file's path for an HTML editor) and `SubtitleLanguages`
   (codes the player offers besides the site's languages); Web only keeps the first.
 - **Engine pieces they use.** `StringPropertyModel.EditorStylesheet` (`[StringProperty(EditorStylesheet = "…")]`, a path from

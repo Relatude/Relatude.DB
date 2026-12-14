@@ -64,6 +64,61 @@
     return best;
   }
 
+  /**
+   * The frames of an animated WebP, as the server makes a video's for scrubbing: each frame the whole picture, shown
+   * until the next one's time. A browser shows such a file as an animation and gives no frame of it alone, so the RIFF
+   * container is taken apart: [{ time, still }], the time in seconds and the frame as a still WebP file's bytes.
+   * A still WebP is one frame at 0; anything else gives none.
+   */
+  function readFrames(bytes) {
+    const tag = at => String.fromCharCode(bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]);
+    const u24 = (b, at) => b[at] | (b[at + 1] << 8) | (b[at + 2] << 16);
+    const u32 = (b, at) => (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0;
+    if (!bytes || bytes.length < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WEBP') return [];
+    const chunks = (b, from, to) => {
+      const list = [];
+      for (let at = from; at + 8 <= to;) {
+        const size = u32(b, at + 4), end = at + 8 + size;
+        if (end > to) break; // cut short: what came whole is kept
+        list.push({ kind: String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]), data: b.subarray(at + 8, end) });
+        at = end + (size & 1);
+      }
+      return list;
+    };
+    const file = parts => {
+      const length = parts.reduce((sum, c) => sum + 8 + c.data.length + (c.data.length & 1), 4);
+      const out = new Uint8Array(8 + length), view = new DataView(out.buffer);
+      const put = (at, text) => { for (let i = 0; i < 4; i++) out[at + i] = text.charCodeAt(i); };
+      put(0, 'RIFF'); view.setUint32(4, length, true); put(8, 'WEBP');
+      let at = 12;
+      for (const c of parts) {
+        put(at, c.kind); view.setUint32(at + 4, c.data.length, true); out.set(c.data, at + 8);
+        at += 8 + c.data.length + (c.data.length & 1);
+      }
+      return out;
+    };
+    const frames = [];
+    let at = 0;
+    for (const chunk of chunks(bytes, 12, Math.min(bytes.length, 8 + u32(bytes, 4)))) {
+      if (chunk.kind !== 'ANMF' || chunk.data.length < 16) continue;
+      const picture = chunks(chunk.data, 16, chunk.data.length).find(c => c.kind === 'VP8 ' || c.kind === 'VP8L');
+      if (picture) frames.push({ time: at / 1000, still: file([picture]) });
+      at += u24(chunk.data, 12);
+    }
+    return frames.length ? frames : [{ time: 0, still: bytes }];
+  }
+
+  /** The frame shown at a time: the last that starts at or before it, else the first; null of none. */
+  function frameAt(frames, time) {
+    if (!frames || !frames.length) return null;
+    let low = 0, high = frames.length - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (frames[mid].time <= time) low = mid; else high = mid - 1;
+    }
+    return frames[low];
+  }
+
   /** Seconds as m:ss, or h:mm:ss for an hour and more. */
   function clock(seconds) {
     if (!isFinite(seconds) || seconds < 0) seconds = 0;
@@ -121,6 +176,12 @@ button:focus-visible,input:focus-visible,.scrub:focus-visible{outline:2px solid 
 .buf{background:rgba(255,255,255,.45);width:0}
 .done{background:var(--relatude-video-accent,#3b82f6);width:0}
 .knob{width:12px!important;height:12px!important;top:6px!important;margin-left:-6px;border-radius:50%!important;background:#fff}
+.still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
+.still[hidden],.tip[hidden]{display:none}
+.scrub>.tip{top:auto;bottom:28px;height:auto;left:0;transform:translateX(-50%);padding:3px;border-radius:5px;background:rgba(17,17,17,.94);
+  box-shadow:0 2px 10px rgba(0,0,0,.5);text-align:center;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
+.tip img{display:block;width:160px;max-width:40cqw;height:auto;border-radius:3px;margin-bottom:2px}
+.tip img[hidden]{display:none}
 .time{font-variant-numeric:tabular-nums;white-space:nowrap;padding:0 4px;font-size:12px}
 input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
 .menu{position:absolute;right:8px;bottom:48px;min-width:170px;max-height:calc(100% - 60px);overflow:auto;background:rgba(17,17,17,.94);
@@ -155,6 +216,49 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
     disconnectedCallback() {
       clearTimeout(this._idle);
       clearTimeout(this._poll);
+      clearTimeout(this._settle);
+      this._dropFrames();
+    }
+
+    _dropFrames() {
+      for (const f of this._frames || []) URL.revokeObjectURL(f.url);
+      this._frames = null;
+    }
+
+    // the frames the scrubber shows: asked for once someone is at the player, the whole series when it is made, the
+    // keyframes meanwhile, the data asked again now and then until the whole one is
+    _loadFrames() {
+      const d = this._data;
+      if (!d || !d.frames || this._framesBusy || this._framesOf === 'all') return;
+      const kind = d.frames.all ? 'all' : d.frames.quick && this._framesOf !== 'quick' ? 'quick' : null;
+      if (!kind) {
+        const now = Date.now();
+        if (now - (this._framesAsked || 0) < 5000 || (this._framesTries || 0) >= 24) return;
+        this._framesAsked = now;
+        this._framesTries = (this._framesTries || 0) + 1;
+        this._framesBusy = true;
+        fetch(base + '/video?src=' + encodeURIComponent(this.getAttribute('src') || d.original.url), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+          .then(r => r.ok ? r.json() : null)
+          .then(again => {
+            this._framesBusy = false;
+            if (again && again.frames && (again.frames.all || (again.frames.quick && !d.frames.quick))) { d.frames = again.frames; this._loadFrames(); }
+          })
+          .catch(() => { this._framesBusy = false; });
+        return;
+      }
+      this._framesBusy = true;
+      fetch(d.frames[kind], { credentials: 'same-origin' })
+        .then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
+        .then(buffer => {
+          const frames = readFrames(new Uint8Array(buffer)).map(f => ({ time: f.time, url: URL.createObjectURL(new Blob([f.still], { type: 'image/webp' })) }));
+          this._framesBusy = false;
+          if (!this.isConnected) { for (const f of frames) URL.revokeObjectURL(f.url); return; }
+          if (frames.length < 2) return;
+          this._dropFrames();
+          this._frames = frames;
+          this._framesOf = kind;
+        })
+        .catch(() => { this._framesBusy = false; });
     }
 
     _build(data) {
@@ -165,11 +269,11 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
       this.setAttribute('role', 'region');
       this.setAttribute('aria-label', title ? t.player + ': ' + title : t.player);
       this._root.innerHTML = '<style>' + STYLE + '</style>'
-        + '<div class="box"><video playsinline></video><div class="cap" aria-hidden="true"></div>'
+        + '<div class="box"><video playsinline></video><img class="still" alt="" hidden><div class="cap" aria-hidden="true"></div>'
         + '<button class="big" aria-label="' + t.play + '">' + icon('play') + '</button>'
         + '<div class="bar">'
         + '<button class="play" aria-label="' + t.play + '">' + icon('play') + '</button>'
-        + '<div class="scrub" role="slider" tabindex="0" aria-label="' + t.seek + '" aria-valuemin="0"><div class="track"></div><div class="buf"></div><div class="done"></div><div class="knob"></div></div>'
+        + '<div class="scrub" role="slider" tabindex="0" aria-label="' + t.seek + '" aria-valuemin="0"><div class="track"></div><div class="buf"></div><div class="done"></div><div class="knob"></div><div class="tip" aria-hidden="true" hidden><img alt="" hidden><span></span></div></div>'
         + '<span class="time">0:00 / 0:00</span>'
         + '<button class="mute" aria-label="' + t.mute + '">' + icon('volume') + '</button>'
         + '<input class="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="' + t.volume + '">'
@@ -226,18 +330,71 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
       $('.fs').addEventListener('click', () => this._fullscreen());
       document.addEventListener('fullscreenchange', () => this._update());
 
-      const scrub = $('.scrub');
-      let dragging = false;
-      const seekTo = e => {
+      // the scrubber: pointed at, it shows the frame and the time there; dragged, the frame stands in the video's place
+      // at once while the video itself is sought one seek at a time, and to the very time when the drag ends
+      const scrub = $('.scrub'), tip = $('.tip'), still = this._still = $('.still');
+      let dragging = false, asked = -1;
+      const length = () => isFinite(v.duration) && v.duration > 0 ? v.duration : (data.duration || 0);
+      const timeAt = e => {
         const r = scrub.getBoundingClientRect();
-        const share = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-        if (isFinite(v.duration)) v.currentTime = share * v.duration;
+        return Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))) * length();
+      };
+      const showTip = (e, time) => {
+        const r = scrub.getBoundingClientRect(), frame = frameAt(this._frames, time), img = tip.firstChild;
+        img.hidden = !frame;
+        if (frame && img.getAttribute('src') !== frame.url) img.src = frame.url;
+        tip.lastChild.textContent = clock(time);
+        tip.hidden = false;
+        // kept inside the player
+        const half = tip.offsetWidth / 2, box = this._box.getBoundingClientRect();
+        tip.style.left = Math.min(box.right - r.left - half - 4, Math.max(box.left - r.left + half + 4, e.clientX - r.left)) + 'px';
+      };
+      const seek = (time, exact) => {
+        asked = time;
+        if (!exact && v.fastSeek) v.fastSeek(time); else v.currentTime = time;
+      };
+      const scrubTo = e => {
+        const time = this._want = timeAt(e);
+        const frame = frameAt(this._frames, time);
+        if (frame) { if (still.getAttribute('src') !== frame.url) still.src = frame.url; still.hidden = false; }
+        if (!v.seeking) seek(time, false);
+        showTip(e, time);
         this._tick();
       };
-      scrub.addEventListener('pointerdown', e => { dragging = true; scrub.setPointerCapture(e.pointerId); seekTo(e); });
-      scrub.addEventListener('pointermove', e => { if (dragging) seekTo(e); });
-      scrub.addEventListener('pointerup', () => { dragging = false; });
-      scrub.addEventListener('pointercancel', () => { dragging = false; });
+      const settle = () => { this._scrubbing = false; still.hidden = true; this._tick(); };
+      const end = e => {
+        if (!dragging) return;
+        dragging = false;
+        if (e.type === 'pointerup' && length() > 0) seek(this._want, true);
+        if (!scrub.matches(':hover')) tip.hidden = true;
+        // the frame stays until the video shows the time, or a moment at most
+        clearTimeout(this._settle);
+        this._settle = setTimeout(settle, 1500);
+      };
+      v.addEventListener('seeked', () => {
+        if (!this._scrubbing) return;
+        if (dragging) { if (Math.abs(this._want - asked) > 0.05) seek(this._want, false); return; }
+        if (Math.abs(this._want - asked) > 0.001) { seek(this._want, true); return; }
+        clearTimeout(this._settle);
+        settle();
+      });
+      scrub.addEventListener('pointerdown', e => {
+        if (e.button > 0 || length() <= 0) return;
+        dragging = this._scrubbing = true;
+        clearTimeout(this._settle);
+        scrub.setPointerCapture(e.pointerId);
+        this._loadFrames();
+        scrubTo(e);
+      });
+      scrub.addEventListener('pointermove', e => {
+        if (dragging) scrubTo(e);
+        else if (e.pointerType !== 'touch' && length() > 0) { this._loadFrames(); showTip(e, timeAt(e)); }
+      });
+      scrub.addEventListener('pointerleave', () => { if (!dragging) tip.hidden = true; });
+      scrub.addEventListener('pointerup', end);
+      scrub.addEventListener('pointercancel', end);
+      box.addEventListener('pointerenter', () => this._loadFrames());
+      v.addEventListener('play', () => this._loadFrames());
 
       // controls fade while it plays and the pointer rests
       const awake = () => {
@@ -450,16 +607,18 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
       const v = this._video;
       if (!v) return;
       const duration = isFinite(v.duration) ? v.duration : (this._data.duration || 0);
-      const share = duration > 0 ? v.currentTime / duration : 0;
+      // while the scrubber is dragged, where it is dragged to, which the video comes to after
+      const now = this._scrubbing ? this._want : v.currentTime;
+      const share = duration > 0 ? now / duration : 0;
       const $ = s => this._root.querySelector(s);
       $('.done').style.width = share * 100 + '%';
       $('.knob').style.left = share * 100 + '%';
       const scrub = $('.scrub');
       scrub.setAttribute('aria-valuemax', String(Math.round(duration)));
-      scrub.setAttribute('aria-valuenow', String(Math.round(v.currentTime)));
-      scrub.setAttribute('aria-valuetext', clock(v.currentTime) + ' / ' + clock(duration));
+      scrub.setAttribute('aria-valuenow', String(Math.round(now)));
+      scrub.setAttribute('aria-valuetext', clock(now) + ' / ' + clock(duration));
       if (v.buffered.length && duration > 0) $('.buf').style.width = v.buffered.end(v.buffered.length - 1) / duration * 100 + '%';
-      $('.time').textContent = clock(v.currentTime) + ' / ' + clock(duration);
+      $('.time').textContent = clock(now) + ' / ' + clock(duration);
       const said = this._subtitle !== 'off' ? cueText(this._cues, v.currentTime) : '';
       if (this._cap.dataset.said !== said) {
         this._cap.dataset.said = said;
@@ -491,6 +650,6 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
     }
   }
 
-  RelatudeVideo.core = { parseTime, parseVtt, cueText, chooseQuality, clock };
+  RelatudeVideo.core = { parseTime, parseVtt, cueText, chooseQuality, clock, readFrames, frameAt };
   customElements.define('relatude-video', RelatudeVideo);
 })();

@@ -31,7 +31,7 @@ public static class DatamodelJson {
     /// Options for the store's checksum (<see cref="SerializeForChecksum"/>): <see cref="ChecksumOptions"/>
     /// with what only says how a type or a property is shown left out as well (<see cref="NodeTypeModel.Icon"/>,
     /// <see cref="NodeTypeModel.Title"/>, <see cref="NodeTypeModel.Description"/>,
-    /// the <see cref="RelationPropertyModel.Display"/> and <see cref="RelationPropertyModel.AllowInlineEditing"/> of the
+    /// the <see cref="RelationPropertyModel.Display"/>, <see cref="RelationPropertyModel.AllowInlineEditing"/> and <see cref="RelationPropertyModel.HideUpload"/> of the
     /// properties holding other nodes, every property's <see cref="PropertyModel.TitleLayout"/>, <see cref="PropertyModel.Unit"/>,
     /// <see cref="PropertyModel.Height"/>, <see cref="PropertyModel.Width"/> and <see cref="PropertyModel.Title"/>, a string's
     /// <see cref="StringPropertyModel.TextLines"/> and <see cref="StringPropertyModel.EditorStylesheet"/>, a Guid's or Guid[]'s <see cref="GuidPropertyModel.GuidType"/>, a string array's
@@ -123,6 +123,7 @@ public static class DatamodelJson {
             || typeInfo.Type == typeof(ReferencesPropertyModel) || typeInfo.Type == typeof(EmbeddedPropertyModel)) {
             removeProperty(typeInfo, nameof(RelationPropertyModel.Display));
             removeProperty(typeInfo, nameof(RelationPropertyModel.AllowInlineEditing));
+            removeProperty(typeInfo, nameof(RelationPropertyModel.HideUpload));
             removeProperty(typeInfo, nameof(RelationPropertyModel.MaxCount));
         } else if (typeInfo.Type == typeof(FilePropertyModel)) {
             removeProperty(typeInfo, nameof(FilePropertyModel.ImageMetaAnalysis));
@@ -141,7 +142,7 @@ public static class DatamodelJson {
     // the overrides as if no icon, title, description, display mode or other presentation were
     // overridden: the types and properties with nothing else overridden are left out. A string kind of plain text is
     // left out too: the property itself says what is stored, with one line or several read as any text
-    static bool hasPresentation(PropertyOverride p) => p.Display != null || p.AllowInlineEditing != null || p.MaxCount != null || p.TitleLayout != null || p.Unit != null
+    static bool hasPresentation(PropertyOverride p) => p.Display != null || p.AllowInlineEditing != null || p.HideUpload != null || p.MaxCount != null || p.TitleLayout != null || p.Unit != null
         || p.Height != null || p.Width != null || p.Title != null || p.TextLines != null || p.EditorStylesheet != null || p.GuidType != null || p.ControlType != null || p.StringType is StringValueType.SingleLineText or StringValueType.MultiLineText or StringValueType.Code;
     static DatamodelOverrides? withoutPresentation(DatamodelOverrides? overrides) {
         if (overrides == null || !overrides.NodeTypes.Values.Any(t => t.Icon != null || t.Title != null || t.Description != null || t.History != null
@@ -158,7 +159,7 @@ public static class DatamodelJson {
             c.NoPreview = null; c.NoCultures = null; c.NoRevisions = null; c.HiddenInCms = null; // how the type's nodes are edited
             c.ReplaceType = null; // what new nodes are made as
             if (c.Properties != null) foreach (var p in c.Properties.Values) {
-                    p.Display = null; p.AllowInlineEditing = null; p.MaxCount = null; p.TitleLayout = null; p.Unit = null; p.Height = null; p.Width = null; p.Title = null; p.TextLines = null; p.EditorStylesheet = null; p.GuidType = null; p.ControlType = null;
+                    p.Display = null; p.AllowInlineEditing = null; p.HideUpload = null; p.MaxCount = null; p.TitleLayout = null; p.Unit = null; p.Height = null; p.Width = null; p.Title = null; p.TextLines = null; p.EditorStylesheet = null; p.GuidType = null; p.ControlType = null;
                     if (p.StringType is StringValueType.SingleLineText or StringValueType.MultiLineText or StringValueType.Code) p.StringType = null;
                 }
             copy.NodeTypes[id] = c;

@@ -600,7 +600,7 @@ override, rebuilds no state and no index. They are:
 | `StringType` (the plain-text kinds) | `[StringProperty]` | `SingleLineText`, `MultiLineText` and `Code` choose the editor ([Strings](#strings)) |
 | `GuidType` | `[GuidProperty]`, `[GuidArrayProperty]` | Offer ids of node types, properties, relations or user groups by name ([Ids](#ids-of-node-types-properties-and-relations)) |
 | `ControlType` | `[StringArrayProperty]` | Show the values as tags, a list or lines of text ([Lists of text](#lists-of-text)) |
-| `Display`, `AllowInlineEditing` | embedded, reference and relation attributes | How lists of nodes are shown ([§10](#how-an-editor-shows-them-display)) |
+| `Display`, `AllowInlineEditing`, `HideUpload` | embedded, reference and relation attributes | How lists of nodes are shown ([§10](#how-an-editor-shows-them-display)) |
 
 The model has them as `PropertyModel.Title`, `Width`, `TitleLayout` (null for `Default`), `Unit` and
 `Height`, and `StringPropertyModel.TextLines` and `EditorStylesheet`. `TitleLayout` is in
@@ -957,7 +957,7 @@ database you can override these:
 | Node type, that type only | `Hidden`, `IsAbstract`, `IsInnerNode`, `Title`, `Description`, `DefaultReadAccess`, `DefaultEditViewAccess`, `DefaultEditAccess`, `DefaultPublishAccess`, `MinNoInstances`, `MaxNoInstances`, `TextIndexBoost` |
 | Property, per type | `DefaultValue`, `ExcludeFromTextIndex`, `IndexBoost` (`TextIndexBoost` on the attributes) |
 | Property, asked for by any type | `Indexed`, `NotFacet` |
-| Property, on the declaring type only | `IndexType`, `IndexedByWords`, `TextIndexType`, `CultureSensitive`, `MinLength`, `MaxLength`, `RegularExpression`, `RegularExpressionMessage`, `LegalCharacters`, `Trim`, `CaseTransform`, `MinValue`, `MaxValue`, `FacetRangePowerBase`, `FacetRangeCount`, `Facet`, `TextIndexRelatedContent`, `TextIndexRelatedName`, `TextIndexRecursiveLevelLimit`, `Display` and `AllowInlineEditing` ([§10](#how-an-editor-shows-them-display)), `TitleLayout`, `Unit`, `Height`, `Width`, `Title`, `TextLines`, `GuidType`, `StringType`, `UniqueValues`, `CaseSensitive`, `IgnoreDuplicateEmptyValues`, `PrefixSearch`, `InfixSearch`, `IndexedBySemantic`, `PropertyIdForEmbeddings`, `MinWordLength`, `MaxWordLength`, `LegalValues`, `LegalValueNames`, `ReadAccess`, `WriteAccess`, `IncludeTypes`, `PrependOnAdd`, `MaxCount`, `FileStorageProviderId`, `ImageMetaAnalysis`, `ImageCropModeAnalysis`, `FileTextIndexing`, `VideoAndAudioFileTextIndexing`, and a password's `AllowHashed`, `AllowEncrypted`, `AllowPlainText`, `RequireUppercase`, `RequireLowercase`, `RequireDigit`, `RequireSymbol` |
+| Property, on the declaring type only | `IndexType`, `IndexedByWords`, `TextIndexType`, `CultureSensitive`, `MinLength`, `MaxLength`, `RegularExpression`, `RegularExpressionMessage`, `LegalCharacters`, `Trim`, `CaseTransform`, `MinValue`, `MaxValue`, `FacetRangePowerBase`, `FacetRangeCount`, `Facet`, `TextIndexRelatedContent`, `TextIndexRelatedName`, `TextIndexRecursiveLevelLimit`, `Display`, `AllowInlineEditing` and `HideUpload` ([§10](#how-an-editor-shows-them-display)), `TitleLayout`, `Unit`, `Height`, `Width`, `Title`, `TextLines`, `GuidType`, `StringType`, `UniqueValues`, `CaseSensitive`, `IgnoreDuplicateEmptyValues`, `PrefixSearch`, `InfixSearch`, `IndexedBySemantic`, `PropertyIdForEmbeddings`, `MinWordLength`, `MaxWordLength`, `LegalValues`, `LegalValueNames`, `ReadAccess`, `WriteAccess`, `IncludeTypes`, `PrependOnAdd`, `MaxCount`, `FileStorageProviderId`, `ImageMetaAnalysis`, `ImageCropModeAnalysis`, `FileTextIndexing`, `VideoAndAudioFileTextIndexing`, and a password's `AllowHashed`, `AllowEncrypted`, `AllowPlainText`, `RequireUppercase`, `RequireLowercase`, `RequireDigit`, `RequireSymbol` |
 
 What the compiled code depends on cannot be overridden: ids and names, the property type, what a type
 inherits, the shape of a member (`ReferenceValueType`, `RelationValueType`, `EmbeddedValueType`), the
@@ -1716,7 +1716,7 @@ On a class, initialise them: `public Reference<IMediaAsset> Cover { get; set; } 
 Both attributes take `IncludeTypes` (as embedded properties do), and `[ReferencesProperty]` takes
 `MaxCount` to limit how many ids a node holds.
 
-`Display` and `AllowInlineEditing` say how an editing interface shows the nodes referred to
+`Display`, `AllowInlineEditing` and `HideUpload` say how an editing interface shows the nodes referred to
 ([§10](#how-an-editor-shows-them-display)).
 
 ### Reading and writing a `Reference<T>`
@@ -1984,7 +1984,7 @@ found by the names of its events, and makes the relation a facet:
 EventsAtVenue.Events Events { get; }
 ```
 
-`Display` and `AllowInlineEditing` on `[RelationProperty]` say how an editing interface shows the
+`Display`, `AllowInlineEditing` and `HideUpload` on `[RelationProperty]` say how an editing interface shows the
 related nodes ([§10](#how-an-editor-shows-them-display)). `MaxCount` limits how many nodes a many end
 holds ([§3](#validation-happens-on-write)).
 
@@ -2076,9 +2076,18 @@ attributes have `List`. Say `Display = DisplayMode.List` for embedded nodes show
 References<IArticle> Featured { get; }
 ```
 
-The store ignores `Display` and `AllowInlineEditing`, so changing them rebuilds nothing. An application
-reads them from the property's model (`RelationPropertyModel.Display`, `.AllowInlineEditing` and the
-like). The admin UI's datamodel editor can change both (*Display* and *Allow inline editing*); for a
+`HideUpload = true`, on any of the four attributes, has an editing interface leave out its ways of putting
+files into the field, where it would make a node of each file: a CMS's *Upload* and *From library*
+buttons, and files dropped on the field. A field whose nodes are chosen, never made of files, says it:
+
+```csharp
+[RelationProperty(HideUpload = true)]
+RTree.Parent Parent { get; }
+```
+
+The store ignores `Display`, `AllowInlineEditing` and `HideUpload`, so changing them rebuilds nothing. An application
+reads them from the property's model (`RelationPropertyModel.Display`, `.AllowInlineEditing`, `.HideUpload` and the
+like). The admin UI's datamodel editor can change them (*Display*, *Allow inline editing* and *Hide upload*); for a
 type from compiled code, the change is saved as an override in the database
 ([§3.1](#31-overriding-attributes)).
 
@@ -10637,6 +10646,12 @@ Space or K, the arrows, M, C and F.
   shorter side unless `o.Qualities` says otherwise. The database makes them when a player first asks,
   and each is offered once made. *Auto* picks by the player's size.
 - **The poster** is the video's poster frame, made the same way and shown once made.
+- **Scrubbing.** The scrubber shows the frame and the time where it is pointed at, and while it is
+  dragged the frame there stands in the video's place at once, the video itself following a seek at
+  a time and going to the very time when the drag ends. The frames are 120 across the video
+  (`o.ScrubFrames`, 2 to 200, 0 for none), one animated WebP the database makes when a player
+  first asks, with a quick one of its keyframes to show meanwhile. The player fetches them once
+  someone is at it, not as the page loads.
 - **Subtitles** are the video's transcript
   ([A stored recording's transcript](#a-stored-recordings-transcript)). A visitor never starts one:
   the player offers subtitles only for a video whose transcript the text analysis or your code has
