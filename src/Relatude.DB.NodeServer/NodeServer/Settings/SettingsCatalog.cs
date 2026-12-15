@@ -435,8 +435,8 @@ public static class SettingsCatalog {
                             Help = "Shows \"Sign in with Relatude Services\" on the login page. Who gets in is decided by the license server: anyone with access to the license, on localhost and on the addresses listed under Sign-in addresses on the license's Installations page. Turning it off ends those sessions at once; the master login is unaffected either way.",
                         },
                         new() {
-                            Path = "ShareUsageData", Label = "Share usage data", Applies = SettingApplies.Live,
-                            Help = "Sends anonymous figures of how this installation is used to Relatude with each heartbeat, every minute: request and page view counts, CPU and memory, node count, the log's size, sign-in counts, and with the CMS how many use it, what they open and how many messages Rela is sent. Nothing names a person or holds content.",
+                            Path = "DoNotShareUsageCounts", Label = "Do not share anonymous usage counts", Applies = SettingApplies.Live,
+                            Help = "Unless this is on, the heartbeat sends Relatude anonymous figures of how this installation is used, every minute: request and page view counts, CPU and memory, node count, the log's size, sign-in counts, and with the CMS how many use it, what they open and how many messages Rela is sent. Only whole-number counts are shared: no text, site content, user names or anything that names a person.",
                         },
                         // Reporting in (DisableHeartbeat) is deliberately not offered here: it stays a
                         // setting in the json file for whoever has a reason to turn it off, but it is

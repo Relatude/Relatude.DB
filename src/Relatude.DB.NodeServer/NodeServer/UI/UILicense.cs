@@ -21,7 +21,7 @@ sealed class UILicense(RelatudeDBServer server) {
         nameof(RelatudeDBServerSettings.LicenseKey),
         nameof(RelatudeDBServerSettings.ApiKey),
         nameof(RelatudeDBServerSettings.AllowLicenseeAdminLogin),
-        nameof(RelatudeDBServerSettings.ShareUsageData),
+        nameof(RelatudeDBServerSettings.DoNotShareUsageCounts),
 #if DEBUG
         nameof(RelatudeDBServerSettings.ServicesServerUrl),
 #endif
@@ -221,7 +221,7 @@ sealed class UILicense(RelatudeDBServer server) {
             status.ApiKeyStart,
             status.LicenseKey,
             status.SignInEnabled,
-            ShareUsageData = server.Settings.ShareUsageData,
+            ShareUsageData = !server.Settings.DoNotShareUsageCounts,
             // reporting in (DisableHeartbeat) is left out on purpose: it is a json-file setting only
             status.LastContactUtc,
             status.License,

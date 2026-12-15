@@ -283,7 +283,7 @@ in the CMS repository's `Relatude.DB.Tests`):
 
 ## Usage data in the heartbeat (`NodeServer/Usage/UsageMeter.cs`)
 
-`RelatudeDBServerSettings.ShareUsageData` (off by default; the admin UI's Account page, *Usage data*, under Cloud
+`RelatudeDBServerSettings.DoNotShareUsageCounts` (false by default, so counts are shared unless it is set; the admin UI's Account page, *Anonymous usage data*, under Cloud
 sign-in, with a dialog listing what is sent) adds a `UsageReport` to the heartbeat and makes it beat every minute
 (`LicenseLogin.tickAsync`: a one-minute timer, beating when ten minutes, or one while sharing, have passed). Facts
 that shape the code:

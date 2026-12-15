@@ -3517,9 +3517,9 @@ optional: without <code>ApiKey</code>, nothing is charged and nothing is reporte
 <td>Stop the installation reporting in (<a href="#reporting-in">Reporting in</a>). Applies without a restart. Not on the settings pages.</td>
 </tr>
 <tr>
-<td><code>ShareUsageData</code></td>
+<td><code>DoNotShareUsageCounts</code></td>
 <td><code>false</code></td>
-<td>Add anonymous usage figures to the report and send it every minute (<a href="#sharing-usage-data">Sharing usage data</a>). Applies without a restart.</td>
+<td>Keep the anonymous usage counts out of the report, which otherwise carries them every minute (<a href="#sharing-usage-data">Sharing usage data</a>). Applies without a restart.</td>
 </tr>
 <tr>
 <td><code>ServicesServerUrl</code></td>
@@ -11861,20 +11861,23 @@ RelatudeDB__ApiKey=…
 are listed under <a href="#server-level">Server level</a> in §12.1.</p>
 <h4 id="reporting-in">Reporting in<a class="anchor" href="#reporting-in" aria-label="Link to this section">#</a></h4>
 <p>With an API key, the installation reports in to the license server shortly after it starts, and then
-every ten minutes. A report holds the API key, the installation's key and name, the server and
-machine names, the build version and the number of nodes in the open databases. It holds no content,
+every minute while it shares usage counts (below), else every ten minutes. A report holds the API key,
+the installation's key and name, the server and machine names, the build version and the number of
+nodes in the open databases. It holds no content,
 no queries and nothing about the people who use the database. Nothing acts on the answer, so a lapsed
 license or an unreachable license server never stops a database. To stop the reports, set
 <code>"DisableHeartbeat": true</code> in <code>relatude.db.json</code>; the setting is not on the settings pages.</p>
 <h4 id="sharing-usage-data">Sharing usage data<a class="anchor" href="#sharing-usage-data" aria-label="Link to this section">#</a></h4>
-<p><strong>Usage data</strong>, under Cloud sign-in on the Account page (the setting <code>ShareUsageData</code>, off unless
-turned on), adds anonymous figures to the report and sends it every minute: requests by HTTP method,
+<p><strong>Anonymous usage data</strong>, under Cloud sign-in on the Account page, is on unless turned off (the setting
+<code>DoNotShareUsageCounts</code>). While on, the report carries anonymous figures and is sent every minute: requests by HTTP method,
 page views (GET requests answered with an HTML page, not the admin UI's), CPU and memory use, the
 number of nodes, redundant actions in the log and the log file's size, and sign-ins to the admin UI
 that worked and failed. Relatude.CMS adds its sign-ins, how many use it and are active, the blades
 opened, the skins (custom ones not named), the time in each of its modes and the number of messages sent
-to Rela, its AI agent, and of conversations begun (never their words). The counts are since the
-last report; nothing names a person, a site or content. <em>What is shared</em> on the page lists it.</p>
+to Rela, its AI agent, and of conversations begun. Only whole-number counts are shared, each under a
+name the software itself gives (an HTTP method, a blade's or a built-in skin's key): no text, no site
+content, no user names or addresses, nothing that names a person or a site. The counts are since the
+last report. <em>What is shared</em> on the page lists it.</p>
 <p>A library adds its own part with <code>UsageMeter.AddSource(name, take)</code>, where <code>take</code> answers the part
 and starts its counts again, and keeps its own pages out of the page views with
 <code>UsageMeter.NotAPageView(request =&gt; …)</code> (namespace <code>Relatude.DB.NodeServer.Usage</code>).</p>

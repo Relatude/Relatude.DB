@@ -769,7 +769,7 @@ public sealed class LicenseLogin(RelatudeDBServer server) : IDisposable {
     /// <para>One beat carries the API key, the installation key, the name of the default database,
     /// the server and machine name, the build version and the total node count of the open
     /// databases. It carries no stored content, no queries and nothing about the people using the
-    /// database. With <see cref="RelatudeDBServerSettings.ShareUsageData"/> on it also carries the
+    /// database. Unless <see cref="RelatudeDBServerSettings.DoNotShareUsageCounts"/> is set it also carries the
     /// usage counted since the last beat (<see cref="Usage.UsageMeter"/>), and beats every minute. The answer says whether the license is valid and repeats the messages and stop
     /// switches the owner set on it; this server records that in <see cref="LastValidity"/> and
     /// acts on none of it.</para>
@@ -785,7 +785,7 @@ public sealed class LicenseLogin(RelatudeDBServer server) : IDisposable {
     }
     int _beating;
     async Task tickAsync() {
-        var share = settings.ShareUsageData && !settings.DisableHeartbeat;
+        var share = !settings.DoNotShareUsageCounts && !settings.DisableHeartbeat;
         var due = DateTime.UtcNow - _lastBeatUtc >= (share ? _usageInterval : _heartbeatInterval) - TimeSpan.FromSeconds(5);
         if (!due || Interlocked.Exchange(ref _beating, 1) == 1) return;
         try {

@@ -45,12 +45,12 @@ public class RelatudeDBServerSettings {
     /// </summary>
     public bool DisableHeartbeat { get; set; }
     /// <summary>
-    /// Adds anonymous figures of how the installation is used to the heartbeat, and beats every minute rather than
-    /// every ten: requests, page views, CPU, memory, the log, sign-in counts, and from the CMS its users and what
-    /// they open (<see cref="Usage.UsageMeter"/>). Nothing names a person or holds content. Off unless turned on.
-    /// Read at each beat.
+    /// Keeps the anonymous usage counts out of the heartbeat. Unless this is set, the heartbeat carries counts of how
+    /// the installation is used and beats every minute rather than every ten: requests, page views, CPU, memory, the
+    /// log, sign-in counts, and from the CMS its users and what they open (<see cref="Usage.UsageMeter"/>). Only
+    /// whole-number counts: no text, content or names. Read at each beat.
     /// </summary>
-    public bool ShareUsageData { get; set; }
+    public bool DoNotShareUsageCounts { get; set; }
     /// <summary>Where the Relatude.License server is. Only a self-hosted or test server needs this changed.</summary>
     public string ServicesServerUrl { get; set; } = Defaults.ServicesServerUrl;
 

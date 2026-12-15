@@ -4,8 +4,8 @@ using System.Diagnostics;
 namespace Relatude.DB.NodeServer.Usage;
 
 /// <summary>
-/// What the heartbeat carries about how the installation is used, while
-/// <see cref="Settings.RelatudeDBServerSettings.ShareUsageData"/> is on: counts since the last beat and readings of now,
+/// What the heartbeat carries about how the installation is used, unless
+/// <see cref="Settings.RelatudeDBServerSettings.DoNotShareUsageCounts"/> is set: counts since the last beat and readings of now,
 /// nothing about who. Counts are kept whether or not it is on, and every beat takes them, so a beat never
 /// sends what was counted before sharing was turned on.
 /// <para>Libraries on Relatude.DB add parts of their own with <see cref="AddSource"/> (the CMS's "cms") and keep

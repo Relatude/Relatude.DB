@@ -157,7 +157,8 @@ const USAGE_SHARED = [
   "• Sign-ins to this admin UI that worked and failed",
   "• With the CMS: its sign-ins, how many use it, the blades opened, skins, modes and how many messages Rela is sent",
 ];
-const USAGE_NOTE = "Sent every minute with the heartbeat. Nothing names a person, a site or any content.";
+const USAGE_NOTE =
+  "Sent every minute with the heartbeat. Only whole-number counts are shared: no text, no site content, no user names or addresses, nothing that names a person or a site.";
 
 /**
  * The account at a glance: the Relatude wordmark, where the installation stands, the license's name,
@@ -185,7 +186,7 @@ function AccountHero({
   const locked = (path: string) => status.locked.includes(path);
   const apiKeyLocked = locked("ApiKey");
   const signInLocked = locked("AllowLicenseeAdminLogin");
-  const usageLocked = locked("ShareUsageData");
+  const usageLocked = locked("DoNotShareUsageCounts");
   const license = status.state === "valid" ? status.license : null;
 
   async function save(values: Record<string, unknown>) {
@@ -220,10 +221,10 @@ function AccountHero({
 
   async function toggleUsage(on: boolean) {
     if (on) {
-      const { ok } = await showConfirm("Share usage data", USAGE_NOTE, { confirmLabel: "Share", details: USAGE_SHARED });
+      const { ok } = await showConfirm("Share anonymous usage data", USAGE_NOTE, { confirmLabel: "Share", details: USAGE_SHARED });
       if (!ok) return;
     }
-    await save({ ShareUsageData: on });
+    await save({ DoNotShareUsageCounts: !on });
   }
 
   /** Takes the installation out from under the license: the keys go, and sign-in with Relatude Services is turned off. */
@@ -348,14 +349,14 @@ function AccountHero({
         </span>
         <span />
 
-        <span className="account-label">Usage data</span>
+        <span className="account-label">Anonymous usage data</span>
         <span className="account-value">
           <label className="license-toggle">
-            <input type="checkbox" checked={status.shareUsageData === true} disabled={usageLocked || saving} onChange={(e) => void toggleUsage(e.target.checked)} />
-            <span>{status.shareUsageData ? "On" : "Off"}</span>
+            <input type="checkbox" checked={status.shareUsageData !== false} disabled={usageLocked || saving} onChange={(e) => void toggleUsage(e.target.checked)} />
+            <span>{status.shareUsageData !== false ? "On" : "Off"}</span>
           </label>
           <span className="license-muted">Share anonymous usage figures with Relatude</span>
-          <button className="link-button" onClick={() => void showInfo("Usage data", USAGE_NOTE, USAGE_SHARED)}>
+          <button className="link-button" onClick={() => void showInfo("Anonymous usage data", USAGE_NOTE, USAGE_SHARED)}>
             What is shared
           </button>
           {usageLocked && <span className="license-lock">from appsettings</span>}
