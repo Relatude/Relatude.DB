@@ -147,6 +147,7 @@ public partial class ServerAPIMapper(RelatudeDBServer server) {
             var requestIP = context.Connection.RemoteIpAddress + "";
             var isLocal = LocalRequest.IsLocalhost(context);
             var valid = await server.Authentication.AreCredentialsValid(c.UserName, c.Password, requestIP, isLocal);
+            Usage.UsageMeter.AdminLogin(valid);
             if (valid) {
                 server.Authentication.LogIn(context, c.Remember);
                 return new { Success = true };

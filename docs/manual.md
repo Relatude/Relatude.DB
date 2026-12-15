@@ -2610,6 +2610,7 @@ optional: without `ApiKey`, nothing is charged and nothing is reported.
 | `LicenseKey` | null | The license's id. Not needed: it is looked up from `ApiKey`, whose license wins if the two disagree. |
 | `AllowLicenseeAdminLogin` | `false` | Adds *Sign in with Relatude Services* to the login page, for anyone with access to the license. It works on localhost, and on the sign-in addresses listed on the license's Installations page. Turning it off ends those sessions at once. |
 | `DisableHeartbeat` | `false` | Stop the installation reporting in ([Reporting in](#reporting-in)). Applies without a restart. Not on the settings pages. |
+| `ShareUsageData` | `false` | Add anonymous usage figures to the report and send it every minute ([Sharing usage data](#sharing-usage-data)). Applies without a restart. |
 | `ServicesServerUrl` | `https://services.relatude.com` | The license server. Change it only for a self-hosted or test server. |
 
 #### Container level
@@ -9205,6 +9206,21 @@ machine names, the build version and the number of nodes in the open databases. 
 no queries and nothing about the people who use the database. Nothing acts on the answer, so a lapsed
 license or an unreachable license server never stops a database. To stop the reports, set
 `"DisableHeartbeat": true` in `relatude.db.json`; the setting is not on the settings pages.
+
+#### Sharing usage data
+
+**Usage data**, under Cloud sign-in on the Account page (the setting `ShareUsageData`, off unless
+turned on), adds anonymous figures to the report and sends it every minute: requests by HTTP method,
+page views (GET requests answered with an HTML page, not the admin UI's), CPU and memory use, the
+number of nodes, redundant actions in the log and the log file's size, and sign-ins to the admin UI
+that worked and failed. Relatude.CMS adds its sign-ins, how many use it and are active, the blades
+opened, the skins (custom ones not named), the time in each of its modes and the number of messages sent
+to Rela, its AI agent, and of conversations begun (never their words). The counts are since the
+last report; nothing names a person, a site or content. *What is shared* on the page lists it.
+
+A library adds its own part with `UsageMeter.AddSource(name, take)`, where `take` answers the part
+and starts its counts again, and keeps its own pages out of the page views with
+`UsageMeter.NotAPageView(request => …)` (namespace `Relatude.DB.NodeServer.Usage`).
 
 ### 35.5 Who is behind a request: IP lookup
 

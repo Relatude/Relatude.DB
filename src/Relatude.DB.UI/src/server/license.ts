@@ -119,6 +119,8 @@ export interface LicenseStatus {
    */
   licenseKey: string | null;
   signInEnabled: boolean;
+  /** whether the heartbeat shares anonymous usage figures; missing from an older server */
+  shareUsageData?: boolean;
   lastContactUtc: string | null;
   license: LicenseInfo | null;
   /**

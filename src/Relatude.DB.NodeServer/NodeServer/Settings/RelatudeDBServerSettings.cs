@@ -44,6 +44,13 @@ public class RelatudeDBServerSettings {
     /// <para>Read at each beat, so switching it on stops the next one without a restart.</para>
     /// </summary>
     public bool DisableHeartbeat { get; set; }
+    /// <summary>
+    /// Adds anonymous figures of how the installation is used to the heartbeat, and beats every minute rather than
+    /// every ten: requests, page views, CPU, memory, the log, sign-in counts, and from the CMS its users and what
+    /// they open (<see cref="Usage.UsageMeter"/>). Nothing names a person or holds content. Off unless turned on.
+    /// Read at each beat.
+    /// </summary>
+    public bool ShareUsageData { get; set; }
     /// <summary>Where the Relatude.License server is. Only a self-hosted or test server needs this changed.</summary>
     public string ServicesServerUrl { get; set; } = Defaults.ServicesServerUrl;
 

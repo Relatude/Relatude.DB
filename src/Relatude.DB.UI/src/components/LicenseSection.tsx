@@ -8,7 +8,7 @@ import {
   IconPlugConnectedX,
   IconRefresh,
 } from "@tabler/icons-react";
-import { showConfirm } from "../dialogs";
+import { showConfirm, showInfo } from "../dialogs";
 import { masterLoginOptions } from "../server/auth";
 import { fetchWhoAmI } from "../server/serverInfo";
 import { fetchSecretsInFile, type SecretsInFile } from "../server/settings";
@@ -149,6 +149,16 @@ async function signInLoss(): Promise<{ signsOutThisUser: boolean; lockedOut: boo
   return { signsOutThisUser, lockedOut };
 }
 
+/** What the heartbeat carries while usage is shared: the server's UsageMeter and the CMS's part of it. */
+const USAGE_SHARED = [
+  "• Requests by HTTP method, and page views (not the admin UI or the CMS)",
+  "• CPU and memory use",
+  "• Node count, redundant log actions and the log file's size",
+  "• Sign-ins to this admin UI that worked and failed",
+  "• With the CMS: its sign-ins, how many use it, the blades opened, skins, modes and how many messages Rela is sent",
+];
+const USAGE_NOTE = "Sent every minute with the heartbeat. Nothing names a person, a site or any content.";
+
 /**
  * The account at a glance: the Relatude wordmark, where the installation stands, the license's name,
  * and the few settings that decide it - the API key (changed in a dialog), cloud sign-in, and the
@@ -175,6 +185,7 @@ function AccountHero({
   const locked = (path: string) => status.locked.includes(path);
   const apiKeyLocked = locked("ApiKey");
   const signInLocked = locked("AllowLicenseeAdminLogin");
+  const usageLocked = locked("ShareUsageData");
   const license = status.state === "valid" ? status.license : null;
 
   async function save(values: Record<string, unknown>) {
@@ -205,6 +216,14 @@ function AccountHero({
       }
     }
     await save({ AllowLicenseeAdminLogin: on });
+  }
+
+  async function toggleUsage(on: boolean) {
+    if (on) {
+      const { ok } = await showConfirm("Share usage data", USAGE_NOTE, { confirmLabel: "Share", details: USAGE_SHARED });
+      if (!ok) return;
+    }
+    await save({ ShareUsageData: on });
   }
 
   /** Takes the installation out from under the license: the keys go, and sign-in with Relatude Services is turned off. */
@@ -326,6 +345,20 @@ function AccountHero({
           <span className="license-muted">Sign in to this admin UI with a Relatude account</span>
           {signInLocked && <span className="license-lock">from appsettings</span>}
           {status.signInEnabled && license && <SignInAddressNote status={status} />}
+        </span>
+        <span />
+
+        <span className="account-label">Usage data</span>
+        <span className="account-value">
+          <label className="license-toggle">
+            <input type="checkbox" checked={status.shareUsageData === true} disabled={usageLocked || saving} onChange={(e) => void toggleUsage(e.target.checked)} />
+            <span>{status.shareUsageData ? "On" : "Off"}</span>
+          </label>
+          <span className="license-muted">Share anonymous usage figures with Relatude</span>
+          <button className="link-button" onClick={() => void showInfo("Usage data", USAGE_NOTE, USAGE_SHARED)}>
+            What is shared
+          </button>
+          {usageLocked && <span className="license-lock">from appsettings</span>}
         </span>
         <span />
 

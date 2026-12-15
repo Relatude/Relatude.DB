@@ -1,4 +1,4 @@
-using System.Buffers.Text;
+﻿using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -39,7 +39,7 @@ public sealed class LicenseLogin(RelatudeDBServer server) : IDisposable {
     sealed record LoginRequestCreated(string RequestId, string LoginUrl, DateTime ExpiresUtc);
     sealed record TokenRequest(Guid ApiKey, string Code, string State, string CodeVerifier); // State: the request id, so the code is redeemable only for the sign-in it came from
     sealed record TokenResult(Guid Subject, string Name, string Email, string Mobile, Guid LicenseId, string LicenseName, Guid InstallationId, string InstallationKey, string Role, DateTime IssuedUtc, DateTime ExpiresUtc);
-    sealed record Heartbeat(Guid ApiKey, string InstallationKey, string? Name, int Nodes, string? ServerName, string? MachineName, string? BuildVersion);
+    sealed record Heartbeat(Guid ApiKey, string InstallationKey, string? Name, int Nodes, string? ServerName, string? MachineName, string? BuildVersion, Usage.UsageReport? Usage = null);
     sealed record SignInAddressesRequest(Guid ApiKey, string InstallationKey); // the license server reads only the API key
     sealed record SignInAddressesAnswer(string[]? Addresses); // authorities: the host, plus the port when it is not 443
     sealed record SmsSenderAnswer(bool Allowed, string? Reason);
@@ -150,6 +150,9 @@ public sealed class LicenseLogin(RelatudeDBServer server) : IDisposable {
     static readonly TimeSpan _stateLifetime = TimeSpan.FromMinutes(10);
     static readonly TimeSpan _heartbeatFirst = TimeSpan.FromSeconds(20);
     static readonly TimeSpan _heartbeatInterval = TimeSpan.FromMinutes(10);
+    /// <summary>How often it beats while usage is shared, so the license server's picture of it is a minute old at most.</summary>
+    static readonly TimeSpan _usageInterval = TimeSpan.FromMinutes(1);
+    DateTime _lastBeatUtc = DateTime.MinValue;
 
     RelatudeDBServerSettings settings => server.Settings; // read each time: the keys can be set while the server runs
     Timer? _heartbeat;
@@ -329,6 +332,7 @@ public sealed class LicenseLogin(RelatudeDBServer server) : IDisposable {
             if (token == null || token.Subject == Guid.Empty) { failed(context, "Relatude Services answered without a user."); return; }
             if (!string.Equals(token.InstallationKey, installationKey, StringComparison.OrdinalIgnoreCase)) { failed(context, "The sign-in was meant for another installation."); return; }
             server.Authentication.LogInLicensee(context, token.Subject.ToString(), token.Name, token.ExpiresUtc);
+            Usage.UsageMeter.AdminLogin(true);
             RelatudeDBServer.Trace($"{token.Name} signed in with Relatude.License as {token.Role} of the license \"{token.LicenseName}\".");
             context.Response.Redirect(server.ApiUrlRoot + "/");
         } catch (Exception err) when (err is HttpRequestException or TaskCanceledException or JsonException) {
@@ -432,8 +436,10 @@ public sealed class LicenseLogin(RelatudeDBServer server) : IDisposable {
         query.Length == 0 ? url : url + (url.Contains('?') ? "&" : "?") + query;
 
     /// <summary>Back to the login page with the reason, which it shows (Login.tsx reads login-error).</summary>
-    void failed(HttpContext context, string reason) =>
+    void failed(HttpContext context, string reason) {
+        Usage.UsageMeter.AdminLogin(false);
         context.Response.Redirect(server.ApiUrlRoot + "/?login-error=" + Uri.EscapeDataString(reason));
+    }
 
     CookieOptions stateCookieOptions(TimeSpan? maxAge) => new() {
         HttpOnly = true,
@@ -763,7 +769,8 @@ public sealed class LicenseLogin(RelatudeDBServer server) : IDisposable {
     /// <para>One beat carries the API key, the installation key, the name of the default database,
     /// the server and machine name, the build version and the total node count of the open
     /// databases. It carries no stored content, no queries and nothing about the people using the
-    /// database. The answer says whether the license is valid and repeats the messages and stop
+    /// database. With <see cref="RelatudeDBServerSettings.ShareUsageData"/> on it also carries the
+    /// usage counted since the last beat (<see cref="Usage.UsageMeter"/>), and beats every minute. The answer says whether the license is valid and repeats the messages and stop
     /// switches the owner set on it; this server records that in <see cref="LastValidity"/> and
     /// acts on none of it.</para>
     /// <para>The timer is started either way and the switch is read at each beat, so an
@@ -773,9 +780,24 @@ public sealed class LicenseLogin(RelatudeDBServer server) : IDisposable {
     public void StartHeartbeat() {
         if (_heartbeat != null) return;
         _ = Task.Run(static () => fingerprint); // computed once; done here so no sign-in or heartbeat pays for it
-        _heartbeat = new Timer(_ => _ = beatAsync(), null, _heartbeatFirst, _heartbeatInterval);
+        // ticks every minute: it beats when a beat is due, every ten minutes, or every minute while usage is shared
+        _heartbeat = new Timer(_ => _ = tickAsync(), null, _heartbeatFirst, _usageInterval);
     }
-    async Task beatAsync() {
+    int _beating;
+    async Task tickAsync() {
+        var share = settings.ShareUsageData && !settings.DisableHeartbeat;
+        var due = DateTime.UtcNow - _lastBeatUtc >= (share ? _usageInterval : _heartbeatInterval) - TimeSpan.FromSeconds(5);
+        if (!due || Interlocked.Exchange(ref _beating, 1) == 1) return;
+        try {
+            _lastBeatUtc = DateTime.UtcNow;
+            // taken at every beat, shared or not, so a beat never carries what was counted before sharing was turned on
+            var usage = Usage.UsageMeter.Take(server);
+            await beatAsync(share ? usage : null);
+        } finally {
+            Interlocked.Exchange(ref _beating, 0);
+        }
+    }
+    async Task beatAsync(Usage.UsageReport? usage) {
         // read per beat rather than at start-up: switching it on in the settings page has to stop
         // the reporting there and then, not at the next restart
         if (settings.DisableHeartbeat) return;
@@ -794,7 +816,7 @@ public sealed class LicenseLogin(RelatudeDBServer server) : IDisposable {
                 try { if (container.Store is { } store) nodes += store.Count(); } catch { } // a database that is not open has no count
             }
             var beat = new Heartbeat(apiKey, installationKey, installationName, (int)Math.Min(nodes, int.MaxValue),
-                settings.Name, Environment.MachineName, typeof(LicenseLogin).Assembly.GetName().Version?.ToString());
+                settings.Name, Environment.MachineName, typeof(LicenseLogin).Assembly.GetName().Version?.ToString(), usage);
             using var response = await http.PostAsJsonAsync(baseUrl + "/api/license/heartbeat", beat, _json);
             LastHeartbeatUtc = DateTime.UtcNow;
             if (!response.IsSuccessStatusCode) {

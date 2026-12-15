@@ -16,6 +16,7 @@ public static class DBBuilderExtensions {
             builder.Services.AddSingleton(options);
             builder.Services.TryAddSingleton<Relatude.DB.NodeServer.Operations.OperationRegistry>(); // the admin UI's operations and the CMS's in one
             builder.Services.AddTransient<IStartupFilter>(_ => new ErrorPageStartupFilter(ErrorPageStartupFilter.FromSettings));
+            builder.Services.AddTransient<IStartupFilter, Relatude.DB.NodeServer.Usage.UsageStartupFilter>(); // counts requests for the usage the heartbeat may share
         }
         configureOptions?.Invoke(options);
         return builder;

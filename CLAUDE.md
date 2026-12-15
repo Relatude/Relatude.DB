@@ -280,3 +280,22 @@ in the CMS repository's `Relatude.DB.Tests`):
   container's lease, which is let go of only in `CloseAllOpenStreams`: a line written after it would hold the
   container for as long as the process lives. The journal's last line and the handover's entries are written before
   the close for that reason.
+
+## Usage data in the heartbeat (`NodeServer/Usage/UsageMeter.cs`)
+
+`RelatudeDBServerSettings.ShareUsageData` (off by default; the admin UI's Account page, *Usage data*, under Cloud
+sign-in, with a dialog listing what is sent) adds a `UsageReport` to the heartbeat and makes it beat every minute
+(`LicenseLogin.tickAsync`: a one-minute timer, beating when ten minutes, or one while sharing, have passed). Facts
+that shape the code:
+
+- **Counted always, sent only while on.** `UsageStartupFilter` (added by `AddRelatudeDB()`, first in the pipeline)
+  counts every request by method (known methods, else OTHER) and as a page view a GET answered 2xx with `text/html`
+  outside the admin UI's path and the paths libraries name (`NotAPageView`). Every beat calls `UsageMeter.Take`,
+  shared or not, so a beat never carries counts from before sharing was turned on. CPU is the process's
+  processor time since the last take over the wall time and cores; memory the working set and GC heap; nodes,
+  redundant log actions (`DataStoreInfo.LogTruncatableActions`) and log file size summed over the open databases;
+  admin UI sign-ins counted at the master login and Relatude Services' callback (`UsageMeter.AdminLogin`).
+- **Libraries add parts** with `UsageMeter.AddSource(name, take)`: the CMS adds `cms` (its `Api/CmsUsage.cs`).
+- **The license server's side** is Relatude.DB.Services' `Licensing/LicensingContracts.cs` (`UsageReport`,
+  `CmsUsageReport`): change both together. It keeps each beat as an entry of its license log `license-usage`,
+  which the backoffice's Usage page reads.
