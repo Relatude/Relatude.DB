@@ -5,8 +5,9 @@
 /// <para>A query takes a read lease while it still holds the store's read lock, notes the log positions
 /// of the nodes it needs, lets the store lock go and only then reads the bytes. Positions in the log
 /// never change - the file only grows - except when the file itself is closed, swapped for a rewritten
-/// one, copied or truncated. Those take the gate exclusively, which waits for the leases out, so a
-/// position handed out under a lease always points into the file it was read from.</para>
+/// one or truncated. Those take the gate exclusively, which waits for the leases out, so a
+/// position handed out under a lease always points into the file it was read from. A copy of the log
+/// (a backup) is a reader too: it takes a lease for each part it reads.</para>
 /// <para>Deadlock rules, all kept by the callers:
 /// (1) the exclusive side is only taken by a thread holding the store's write lock, or by Dispose, which
 /// holds nothing a reader could wait for;

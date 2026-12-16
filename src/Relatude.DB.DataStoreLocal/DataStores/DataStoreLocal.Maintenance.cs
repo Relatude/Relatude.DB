@@ -141,18 +141,27 @@ public sealed partial class DataStoreLocal : IDataStore {
         }
         var activityId = RegisterActvity(DataStoreActivityCategory.Copying, "Copying log file");
         try { // all fallible work inside try/finally so the flag and activity are always reset
-            FlushToDisk(true, activityId);
+            validateDatabaseState();
+            FlushToDisk(true, activityId); // most of it written before the lock, so the lock is short
+            // The lock is held only to find where the copy ends: no transaction commits under it, so what is
+            // queued is written and the log's length is the end of a transaction. The copying itself holds no
+            // lock: the log only grows, and nothing swaps or cuts it meanwhile (a rewrite and a revert are
+            // refused while _isRewritingOrCopying), so readers and writers go on while it is copied.
+            WALFile.CopyPoint point;
             _lock.EnterWriteLock();
             try {
-                _wal.Copy(newLogFileKey, destinationIO);
-            } catch (LogCopyException err) {
-                // a backup storage that failed fails the backup, not the database: its log file is open again
-                logError("Failed to copy log file. ", err);
-                throw;
+                point = _wal.BeginCopy();
             } catch (Exception err) {
                 throw createCriticalErrorAndSetDbToErrorState("Failed to copy log file. ", err);
             } finally {
                 _lock.ExitWriteLock();
+            }
+            try {
+                _wal.Copy(point, newLogFileKey, destinationIO, progress => UpdateActivity(activityId, "Copying log file", progress));
+            } catch (Exception err) {
+                // a backup storage that failed fails the backup, not the database: its log file is as it was
+                logError("Failed to copy log file. ", err);
+                throw;
             }
         } finally {
             DeRegisterActivity(activityId);

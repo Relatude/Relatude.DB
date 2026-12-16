@@ -9324,7 +9324,7 @@ The database registers these jobs itself:
 
 | Job | What it does | Argument |
 |---|---|---|
-| `backup` | Writes a backup: a copy of the log, or of the current state when *Truncate backups* is on | `keep`: never deleted by `delete-old-backups`. `truncate` or `copy` overrides the setting. Combine: `keep,truncate` |
+| `backup` | Writes a backup: a copy of the log, or of the current state when *Truncate backups* is on. The database is read and written as usual while it is written | `keep`: never deleted by `delete-old-backups`. `truncate` or `copy` overrides the setting. Combine: `keep,truncate` |
 | `delete-old-backups` | Deletes the backups the retention settings do not keep. Backups marked keep stay | none |
 | `truncate-log` | Rewrites the log as the current state, giving up the history and the option to revert into it. Skipped while a revert window is open | `delete-old`: deletes the old log file afterwards |
 | `delete-old-log-files` | Deletes the log files that truncations left behind | none |

@@ -454,17 +454,37 @@ internal class WALFile : IDisposable {
             s.SecondaryLogFileSize = _secondaryAppendStream?.Length ?? 0;
         } catch { } // file may be closed....
     }
-    /// <summary>Copies the log file, read through its own stream so it stays open, and held against other
-    /// processes, all the while. A copy that fails - a destination storage gone away, say - throws
-    /// <see cref="LogCopyException"/>; the log file is as it was.</summary>
-    internal void Copy(string[] newLogFileKey, IIOProvider? destinationIO = null) {
+    /// <summary>Where a copy of the log ends: the stream it is read from and the length it had, at the end
+    /// of a transaction, when the copy was begun.</summary>
+    internal readonly record struct CopyPoint(IAppendStream Stream, long Length);
+    /// <summary>Under the store's write lock, where no transaction commits: writes what is queued and answers
+    /// how far the log reaches. A copy of the file up to there is whole, whatever is appended after.</summary>
+    internal CopyPoint BeginCopy() {
         DequeuAllTransactionWritesAndFlushStreamsThreadSafe(true);
+        return new(_appendStream, _appendStream.Length);
+    }
+    /// <summary>Copies the log file up to <paramref name="point"/>, with no store lock held: the log only grows,
+    /// so writers and readers go on meanwhile. It is read through its own stream, so it stays open, and held
+    /// against other processes, all the while, a part at a time under a read lease: a close of the store waits
+    /// for one part, not the whole copy, and the copy then fails. A copy that fails - a destination storage
+    /// gone away, say - throws <see cref="LogCopyException"/>; the log file is as it was.</summary>
+    internal void Copy(CopyPoint point, string[] newLogFileKey, IIOProvider? destinationIO = null, Action<int>? progress = null) {
         if (destinationIO == null) destinationIO = _io;
         if (newLogFileKey.IsSameKey(FileKey) && _io == destinationIO) throw new Exception("Cannot copy to same file. ");
         try {
             destinationIO.DeleteFileIfItExists(newLogFileKey);
             using IAppendStream writeStream = destinationIO.OpenAppend(newLogFileKey);
-            copyTo(writeStream, null);
+            var buffer = new byte[4 * 1024 * 1024];
+            for (var position = 0L; position < point.Length;) {
+                var count = (int)Math.Min(buffer.Length, point.Length - position);
+                using (_gate.EnterRead()) { // throws once the log is closed
+                    if (!ReferenceEquals(_appendStream, point.Stream)) throw new Exception("The log file was replaced while it was copied. ");
+                    point.Stream.Get(position, count, buffer);
+                }
+                writeStream.Append(buffer, count);
+                position += count;
+                progress?.Invoke((int)(position * 100 / point.Length));
+            }
             LogFileScan.AppendCompletionStamp(writeStream);
         } catch (Exception ex) {
             // the stream is disposed by now; a half written copy must not pass for a whole one
