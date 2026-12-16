@@ -25,12 +25,12 @@ static class TruncatedDownload {
     // how long to wait for more to be written before looking again
     const int waitMs = 200;
 
-    public static async Task SendAsync(HttpContext ctx, RelatudeDBServer server, IDataStore datastore, string fileName, SharedTaskRef? task) {
+    public static async Task SendAsync(HttpContext ctx, RelatudeDBServer server, IDataStore datastore, string fileName, SharedTaskRef? task, LogCopyEncryption? encryption = null) {
         string[] fileKey = [Guid.NewGuid().ToString()];
         var temp = server.TempIO;
         var tail = new TailIO(temp, fileKey);
         var progress = new Progress();
-        var rewrite = Task.Run(() => datastore.RewriteStore(false, fileKey, tail));
+        var rewrite = Task.Run(() => datastore.RewriteStore(false, fileKey, tail, encryption)); // written encrypted or plain as asked: an encrypted download never lies in the temp folder as plain text
         server.UI?.Shared.Attach(task, () => progress.Describe(datastore, rewrite));
         var aborted = ctx.RequestAborted;
         try {

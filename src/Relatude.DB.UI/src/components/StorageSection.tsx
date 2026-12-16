@@ -24,7 +24,7 @@ import {
   IconTools,
   IconTrash,
 } from "@tabler/icons-react";
-import { runWithProgress, showChoice, showConfirm, showError, showInfo } from "../dialogs";
+import { runWithProgress, showChoice, showConfirm, showError, showInfo, showPrompt } from "../dialogs";
 import { useProgressTask } from "./DialogHost";
 import { deleteFiles, downloadUrl, fetchIoList, pickDirectory, uploadEntries, type IoInfo } from "../server/files";
 import {
@@ -45,6 +45,11 @@ import {
   addDemoContent,
   backupNow,
   databaseDownloadUrl,
+  fetchEncryptionInfo,
+  isEncryptedDatabaseFile,
+  keepDownloadOptions,
+  logFileReadable,
+  newEncryptionKey,
   deleteConvertedFiles,
   downloadFileStorage,
   fetchBackupList,
@@ -235,7 +240,10 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
       { confirmLabel: "Revert", danger: true },
     );
     if (!choice.ok) return;
-    const newKey = await runWithProgress(`Revert to ${backup.name}`, (ctl) => revertToBackup(ctl, db.id, backup.key));
+    // an encrypted backup the database has no key for: the key is asked for before the database is closed
+    const fileKey = await keyFor(null, backup.key, backup.name);
+    if (fileKey === undefined) return;
+    const newKey = await runWithProgress(`Revert to ${backup.name}`, (ctl) => revertToBackup(ctl, db.id, backup.key, fileKey));
     if (newKey) setMessage(`Reverted. New database file: ${newKey}.`);
     load();
   }
@@ -760,6 +768,59 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
     load();
   }
 
+  /**
+   * The key an encrypted log file is to be read with when the database's own keys do not read it:
+   * null when none is needed, undefined when the question was closed. Asked until a key fits.
+   */
+  async function keyFor(ioId: string | null, key: string, name: string): Promise<string | null | undefined> {
+    try {
+      let state = await logFileReadable(db.id, ioId, key);
+      let fileKey: string | null = null;
+      let said = `"${name}" is encrypted with a key this database does not have. Give the key it was encrypted with. It is used for this once and kept nowhere.`;
+      while (!state.readable) {
+        fileKey = await showPrompt("Encryption key", said, { label: "Key", confirmLabel: "Use key" });
+        if (fileKey === null) return undefined;
+        state = await logFileReadable(db.id, ioId, key, fileKey);
+        said = `That key does not read "${name}". Give the key it was encrypted with.`;
+      }
+      return fileKey;
+    } catch (e) {
+      showError("Could not read the file", e instanceof Error ? e.message : String(e));
+      return undefined;
+    }
+  }
+
+  /**
+   * Whether a download is encrypted, and with which key. The first choice is what the database's own
+   * settings say; a database with no key is asked for one, made here and shown to be copied.
+   * Answers the id the download's address names the choice by, or undefined when closed.
+   */
+  async function askDownloadEncryption(): Promise<string | null | undefined> {
+    const info = await fetchEncryptionInfo(db.id);
+    const encrypted = { label: info.hasKey ? "Encrypted, with the database's key" : "Encrypted", hint: "Opens only with the key" };
+    const other = { label: "Encrypted, with another key", hint: "A key for this file alone" };
+    const plain = { label: "Not encrypted", hint: info.encryptLog ? "Readable by anyone who gets the file" : "As the database is" };
+    const options = info.encryptLog ? [encrypted, other, plain] : info.hasKey ? [plain, encrypted, other] : [plain, encrypted];
+    const picked = await showChoice(
+      "Encrypt the download?",
+      info.encryptLog
+        ? "This database keeps its log encrypted. A download that is not encrypted holds everything in the clear."
+        : "This database does not encrypt its log. The download can be encrypted all the same.",
+      options,
+    );
+    if (picked === null) return undefined;
+    const choice = options[picked];
+    if (choice === plain) return keepDownloadOptions(db.id, false, null);
+    if (choice === encrypted && info.hasKey) return keepDownloadOptions(db.id, true, null);
+    const key = await showPrompt(
+      "Encryption key",
+      "The download is encrypted with this key, and cannot be opened without it. Copy it and keep it somewhere safe before you go on: it is kept nowhere else. A new key is filled in; any text of your own works too.",
+      { label: "Key", initial: newEncryptionKey(), confirmLabel: "Encrypt and download" },
+    );
+    if (key === null) return undefined;
+    return keepDownloadOptions(db.id, true, key);
+  }
+
   async function onDownloadDatabase() {
     const choice = await showConfirm(
       "Download database",
@@ -767,8 +828,16 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
       { confirmLabel: "Download", option: { label: "Truncated version (current state only)", checked: false } },
     );
     if (!choice.ok) return;
+    let options: string | null | undefined;
+    try {
+      options = await askDownloadEncryption();
+    } catch (e) {
+      showError("Download database", e instanceof Error ? e.message : String(e));
+      return;
+    }
+    if (options === undefined) return;
     if (!choice.option) {
-      startDownload(databaseDownloadUrl(db.id, false));
+      startDownload(databaseDownloadUrl(db.id, false, null, options));
       return;
     }
     // The truncated copy is a rewrite on the server, sent while it is being written: the browser's
@@ -779,7 +848,7 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
       `Download ${db.name} (truncated)`,
       async (ctl) => {
         ctl.set({ label: "Starting the rewrite…" });
-        startDownload(databaseDownloadUrl(db.id, true, ctl.taskId));
+        startDownload(databaseDownloadUrl(db.id, true, ctl.taskId, options));
         // the request may not have reached the server by the first look: give it a while to
         const job = await waitForSharedJob(ctl, 1000, 30_000);
         return job?.message ?? "Downloaded.";
@@ -793,9 +862,22 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
     if (!list || list.length === 0 || !dbFile) return;
     const file = list[0];
     const info = dbFile;
+    // an encrypted file: read with the database's own key, or one given for it, and kept as the database keeps its log
+    let fileKey: string | null = null;
+    if (await isEncryptedDatabaseFile(file)) {
+      const picked = await showChoice("The file is encrypted", `"${file.name}" is an encrypted database file. Which key was it encrypted with?`, [
+        { label: "This database's key", hint: "The key in its settings, or one of its old keys" },
+        { label: "Another key", hint: "Typed here, used for this once and kept nowhere" },
+      ]);
+      if (picked === null) return;
+      if (picked === 1) {
+        fileKey = await showPrompt("Encryption key", `The key "${file.name}" was encrypted with.`, { label: "Key", confirmLabel: "Use key" });
+        if (fileKey === null) return;
+      }
+    }
     // most of this is the upload, with the database still running; it is only closed for the swap
     // at the end, so a big file need not hold the UI still while it goes up
-    const result = await runWithProgress(`Upload database to ${db.name}`, (ctl) => uploadDatabase(ctl, db.id, info, file), {
+    const result = await runWithProgress(`Upload database to ${db.name}`, (ctl) => uploadDatabase(ctl, db.id, info, file, fileKey), {
       minimizable: true,
       key: uploadKey,
     });
@@ -894,6 +976,11 @@ export function StorageSection({ db }: { db: DatabaseInfo }) {
                 <span className="file-name" title={b.key}>
                   {b.name}
                   {b.keepForever && <span className="badge">keep forever</span>}
+                  {b.encrypted && (
+                    <span className="badge" title="The backup's content is encrypted: it is restored with the database's key, or one given for it">
+                      encrypted
+                    </span>
+                  )}
                   {b.verifiedComplete && (
                     <span className="badge backup-verified" title="The backup was written to the end: it carries the stamp added once all of it was on disk">
                       <IconCircleCheck size={11} stroke={2} />

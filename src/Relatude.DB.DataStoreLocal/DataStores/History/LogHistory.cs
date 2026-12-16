@@ -281,12 +281,13 @@ internal sealed partial class LogHistory : IDisposable {
         var work = Stopwatch.StartNew();
         var ignored = ignoredProperties();
         var building = length - pos > buildingThreshold;
+        var cipher = _store.LogCipherOf(planned.File, s.Format, s.FileId); // throws when the file is encrypted with a key the database lacks
         while (true) {
             if (cancel.IsCancellationRequested || _store.IsBusyWithLogFiles) {
                 flush(index, batch, pos);
                 return false;
             }
-            var result = LogTransactions.Read(window, pos, s.Format, ignored, out var tx, out var next);
+            var result = LogTransactions.Read(window, pos, s.Format, ignored, out var tx, out var next, cipher);
             if (result == ParseResult.Incomplete) break;
             if (result == ParseResult.Damaged) {
                 pos = Math.Max(next, pos + 1);

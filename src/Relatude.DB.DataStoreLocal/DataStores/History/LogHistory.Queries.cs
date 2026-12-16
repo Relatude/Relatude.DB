@@ -322,7 +322,7 @@ internal sealed partial class LogHistory {
             if (len <= 0) return null;
             var buffer = new byte[len];
             try {
-                if (!file.Read(pos, len, buffer)) return null;
+                if (!LoggedNodes.Read(file, _store.LogCipherOf(file, source.Format, source.FileId), pos, len, buffer)) return null;
                 return HistoryDecoder.Properties(buffer, row.Version, ignored);
             } catch {
                 return null;
@@ -492,7 +492,7 @@ internal sealed partial class LogHistory {
         var file = fileOf(source);
         if (file == null || len <= 0) return null;
         var buffer = new byte[len];
-        if (!file.Read(pos, len, buffer)) return null;
+        if (!LoggedNodes.Read(file, _store.LogCipherOf(file, source.Format, source.FileId), pos, len, buffer)) return null;
         var node = FromBytes.NodeData(_store.Datamodel, new MemoryStream(buffer, false), null);
         return (source.Key, node);
     }

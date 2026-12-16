@@ -36,6 +36,23 @@ internal sealed class ClosedLogFile(IIOProvider io, string[] key) : IHistoryLogF
     }
 }
 
+/// <summary>Reads a node of a log file by its position, decrypting it when the file is encrypted.</summary>
+internal static class LoggedNodes {
+    /// <summary>The <paramref name="length"/> bytes of the node at <paramref name="position"/> into the start of
+    /// <paramref name="buffer"/>. An encrypted node is read with the version-chain header before it, which holds its
+    /// transaction's timestamp. False when the file does not hold them.</summary>
+    public static bool Read(IHistoryLogFile file, LogCipher? cipher, long position, int length, byte[] buffer) {
+        if (cipher == null) return file.Read(position, length, buffer);
+        var pre = WALFile.VersionHeaderSize;
+        if (position < pre) return false;
+        var withHeader = new byte[pre + length];
+        if (!file.Read(position - pre, withHeader.Length, withHeader)) return false;
+        cipher.DecryptNode(position, withHeader);
+        withHeader.AsSpan(pre, length).CopyTo(buffer);
+        return true;
+    }
+}
+
 /// <summary>
 /// A window over a log file: the bytes asked for are read in chunks of at most <see cref="Chunk"/> (more only for an
 /// action bigger than that), and spans are handed out of the window. Counts what it read for the build's pace.
@@ -110,8 +127,9 @@ internal static class LogTransactions {
     /// still being written, or a torn tail): read again next time from the same place. Damaged when the bytes are not a
     /// transaction; <paramref name="next"/> is then where the next start marker is, or the end.
     /// </summary>
+    /// <param name="cipher">The cipher of an encrypted log file (format 1003), null for a plain one.</param>
     public static ParseResult Read(LogWindow window, long position, long formatVersion, HashSet<Guid> ignoredProperties,
-        out LoggedTransaction? transaction, out long next) {
+        out LoggedTransaction? transaction, out long next, LogCipher? cipher = null) {
         transaction = null;
         next = position;
         try {
@@ -142,6 +160,12 @@ internal static class LogTransactions {
                 if (length < 0) throw new InvalidDataException("Negative action length. ");
                 var dataAt = p + 24;
                 if (!window.TryGet(dataAt, length + 4, out s)) return ParseResult.Incomplete;
+                if (cipher != null) { // decrypted in a copy: the window's bytes are handed out again as they are
+                    var plain = new byte[length + 4];
+                    s.CopyTo(plain);
+                    cipher.ApplyToAction(t.Timestamp, dataAt, plain.AsSpan(0, length), plain.AsSpan(length, 4));
+                    s = plain;
+                }
                 var data = s[..length];
                 if (BinaryPrimitives.ReadUInt32LittleEndian(s[length..]) != checksum(data)) throw new InvalidDataException("Action checksum mismatch. ");
                 action(t, data, dataAt, chained, ignoredProperties);

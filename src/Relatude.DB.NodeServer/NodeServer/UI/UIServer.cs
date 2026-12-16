@@ -714,6 +714,34 @@ public sealed class UIServer {
     /// database was closed can have become the live file in the meantime, and writing onto that
     /// would destroy the database instead of replacing it.</para>
     /// </summary>
+    /// <summary>
+    /// The keys a log file put in place as a database is read with - the database's own, and one typed for the
+    /// file - and how the copy is kept: as the database's log is set to be, encrypted with its key or plain. A file
+    /// encrypted with a typed key is so written under the database's own key, and the typed one is kept nowhere.
+    /// </summary>
+    static (StorageKeys Keys, LogEncryption Target) logEncryptionOf(NodeStoreContainer c, string? fileKey = null) {
+        var settings = c.Settings.LocalSettings?.Encryption;
+        var own = EncryptionSettings.KeysOf(settings);
+        var keys = string.IsNullOrWhiteSpace(fileKey) ? own : new StorageKeys(own.Key, own.All.Append(StorageKeys.KeyBytes(fileKey)));
+        return (keys, new LogEncryption(own, settings?.EncryptLog ?? false));
+    }
+    /// <summary>Refuses an encrypted log file none of the keys read, before anything of the database is touched.</summary>
+    static void ensureReadable(IIOProvider io, string[] key, StorageKeys keys) {
+        if (LogFileScan.CanRead(io, key, keys)) return;
+        throw new Exception("The file is encrypted with a key this database does not have. Give the key it was encrypted with, "
+            + "or add it to Encryption.OldKeys in the database's settings. ");
+    }
+    // whether a log file is encrypted, by its header; a finished file never changes, so it is read once
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid IoId, string Key, long Size), bool> _logFileEncrypted = new();
+    bool logFileIsEncrypted(Guid ioId, IIOProvider io, string[] key, long size) {
+        var id = (ioId, key.AsKeyString(), size);
+        if (_logFileEncrypted.TryGetValue(id, out var known)) return known;
+        try {
+            return _logFileEncrypted[id] = LogFileScan.ReadHeader(io, key).Encrypted;
+        } catch {
+            return false; // still being written, or unreadable just now
+        }
+    }
     string[] switchToLogFile(NodeStoreContainer c, Action<IIOProvider, string[]> write) {
         if (c.IsOpenOrOpening()) throw new Exception("The database must be closed first. ");
         var dbIo = _server.GetIO(c.Settings.IoDatabase ?? throw new Exception("No database IO provider configured. "));
@@ -776,11 +804,13 @@ public sealed class UIServer {
         bool isBackup, bool isCurrent, bool written, NodeStoreContainer c) {
         var inUse = written || isCurrent && c.Store != null && c.Store.State == DataStoreState.Open;
         string? firstChangeUtc = null, fileId = null, error = null;
+        bool? encrypted = inUse && isCurrent ? c.Store?.Datastore.GetInfo().LogEncrypted : null;
         if (!inUse) {
             try {
                 var header = LogFileScan.ReadHeader(io, key);
                 firstChangeUtc = utc(header.FirstUtc);
                 fileId = header.FileId.ToString();
+                encrypted = header.Encrypted;
             } catch (Exception e) {
                 error = e.Message;
             }
@@ -799,6 +829,7 @@ public sealed class UIServer {
             KeepForever = isBackup && FileKeyUtility.WAL_KeepForever(key),
             FirstChangeUtc = firstChangeUtc,
             FileId = fileId,
+            Encrypted = encrypted,
             Error = error,
         };
     }
@@ -1278,6 +1309,7 @@ public sealed class UIServer {
                         TimeUtc = FileKeyUtility.WAL_GetBackUpDateTimeFromFileKey(key),
                         KeepForever = FileKeyUtility.WAL_KeepForever(key),
                         VerifiedComplete = backupIsComplete(ioId, io, key, size),
+                        Encrypted = logFileIsEncrypted(ioId, io, key, size),
                     };
                 }).OrderByDescending(f => f.TimeUtc),
             };
@@ -1304,8 +1336,11 @@ public sealed class UIServer {
             var sourceKey = p.Key.SplitKey();
             if (backupIo.DoesNotExistOrIsEmpty(sourceKey)) throw new Exception("Backup not found. ");
             LogFileScan.ReadHeader(backupIo, sourceKey); // refuses anything that is not a readable log file
+            // a backup is read whether it is encrypted or not, and written as the database's log is set to be kept
+            var (keys, target) = logEncryptionOf(c, p.FileKey);
+            ensureReadable(backupIo, sourceKey, keys);
             var size = LogFileScan.LengthWithoutCompletionStamp(backupIo, sourceKey, backupIo.GetFileSizeOrZeroIfUnknown(sourceKey));
-            var newKey = switchToLogFile(c, (dbIo, destKey) => LogFileScan.Copy(backupIo, sourceKey, dbIo, destKey, size, Guid.NewGuid()));
+            var newKey = switchToLogFile(c, (dbIo, destKey) => LogFileScan.Copy(backupIo, sourceKey, dbIo, destKey, size, Guid.NewGuid(), null, keys, target));
             return (object?)new { NewKey = newKey.AsKeyString() };
         });
         // What the "go back in time" dialog offers to go back to: the ends of the log, and the last
@@ -1440,6 +1475,8 @@ public sealed class UIServer {
             }
             // whatever the client's timezone did to the text, the log is measured in UTC ticks
             var untilUtc = p.UntilUtc.Kind == DateTimeKind.Utc ? p.UntilUtc : p.UntilUtc.ToUniversalTime();
+            var (keys, target) = logEncryptionOf(c);
+            ensureReadable(io, sourceKey, keys);
             var cut = LogFileScan.Until(io, sourceKey, untilUtc);
             if (cut.FirstTimestamp > 0 && untilUtc.Ticks < cut.FirstTimestamp)
                 throw new Exception(sourceKey.AsKeyString() + " begins at UTC " + cut.FirstUtc!.Value.ToString("u")
@@ -1450,7 +1487,7 @@ public sealed class UIServer {
             if (cut.TransactionsDropped == 0 && fromCurrent)
                 throw new Exception("The database file already ends at UTC " + (cut.LastUtc?.ToString("u") ?? "its beginning")
                     + ", so there is nothing after " + untilUtc.ToString("u") + " to leave out. ");
-            var newKey = switchToLogFile(c, (dbIo, destKey) => LogFileScan.Copy(io, sourceKey, dbIo, destKey, cut.KeepEnd, Guid.NewGuid()));
+            var newKey = switchToLogFile(c, (dbIo, destKey) => LogFileScan.Copy(io, sourceKey, dbIo, destKey, cut.KeepEnd, Guid.NewGuid(), null, keys, target));
             return (object?)new {
                 NewKey = newKey.AsKeyString(),
                 SourceKey = sourceKey.AsKeyString(),
@@ -1477,8 +1514,10 @@ public sealed class UIServer {
             var sourceKey = p.Key.SplitKey();
             if (sourceIo.DoesNotExistOrIsEmpty(sourceKey)) throw new Exception("The file is empty or does not exist. ");
             var header = LogFileScan.ReadHeader(sourceIo, sourceKey); // refuses anything that is not a log file
+            var (keys, target) = logEncryptionOf(c, p.FileKey);
+            ensureReadable(sourceIo, sourceKey, keys);
             var size = LogFileScan.LengthWithoutCompletionStamp(sourceIo, sourceKey, sourceIo.GetFileSizeOrZeroIfUnknown(sourceKey));
-            var newKey = switchToLogFile(c, (dbIo, destKey) => LogFileScan.Copy(sourceIo, sourceKey, dbIo, destKey, size, Guid.NewGuid()));
+            var newKey = switchToLogFile(c, (dbIo, destKey) => LogFileScan.Copy(sourceIo, sourceKey, dbIo, destKey, size, Guid.NewGuid(), null, keys, target));
             return (object?)new { NewKey = newKey.AsKeyString(), Size = size, FirstChangeUtc = utc(header.FirstUtc) };
         });
         // log size, snapshot staleness and truncation potential, plus old WAL files no longer in use
@@ -1587,6 +1626,44 @@ public sealed class UIServer {
         // the database is a single WAL file; downloading it is a copy of the database, and every
         // way of putting one in place (uploading, restoring, going back in time) writes the next
         // file key and reopens on it
+        // How a database download is to be kept, chosen in the dialog and named in the download's address by the id
+        // answered: a key never goes in an address. Encrypted with the key given, else the database's own.
+        Commands.Register("store.downloadOptions", ctx => {
+            var p = ctx.Payload<DownloadOptionsPayload>();
+            var c = getContainer(p.StoreId);
+            var hasKey = EncryptionSettings.KeysOf(c.Settings.LocalSettings?.Encryption).HasKey;
+            if (p.Encrypt && !hasKey && string.IsNullOrWhiteSpace(p.Key)) throw new Exception("The database has no encryption key: give a key to encrypt the download with. ");
+            var id = DownloadOptions.Keep(p.StoreId, p.Encrypt ? LogCopyEncryption.Encrypted(p.Key) : LogCopyEncryption.Plain);
+            return (object?)new { Id = id };
+        });
+        // Whether a log file - a backup, a file to adopt - is encrypted, and whether the database's keys, or the key
+        // typed for it, read it: asked before the database is closed for it, so a missing key is asked for first.
+        Commands.Register("store.logFileReadable", ctx => {
+            var p = ctx.Payload<LogFileReadablePayload>();
+            var c = getContainer(p.StoreId);
+            var io = _server.GetIO(p.IoId ?? getBackupIoId(c));
+            var key = p.Key.SplitKey();
+            var header = LogFileScan.ReadHeader(io, key);
+            return (object?)new {
+                header.Encrypted,
+                Readable = !header.Encrypted || LogFileScan.CanRead(io, key, logEncryptionOf(c, p.FileKey).Keys),
+            };
+        });
+        // what the download dialog starts from: whether the database has a key, and how its log is set to be kept
+        Commands.Register("store.encryptionInfo", ctx => {
+            var p = ctx.Payload<IoListPayload>();
+            var c = getContainer(p.StoreId);
+            var settings = c.Settings.LocalSettings?.Encryption;
+            var info = c.Store != null && c.Store.State == DataStoreState.Open ? c.Store.Datastore.GetInfo() : null;
+            return (object?)new {
+                HasKey = EncryptionSettings.KeysOf(settings).HasKey,
+                EncryptLog = settings?.EncryptLog ?? false,
+                EncryptBackups = settings?.EncryptBackups ?? false,
+                EncryptFiles = settings?.EncryptFiles ?? false,
+                LogEncrypted = info?.LogEncrypted,
+                SecondaryLogEncrypted = info?.SecondaryLogEncrypted,
+            };
+        });
         Commands.Register("store.fileInfo", ctx => {
             var p = ctx.Payload<IoListPayload>();
             var c = getContainer(p.StoreId);
@@ -1633,10 +1710,16 @@ public sealed class UIServer {
             // would look to them like the log they are already up to date with, so that one is
             // copied with an id of its own instead.
             var sameId = header.FileId == currentLogFileId(c);
+            // An encrypted upload is read with the database's keys, or the key typed for it, and one kept otherwise
+            // than the database's log is set to be is converted as it is copied. The staged file stays when no key
+            // reads it, so the key can be given without uploading again.
+            var (keys, target) = logEncryptionOf(c, p.FileKey);
+            ensureReadable(io, temp, keys);
+            var asItIs = header.Encrypted == target.Encrypt && (!header.Encrypted || LogFileScan.CanRead(io, temp, EncryptionSettings.KeysOf(c.Settings.LocalSettings?.Encryption)));
             var newKey = switchToLogFile(c, (dbIo, destKey) => {
-                var canMove = !sameId && p.IoId == c.Settings.IoDatabase && io.CanRenameFile;
+                var canMove = asItIs && !sameId && p.IoId == c.Settings.IoDatabase && io.CanRenameFile;
                 if (canMove) io.RenameFile(temp, destKey);
-                else LogFileScan.Copy(io, temp, dbIo, destKey, received, sameId ? Guid.NewGuid() : null);
+                else LogFileScan.Copy(io, temp, dbIo, destKey, received, sameId ? Guid.NewGuid() : null, null, keys, asItIs ? null : target);
             });
             io.DeleteFileIfItExists(temp); // a no-op when it was renamed into place
             return (object?)new { NewKey = newKey.AsKeyString(), Size = received, FirstChangeUtc = utc(header.FirstUtc) };
@@ -1915,7 +1998,11 @@ public sealed class UIServer {
 }
 sealed record IoListPayload(Guid StoreId);
 sealed record BackupNowPayload(Guid StoreId, bool Truncate, bool KeepForever);
-sealed record BackupRestorePayload(Guid StoreId, string Key);
+/// <param name="FileKey">The key of an encrypted file the database's settings lack, typed by whoever puts the file in place. Never kept.</param>
+sealed record BackupRestorePayload(Guid StoreId, string Key, string? FileKey = null);
+sealed record DownloadOptionsPayload(Guid StoreId, bool Encrypt, string? Key = null);
+/// <param name="IoId">Where the file lies; null for the database's backup storage.</param>
+sealed record LogFileReadablePayload(Guid StoreId, Guid? IoId, string Key, string? FileKey = null);
 /// <summary>UntilUtc is the moment the copy of the log should end at, as UTC. IoId and Key name the
 /// log file to copy; without them it is the one the database is running on.</summary>
 sealed record TimeTravelPayload(Guid StoreId, DateTime UntilUtc, Guid? IoId = null, string? Key = null);
@@ -1927,9 +2014,9 @@ sealed record LogFilesPayload(Guid StoreId, Guid? IoId = null, string? Key = nul
 /// gathered into.</summary>
 sealed record LogScanPayload(Guid StoreId, Guid IoId, string Key, long FromPosition = 0, long ToPosition = 0, int Slices = 1200);
 /// <summary>The file to make the database, in any of the server's storages.</summary>
-sealed record AdoptFilePayload(Guid StoreId, Guid IoId, string Key);
+sealed record AdoptFilePayload(Guid StoreId, Guid IoId, string Key, string? FileKey = null);
 /// <summary>A database upload staged through ui/upload-part, ready to take over.</summary>
-sealed record UploadAdoptPayload(Guid StoreId, Guid IoId, Guid UploadId, long Size);
+sealed record UploadAdoptPayload(Guid StoreId, Guid IoId, Guid UploadId, long Size, string? FileKey = null);
 sealed record TruncatePayload(Guid StoreId, bool KeepOld);
 sealed record IoFolderPayload(Guid IoId, string? Path, bool Recursive = false);
 /// <summary>SubPaths: folders below Path, relative to it and '/'-separated, to get totals of their own.</summary>

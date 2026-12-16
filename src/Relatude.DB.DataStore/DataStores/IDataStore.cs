@@ -301,6 +301,11 @@ public interface IDataStore : IDisposable {
     IIOProvider IOIndex { get; }
     IIOProvider IOBackup { get; }
     void RewriteStore(bool hotSwapToNewFile, string[] newLogFileKey, IIOProvider? destinationIO = null);
+    /// <summary>The same, with how the file written is kept: encrypted or plain (see <see cref="LogCopyEncryption"/>).
+    /// A file the store goes on with (a hot swap) is always kept as its log is set to be.</summary>
+    void RewriteStore(bool hotSwapToNewFile, string[] newLogFileKey, IIOProvider? destinationIO, LogCopyEncryption? encryption) => RewriteStore(hotSwapToNewFile, newLogFileKey, destinationIO);
+    /// <summary>A copy of the whole log, kept encrypted or plain as said (see <see cref="LogCopyEncryption"/>).</summary>
+    void CopyStore(string[] newLogFileKey, IIOProvider? destinationIO, LogCopyEncryption? encryption) => CopyStore(newLogFileKey, destinationIO);
     string? CancelRunningRewriteIfAny();
     void CopyStore(string[] newLogFileKey, IIOProvider? destinationIO = null);
     int DeleteOldLogs();

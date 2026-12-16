@@ -32,12 +32,17 @@ internal class WALFile : IDisposable {
     // Version 1002 added who wrote each transaction and what kind of write it is to the transaction's
     // header, right after the action count: [writer: 16][flags: 1]. The history reader names the person
     // behind every change from it, deletes, links and binning too, and leaves a truncation's copy out.
+    // Version 1003 is 1002 encrypted: every byte at the same place, the actions and their checksums encrypted
+    // (see LogCipher). A file is made 1003 when the database encrypts its log, and keeps the format it was made in.
     public readonly static long _logVersioNumber = 1002; // file format version written to new files
+    public readonly static long _logVersionNumberEncrypted = 1003; // 1002 with its actions encrypted
     public readonly static long _logVersionNumberV1001 = 1001; // version-chain headers, no writer in the transaction header
     public readonly static long _logVersionNumberV1000 = 1000; // legacy format without version-chain headers
     internal const int TransactionWriterHeaderSize = 17; // v1002 transactions: [writer:16][flags:1] after the action count
     /// <summary>Whether a log file of the format version is one this version reads and appends to.</summary>
-    internal static bool IsKnownFormat(long version) => version == _logVersioNumber || version == _logVersionNumberV1001 || version == _logVersionNumberV1000;
+    internal static bool IsKnownFormat(long version) => version == _logVersionNumberEncrypted || version == _logVersioNumber || version == _logVersionNumberV1001 || version == _logVersionNumberV1000;
+    /// <summary>Whether the actions of a log file of the format are encrypted (1003).</summary>
+    internal static bool IsEncrypted(long version) => version == _logVersionNumberEncrypted;
     /// <summary>Whether node actions of the format carry the version-chain header (1001 and later).</summary>
     internal static bool HasVersionChain(long version) => version >= _logVersionNumberV1001;
     /// <summary>Whether transactions of the format carry their writer and flags (1002 and later).</summary>
@@ -64,6 +69,12 @@ internal class WALFile : IDisposable {
     long _formatVersion; // format version of the primary log file
     long _secondaryFormatVersion; // format version of the secondary log file
     Guid _secondaryFileId;
+    readonly LogEncryption _encryption; // the keys log files are read with, and whether a new one is made encrypted
+    LogCipher? _cipher; // of the primary log file, null for a plain one
+    LogCipher? _secondaryCipher;
+    internal LogCipher? Cipher => _cipher;
+    internal LogCipher? SecondaryCipher => _secondaryAppendStream != null ? _secondaryCipher : null;
+    internal LogEncryption Encryption => _encryption;
     // version-chain heads: the node data position of the last WRITTEN add per node, per file, in
     // write order. The writer links each new node record to the entry here, giving each file a
     // backward chain of the node's versions. Kept by the (single) log writer, read by state saves
@@ -81,8 +92,9 @@ internal class WALFile : IDisposable {
     /// Take it while holding the store's read lock; read with it after letting that lock go.</summary>
     internal LogReadGate.Lease AcquireReadLease() => _gate.EnterRead();
     internal int ReadLeasesOut => _gate.LeasesOut;
-    public WALFile(string[] fileKey, Definition definition, IIOProvider io, RegisterNodeSegmentsCallbackFunc confirmWrite, IIOProvider? ioSecondary, string[]? secondaryFileKey) {
+    public WALFile(string[] fileKey, Definition definition, IIOProvider io, RegisterNodeSegmentsCallbackFunc confirmWrite, IIOProvider? ioSecondary, string[]? secondaryFileKey, LogEncryption? encryption = null) {
         FileKey = fileKey;
+        _encryption = encryption ?? LogEncryption.None;
         _io = io;
         _definition = definition;
         _registerAndConfrimeNodeWrite = confirmWrite;
@@ -90,14 +102,14 @@ internal class WALFile : IDisposable {
         _lastTimestampID = 0;
         _ioSecondary = ioSecondary;
         _secondaryFileKey = secondaryFileKey;
-        _appendStream = getWriteStream(_io, FileKey, false, out _formatVersion); // open primary log file, to lock file, even though it may not be used right away
+        _appendStream = getWriteStream(_io, FileKey, false, out _formatVersion, out _cipher); // open primary log file, to lock file, even though it may not be used right away
     }
     public void OpenForAppending() {
         _gate.EnterExclusive();
         try {
-            _appendStream = getWriteStream(_io, FileKey, false, out _formatVersion);
+            _appendStream = getWriteStream(_io, FileKey, false, out _formatVersion, out _cipher);
             if (_ioSecondary != null && _secondaryFileKey != null) {
-                _secondaryAppendStream = getWriteStream(_ioSecondary, _secondaryFileKey, true, out _secondaryFormatVersion);
+                _secondaryAppendStream = getWriteStream(_ioSecondary, _secondaryFileKey, true, out _secondaryFormatVersion, out _secondaryCipher);
             }
         } finally {
             _gate.ExitExclusive();
@@ -124,7 +136,7 @@ internal class WALFile : IDisposable {
     /// <summary>Reads the log through its own stream, which stays open: the file is held against other
     /// processes the whole time. Nothing may be appended while the reader is used.</summary>
     internal LogReader ReadLog(long fromTransactionAtPos, long fromTimestamp, long skipTransactionsOlderThan = long.MinValue)
-        => new(_appendStream, _definition, fromTransactionAtPos, fromTimestamp, skipTransactionsOlderThan);
+        => new(_appendStream, _definition, fromTransactionAtPos, fromTimestamp, skipTransactionsOlderThan, _cipher);
     public long FirstTimestamp { get; private set; }
     public long LastTimestamp { get => _lastTimestampID; }
     public long FileSize { // requires file to be opened
@@ -132,13 +144,14 @@ internal class WALFile : IDisposable {
             return _appendStream.Length;
         }
     }
-    IAppendStream getWriteStream(IIOProvider io, string[] fileKey, bool isSecondaryLog, out long formatVersion) {
+    IAppendStream getWriteStream(IIOProvider io, string[] fileKey, bool isSecondaryLog, out long formatVersion, out LogCipher? cipher) {
         IAppendStream? s = null;
+        cipher = null;
         try {
             s = io.OpenAppend(fileKey);
             if (s.Length == 0) {
                 s.WriteMarker(_logStartMarker);// from pos 0
-                formatVersion = _logVersioNumber;
+                formatVersion = _encryption.Encrypt ? _logVersionNumberEncrypted : _logVersioNumber;
                 s.WriteVerifiedLong(formatVersion); // from pos 16
                 if (!isSecondaryLog) {
                     FileId = Guid.NewGuid(); // do not create new file id for secondary log
@@ -148,6 +161,7 @@ internal class WALFile : IDisposable {
                 s.WriteGuid(FileId); // from pos 32
                 // now at pos 48
                 FirstTimestamp = 0;
+                if (_encryption.Encrypt) cipher = new LogCipher(_encryption.Keys.Key!, FileId); // the file id is the salt of the file's key
             } else {
                 if (s.GetGuid(0) != _logStartMarker) throw new IOException("Unable to open log file. Data is not compatible. ");
                 var version = s.GetVerifiedLong(16);
@@ -161,6 +175,8 @@ internal class WALFile : IDisposable {
                 } else {
                     _secondaryFileId = readFileId;
                 }
+                // the key that reads its first actions is the file's; none of the database's doing so stops the open
+                if (IsEncrypted(version)) cipher = LogCipher.Find(_encryption.Keys, readFileId, s, fileKey.FileName());
             }
             return s;
         } catch {
@@ -171,18 +187,18 @@ internal class WALFile : IDisposable {
     long write(ExecutedPrimitiveTransaction[] transactions, Action<string, int>? progress, int actionCount, int transactionCount) {
         Action<string, int>? progress1 = progress != null ? (_ioSecondary != null ? (msg, perc) => progress("Primary: " + msg, perc / 2) : progress) : null;
         var written = writeStatic(transactions, _appendStream, _formatVersion, _definition.Datamodel, _registerAndConfrimeNodeWrite,
-            HasVersionChain(_formatVersion) ? _chainHeads : null, _chainLock, progress1, actionCount, transactionCount);
+            HasVersionChain(_formatVersion) ? _chainHeads : null, _chainLock, progress1, actionCount, transactionCount, _cipher);
         if (_ioSecondary != null) {
             Action<string, int>? progress2 = progress != null ? (msg, perc) => progress("Secondary: " + msg, 50 + (perc / 2)) : null;
-            if (_secondaryAppendStream == null) _secondaryAppendStream = getWriteStream(_ioSecondary, _secondaryFileKey!, true, out _secondaryFormatVersion);
+            if (_secondaryAppendStream == null) _secondaryAppendStream = getWriteStream(_ioSecondary, _secondaryFileKey!, true, out _secondaryFormatVersion, out _secondaryCipher);
             writeStatic(transactions, _secondaryAppendStream, _secondaryFormatVersion, _definition.Datamodel, null,
-                HasVersionChain(_secondaryFormatVersion) ? _secondaryChainHeads : null, _chainLock, progress2, actionCount, transactionCount);
+                HasVersionChain(_secondaryFormatVersion) ? _secondaryChainHeads : null, _chainLock, progress2, actionCount, transactionCount, _secondaryCipher);
         }
         return written;
     }
     const int _confirmBatchSize = 1024; // node positions are confirmed to the store in batches of this size (one store lock per batch)
     static long writeStatic(ExecutedPrimitiveTransaction[] transactions, IAppendStream stream, long formatVersion, Datamodel datamodel, RegisterNodeSegmentsCallbackFunc? regCallback,
-        ValueByIdMap<NodeSegment>? chainHeads, System.Threading.Lock chainLock, Action<string, int>? progress, int actionCount, int transactionCount) {
+        ValueByIdMap<NodeSegment>? chainHeads, System.Threading.Lock chainLock, Action<string, int>? progress, int actionCount, int transactionCount, LogCipher? cipher) {
         long bytesStartPos = stream.Length;
         if (progress != null) progress("Flushing " + transactionCount + " transactions and " + actionCount + " actions", 0);
         int transactionsWritten = 0;
@@ -225,11 +241,13 @@ internal class WALFile : IDisposable {
                 }
                 PToBytes.ActionBase(action, datamodel, ms, formatVersion, transaction.Timestamp, previousVersion, out long nodeSegmentRelativeOffset, out int nodeSegmentLength);
                 var actionData = ms.ToArray();
+                var checksum = actionData.GetChecksum(); // of the plain bytes, also in an encrypted file
                 var segmentStreamPosition = stream.Length + 8; // add 8 as first byte is for array length, we only want exact position of node data bytes
+                if (cipher != null) checksum = cipher.ApplyToAction(transaction.Timestamp, segmentStreamPosition, actionData, checksum);
                 stream.WriteByteArray(actionData);
                 if (actionsWritten % 93 == 0 && progress != null) // update progress every 93 actions
                     progress("Flushing " + transactionsWritten + " of " + transactionCount + " transactions and " + actionsWritten + " of " + actionCount + " actions", (int)((transactionsWritten / (double)transactionCount) * 100));
-                stream.WriteUInt(actionData.GetChecksum());
+                stream.WriteUInt(checksum);
                 if (na != null) {
                     var absolutePosition = segmentStreamPosition + nodeSegmentRelativeOffset;
                     if (absolutePosition == 0) throw new Exception();
@@ -327,12 +345,16 @@ internal class WALFile : IDisposable {
         if (count == 0) return;
         using var lease = _gate.EnterRead();
         var stream = _appendStream; // the same stream for every batch: the lease keeps it from being swapped
+        var cipher = _cipher;
+        // an encrypted node is read with the version-chain header before it, which holds its transaction's timestamp
+        var pre = cipher != null ? VersionHeaderSize : 0;
         if (count == 1) {
             var segment = segments[0];
-            var buffer = new byte[segment.Length];
-            stream.Get(segment.AbsolutePosition, segment.Length, buffer);
+            var buffer = new byte[pre + segment.Length];
+            stream.Get(segment.AbsolutePosition - pre, buffer.Length, buffer);
+            cipher?.DecryptNode(segment.AbsolutePosition, buffer);
             diskReads = 1;
-            handler(0, buffer, 0, segment.Length);
+            handler(0, buffer, pre, segment.Length);
             return;
         }
         // 1 order segments by position
@@ -348,8 +370,8 @@ internal class WALFile : IDisposable {
         Array.Sort(positions, order);
         var batches = new List<(int first, int end, long start, int length)>(); // ranges in order[]
         var batchFirst = 0;
-        var batchStart = segments[order[0]].AbsolutePosition;
-        var lastEnd = batchStart + segments[order[0]].Length;
+        var batchStart = segments[order[0]].AbsolutePosition - pre;
+        var lastEnd = segments[order[0]].AbsolutePosition + segments[order[0]].Length;
         for (var i = 1; i < count; i++) {
             var seg = segments[order[i]];
             var segEnd = seg.AbsolutePosition + seg.Length;
@@ -358,7 +380,7 @@ internal class WALFile : IDisposable {
             if (gap > deltaLimit || spanWithNext > batchLimit) {
                 batches.Add((batchFirst, i, batchStart, (int)(lastEnd - batchStart)));
                 batchFirst = i;
-                batchStart = seg.AbsolutePosition;
+                batchStart = seg.AbsolutePosition - pre;
                 lastEnd = segEnd;
             } else if (segEnd > lastEnd) {
                 lastEnd = segEnd;
@@ -371,10 +393,16 @@ internal class WALFile : IDisposable {
             var buffer = ArrayPool<byte>.Shared.Rent(length);
             try {
                 stream.Get(start, length, buffer);
+                var decrypted = -1L; // a segment asked for twice lies in the buffer once, and is decrypted once
                 for (var i = first; i < end; i++) {
                     var index = order[i];
                     var seg = segments[index];
-                    handler(index, buffer, (int)(seg.AbsolutePosition - start), seg.Length);
+                    var at = (int)(seg.AbsolutePosition - start);
+                    if (cipher != null && seg.AbsolutePosition != decrypted) {
+                        cipher.DecryptNode(seg.AbsolutePosition, buffer.AsSpan(at - pre, pre + seg.Length));
+                        decrypted = seg.AbsolutePosition;
+                    }
+                    handler(index, buffer, at, seg.Length);
                 }
             } finally {
                 ArrayPool<byte>.Shared.Return(buffer);
@@ -405,6 +433,22 @@ internal class WALFile : IDisposable {
             try { _appendStream.Dispose(); }
             finally { _secondaryAppendStream?.Dispose(); }
         }
+    }
+    /// <summary>
+    /// Where a revert cut an encrypted log file, an empty transaction stamped with the newest timestamp cut away is
+    /// written: everything written after is then stamped later, also after a restart with the clock set back, so
+    /// no timestamp is used twice at the places the cut freed (see <see cref="LogCipher"/>). A plain file is left as it is.
+    /// </summary>
+    internal static void AppendTimestampFloor(IIOProvider io, string[] fileKey, long timestamp) {
+        using var stream = io.OpenAppend(fileKey);
+        if (stream.Length < LogFileScan.HeaderLength || !IsEncrypted(stream.GetVerifiedLong(16))) return;
+        stream.WriteMarker(_transactionStartMarker);
+        stream.WriteLong(timestamp);
+        stream.WriteVerifiedInt(0);
+        stream.WriteGuid(Guid.Empty);
+        stream.Append([(byte)TransactionLogFlags.System], 1);
+        stream.WriteMarker(_transactionEndMarker);
+        stream.Flush(true);
     }
     internal void ReplaceDataFile(string[] newFileKey, long lastTimestamp) {
         FirstTimestamp = 0; // 0 means it will be read from file
@@ -449,6 +493,8 @@ internal class WALFile : IDisposable {
         s.LogFileKey = FileKey.AsKeyString();
         try {
             s.LogFileSize = _appendStream?.Length ?? 0;
+            s.LogEncrypted = _cipher != null;
+            s.SecondaryLogEncrypted = _secondaryAppendStream != null && _secondaryCipher != null;
         } catch { } // file may be closed....
         try {
             s.SecondaryLogFileSize = _secondaryAppendStream?.Length ?? 0;
@@ -468,28 +514,45 @@ internal class WALFile : IDisposable {
     /// against other processes, all the while, a part at a time under a read lease: a close of the store waits
     /// for one part, not the whole copy, and the copy then fails. A copy that fails - a destination storage
     /// gone away, say - throws <see cref="LogCopyException"/>; the log file is as it was.</summary>
-    internal void Copy(CopyPoint point, string[] newLogFileKey, IIOProvider? destinationIO = null, Action<int>? progress = null) {
+    /// <param name="target">How the copy is kept: encrypted, with which key, or plain. Null keeps it as the log is.
+    /// A copy kept otherwise than the log is converted as it is copied, every byte staying where it was.</param>
+    internal void Copy(CopyPoint point, string[] newLogFileKey, IIOProvider? destinationIO = null, Action<int>? progress = null, LogEncryption? target = null) {
         if (destinationIO == null) destinationIO = _io;
         if (newLogFileKey.IsSameKey(FileKey) && _io == destinationIO) throw new Exception("Cannot copy to same file. ");
+        LogCipher? destCipher = null;
+        var sourceCipher = _cipher;
         try {
+            (var version, destCipher) = LogCopy.TargetOf(_formatVersion, sourceCipher, FileId, target);
             destinationIO.DeleteFileIfItExists(newLogFileKey);
             using IAppendStream writeStream = destinationIO.OpenAppend(newLogFileKey);
-            var buffer = new byte[4 * 1024 * 1024];
-            for (var position = 0L; position < point.Length;) {
-                var count = (int)Math.Min(buffer.Length, point.Length - position);
-                using (_gate.EnterRead()) { // throws once the log is closed
-                    if (!ReferenceEquals(_appendStream, point.Stream)) throw new Exception("The log file was replaced while it was copied. ");
-                    point.Stream.Get(position, count, buffer);
-                }
-                writeStream.Append(buffer, count);
-                position += count;
-                progress?.Invoke((int)(position * 100 / point.Length));
-            }
+            CopyRange(point, 0, point.Length, writeStream, version, destCipher, progress);
             LogFileScan.AppendCompletionStamp(writeStream);
         } catch (Exception ex) {
             // the stream is disposed by now; a half written copy must not pass for a whole one
             try { destinationIO.DeleteFileIfItExists(newLogFileKey); } catch { }
             throw new LogCopyException("Error copying log file. ", ex);
+        } finally {
+            if (!ReferenceEquals(destCipher, sourceCipher)) destCipher?.Dispose();
+        }
+    }
+    /// <summary>Copies a stretch of the log file onto the end of a stream, converted to the cipher given (null for
+    /// plain), a part at a time under a read lease. From 0 the header is written, with the log's own file id.</summary>
+    internal void CopyRange(CopyPoint point, long from, long to, IAppendStream destination, long version, LogCipher? destCipher, Action<int>? progress = null) {
+        var source = new LeasedLogFile(this, point);
+        var same = ReferenceEquals(destCipher, _cipher);
+        LogCopy.Convert(source, _formatVersion, same ? null : _cipher, from, to, destination, version, FileId, same ? null : destCipher,
+            progress == null ? null : (done, all) => progress((int)(done * 100 / Math.Max(1, all))));
+    }
+    // the log file in use as a copy reads it: through its own stream, a part at a time under a read lease
+    sealed class LeasedLogFile(WALFile wal, CopyPoint point) : History.IHistoryLogFile {
+        public long Length() => point.Length;
+        public bool Read(long position, int count, byte[] buffer) {
+            using (wal._gate.EnterRead()) { // throws once the log is closed
+                if (!ReferenceEquals(wal._appendStream, point.Stream)) throw new Exception("The log file was replaced while it was copied. ");
+                if (position + count > point.Stream.Length) return false;
+                point.Stream.Get(position, count, buffer);
+            }
+            return true;
         }
     }
     // Only while nothing is appended: the copy ends at the length the log has when it starts.
@@ -527,7 +590,7 @@ internal class WALFile : IDisposable {
             using (var copy = _ioSecondary.OpenAppend(_secondaryFileKey)) {
                 copyTo(copy, progress => store.UpdateActivity(activityId, "Creating secondary log file from primary. ", progress));
             }
-            _secondaryAppendStream = getWriteStream(_ioSecondary, _secondaryFileKey, true, out _secondaryFormatVersion);
+            _secondaryAppendStream = getWriteStream(_ioSecondary, _secondaryFileKey, true, out _secondaryFormatVersion, out _secondaryCipher);
             // A byte-identical copy of the primary: every node's written segment is a valid head in
             // it. At store open the node store is still empty here and the heads are seeded later
             // (SeedChainHeads); at a runtime reset they are copied now:
@@ -547,7 +610,61 @@ internal class WALFile : IDisposable {
             //if(latestPrimaryTimestamp!= latestSecondaryTimestamp) {
             //    throw new Exception("Primary and secondary log files are out of sync. ");
             //}
-            _secondaryAppendStream = getWriteStream(_ioSecondary, _secondaryFileKey, true, out _secondaryFormatVersion);
+            _secondaryAppendStream = getWriteStream(_ioSecondary, _secondaryFileKey, true, out _secondaryFormatVersion, out _secondaryCipher);
+        }
+    }
+
+    /// <summary>
+    /// Brings the secondary log in line with how the log is to be kept: converted into a file beside it, every byte
+    /// at the same place, and put in its place. Null when it is as it should be, or there is none. A secondary of a
+    /// format that cannot be converted is made again from the primary. Under the store's write lock, queue written.
+    /// </summary>
+    internal string? ConvertSecondary(LogEncryption target, DataStoreLocal store, long activityId) {
+        if (_ioSecondary == null || _secondaryFileKey == null || _secondaryAppendStream == null) return null;
+        LogCipher? destCipher;
+        long version;
+        try {
+            (version, destCipher) = LogCopy.TargetOf(_secondaryFormatVersion, _secondaryCipher, _secondaryFileId, target);
+        } catch (NotSupportedException) {
+            EnsureSecondaryLogFile(activityId, store, true);
+            return "The secondary log was of an older format and was made again from the log file.";
+        }
+        if (ReferenceEquals(destCipher, _secondaryCipher)) return null;
+        string[] temp = [.. _secondaryFileKey[..^1], "secondary.converting.bin"];
+        var secondary = _secondaryAppendStream;
+        secondary.Flush(true);
+        var length = secondary.Length;
+        _ioSecondary.DeleteFileIfItExists(temp);
+        try {
+            using (var dest = _ioSecondary.OpenAppend(temp)) {
+                LogCopy.Convert(new StreamLogFile(secondary), _secondaryFormatVersion, _secondaryCipher, 0, length, dest, version, _secondaryFileId, destCipher,
+                    (done, all) => store.UpdateActivity(activityId, "Converting the secondary log file", (int)(done * 100 / Math.Max(1, all))));
+                dest.Flush(true);
+            }
+        } catch {
+            _ioSecondary.DeleteFileIfItExists(temp);
+            destCipher?.Dispose();
+            throw;
+        }
+        secondary.Dispose();
+        _secondaryAppendStream = null;
+        _ioSecondary.DeleteFileIfItExists(_secondaryFileKey);
+        if (_ioSecondary.CanRenameFile) {
+            _ioSecondary.RenameFile(temp, _secondaryFileKey);
+        } else {
+            _ioSecondary.CopyFile(temp, _secondaryFileKey);
+            _ioSecondary.DeleteFileIfItExists(temp);
+        }
+        destCipher?.Dispose(); // the file's own is found as it is opened
+        _secondaryAppendStream = getWriteStream(_ioSecondary, _secondaryFileKey, true, out _secondaryFormatVersion, out _secondaryCipher);
+        return "The secondary log is now " + (IsEncrypted(_secondaryFormatVersion) ? "encrypted" : "plain") + ".";
+    }
+    sealed class StreamLogFile(IAppendStream stream) : History.IHistoryLogFile {
+        public long Length() => stream.Length;
+        public bool Read(long position, int count, byte[] buffer) {
+            if (position + count > stream.Length) return false;
+            stream.Get(position, count, buffer);
+            return true;
         }
     }
 
@@ -593,7 +710,7 @@ internal class WALFile : IDisposable {
     /// but new records start fresh chains).
     /// </summary>
     internal void SeedChainHeads(WalChainState? persisted, IEnumerable<KeyValuePair<int, NodeSegment>> nodeSegments, Action<string> logInfo, Action<string, Exception?> logError) {
-        if (_ioSecondary != null && _secondaryFileKey != null) _secondaryAppendStream ??= getWriteStream(_ioSecondary, _secondaryFileKey, true, out _secondaryFormatVersion);
+        if (_ioSecondary != null && _secondaryFileKey != null) _secondaryAppendStream ??= getWriteStream(_ioSecondary, _secondaryFileKey, true, out _secondaryFormatVersion, out _secondaryCipher);
         lock (_chainLock) {
             _chainHeads = new();
             _secondaryChainHeads.Clear();
@@ -619,7 +736,7 @@ internal class WALFile : IDisposable {
     // brings persisted secondary heads up to date with records written after the last state save
     // (an unclean shutdown leaves the state file behind the log files)
     void replaySecondaryTail(IAppendStream secondary, long fromPosition, Action<string, Exception?> logError) {
-        using var reader = new LogReader(secondary, _definition, fromPosition, 0);
+        using var reader = new LogReader(secondary, _definition, fromPosition, 0, long.MinValue, _secondaryCipher);
         while (reader.ReadNextTransaction(out var transaction, false, logError, out _)) {
             foreach (var a in transaction.ExecutedActions) {
                 if (a is not PrimitiveNodeAction na || na.Segment == null) continue;
@@ -694,18 +811,18 @@ internal class WALFile : IDisposable {
                 lock (_chainLock) _chainHeads.TryGetValue(id, out start);
                 skipFirst = false;
             }
-            walkChain(_appendStream, FileKey.AsKeyString(), start, skipFirst, nodeGuid, maxCount, seenTimestamps, results);
+            walkChain(_appendStream, _cipher, FileKey.AsKeyString(), start, skipFirst, nodeGuid, maxCount, seenTimestamps, results);
         }
         if (_secondaryAppendStream != null && HasVersionChain(_secondaryFormatVersion) && _secondaryFileKey != null) {
             NodeSegment head;
             lock (_chainLock) _secondaryChainHeads.TryGetValue(id, out head);
             // the secondary head is the current version, or one the primary walk already covered
             // (the primary is written first within a flush), so it is always skipped
-            walkChain(_secondaryAppendStream, _secondaryFileKey.AsKeyString(), head, skipFirst: true, nodeGuid, maxCount, seenTimestamps, results);
+            walkChain(_secondaryAppendStream, _secondaryCipher, _secondaryFileKey.AsKeyString(), head, skipFirst: true, nodeGuid, maxCount, seenTimestamps, results);
         }
         return results;
     }
-    void walkChain(IAppendStream stream, string source, NodeSegment segment, bool skipFirst, Guid nodeGuid, int maxCount, HashSet<long> seenTimestamps, List<NodeVersionRecord> results) {
+    void walkChain(IAppendStream stream, LogCipher? cipher, string source, NodeSegment segment, bool skipFirst, Guid nodeGuid, int maxCount, HashSet<long> seenTimestamps, List<NodeVersionRecord> results) {
         var pos = segment.AbsolutePosition;
         var len = segment.Length;
         var lastTimestamp = long.MaxValue;
@@ -715,6 +832,7 @@ internal class WALFile : IDisposable {
             if (pos + len > stream.Length) break;
             var buffer = new byte[VersionHeaderSize + len];
             stream.Get(pos - VersionHeaderSize, buffer.Length, buffer);
+            cipher?.DecryptNode(pos, buffer);
             var timestamp = BitConverter.ToInt64(buffer, 0);
             var prevPos = BitConverter.ToInt64(buffer, 8);
             var prevLen = BitConverter.ToInt32(buffer, 16);

@@ -20,6 +20,7 @@ internal class LogReader : IDisposable {
     long _fileSize;
     long _formatVersion = WALFile._logVersionNumberV1000;
     readonly long _skipTransactionsOlderThan;
+    readonly LogCipher? _cipher; // of an encrypted log file (format 1003), which its actions are decrypted with
     /// <param name="fileKey"></param>
 
     /// <param name="definition"></param>
@@ -28,15 +29,20 @@ internal class LogReader : IDisposable {
     /// <param name="fromTimestamp"></param>    /// <param name="skipTransactionsOlderThan">A transaction with an older timestamp is read past - no checksums, no
     /// deserialization - and returned with no actions, for a caller that already holds everything it changed.
     /// Decided per transaction, as timestamps in a log are not in order everywhere (a rewritten log is not).</param>
-    public LogReader(string[] fileKey, Definition definition, IIOProvider io, long fromTransactionAtPos, long fromTimestamp, long skipTransactionsOlderThan = long.MinValue)
-        : this(definition, io.GetFileSizeOrZeroIfUnknown(fileKey), position => io.OpenRead(fileKey, position), fromTransactionAtPos, fromTimestamp, skipTransactionsOlderThan) { }
+    public LogReader(string[] fileKey, Definition definition, IIOProvider io, long fromTransactionAtPos, long fromTimestamp, long skipTransactionsOlderThan = long.MinValue, LogCipher? cipher = null)
+        : this(definition, io.GetFileSizeOrZeroIfUnknown(fileKey), position => io.OpenRead(fileKey, position), fromTransactionAtPos, fromTimestamp, skipTransactionsOlderThan, cipher) { }
     /// <summary>Reads a log file through the append stream that has it open, which stays open: the file is
     /// not let go of while it is read, so no other process can take it in the meantime.</summary>
-    internal LogReader(IAppendStream log, Definition definition, long fromTransactionAtPos, long fromTimestamp, long skipTransactionsOlderThan = long.MinValue)
-        : this(definition, log.Length, position => new StoreStreamAppendRead(log, position), fromTransactionAtPos, fromTimestamp, skipTransactionsOlderThan) { }
-    LogReader(Definition definition, long fileSize, Func<long, IReadStream> open, long fromTransactionAtPos, long fromTimestamp, long skipTransactionsOlderThan) {
+    internal LogReader(IAppendStream log, Definition definition, long fromTransactionAtPos, long fromTimestamp, long skipTransactionsOlderThan = long.MinValue, LogCipher? cipher = null)
+        : this(definition, log.Length, position => new StoreStreamAppendRead(log, position), fromTransactionAtPos, fromTimestamp, skipTransactionsOlderThan, cipher) { }
+    LogReader(Definition definition, long fileSize, Func<long, IReadStream> open, long fromTransactionAtPos, long fromTimestamp, long skipTransactionsOlderThan, LogCipher? cipher) {
         _fileSize = fileSize;
+        _cipher = cipher;
         if (_fileSize > 0) _readStream = verifyFileAndOpen(open, fromTransactionAtPos, out _formatVersion);
+        if (WALFile.IsEncrypted(_formatVersion) && _cipher == null) {
+            Dispose();
+            throw new LogKeyException("The log file is encrypted and was opened without its key. ");
+        }
         _definition = definition;
         _lastTimestampID = fromTimestamp;
         _skipTransactionsOlderThan = skipTransactionsOlderThan;
@@ -66,7 +72,7 @@ internal class LogReader : IDisposable {
             if (!foundMarker) break;
             var from = _readStream.Position;
             try {
-                transaction = tryReadNext(_readStream, _definition, _formatVersion, _skipTransactionsOlderThan, log, ref _lastTimestampID, out byteSizeOfTransaction);
+                transaction = tryReadNext(_readStream, _definition, _formatVersion, _skipTransactionsOlderThan, log, ref _lastTimestampID, out byteSizeOfTransaction, _cipher);
                 return true;
             } catch (Exception error) {
                 var to = _readStream.Position;
@@ -84,7 +90,7 @@ internal class LogReader : IDisposable {
         byteSizeOfTransaction = 0;
         return false;
     }
-    static ExecutedPrimitiveTransaction tryReadNext(IReadStream readStream, Definition def, long formatVersion, long skipTransactionsOlderThan, Action<string, Exception?> log, ref long lastTimestampID, out long byteSizeOfTransaction) {
+    static ExecutedPrimitiveTransaction tryReadNext(IReadStream readStream, Definition def, long formatVersion, long skipTransactionsOlderThan, Action<string, Exception?> log, ref long lastTimestampID, out long byteSizeOfTransaction, LogCipher? cipher) {
         var startPosition = readStream.Position;
         var timestamp = readStream.ReadLong();
         var noActions = readStream.ReadVerifiedInt();
@@ -111,6 +117,7 @@ internal class LogReader : IDisposable {
             var segmentStreamPosition = readStream.Position + 8; // add 8 as first byte is for array length, we only want exact position of node data bytes
             var actionData = readStream.ReadByteArray();
             var checkSum = readStream.ReadUInt();
+            if (cipher != null) checkSum = cipher.ApplyToAction(timestamp, segmentStreamPosition, actionData, checkSum);
             if (checkSum != actionData.GetChecksum()) throw new IOException("Data in log file is corrupted. ");
             var ms = new MemoryStream(actionData, false);
             var action = PFromBytes.ActionBase(def.Datamodel, ms, formatVersion, out var nodeSegmentRelativeOffset, out var nodeSegmenLength);

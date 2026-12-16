@@ -5,6 +5,8 @@ namespace Relatude.DB.DataStores.Stores;
 /// <summary>What the fixed header of a log file says. <see cref="FirstTimestamp"/> is 0 when the
 /// file holds no transactions yet.</summary>
 public sealed record LogFileHeader(long FormatVersion, Guid FileId, long Length, long FirstTimestamp) {
+    /// <summary>Whether the file's content is encrypted (format 1003): it reads only with its key.</summary>
+    public bool Encrypted => WALFile.IsEncrypted(FormatVersion);
     public DateTime? FirstUtc => LogFileScan.AsUtc(FirstTimestamp);
 }
 
@@ -118,7 +120,7 @@ public static class LogFileScan {
             throw new IOException("The file is not a database log file: its format version is unreadable. ");
         }
         if (!WALFile.IsKnownFormat(version))
-            throw new IOException("Unsupported database log file version " + version + ". Expected "
+            throw new IOException("Unsupported database log file version " + version + ". Expected " + WALFile._logVersionNumberEncrypted + ", "
                 + WALFile._logVersioNumber + ", " + WALFile._logVersionNumberV1001 + " or " + WALFile._logVersionNumberV1000 + ". ");
         var fileId = stream.ReadGuid();
         // the first transaction starts right after the header, so its timestamp sits one marker in
@@ -342,18 +344,41 @@ public static class LogFileScan {
     /// over transactions the copy does not have.
     /// </summary>
     public static LogFileCut CopyUntil(IIOProvider sourceIo, string[] sourceKey, IIOProvider destIo, string[] destKey,
-        DateTime untilUtc, Action<long, long>? progress = null) {
+        DateTime untilUtc, Action<long, long>? progress = null, StorageKeys? keys = null, LogEncryption? target = null) {
         var cut = Until(sourceIo, sourceKey, ticks(untilUtc));
-        Copy(sourceIo, sourceKey, destIo, destKey, cut.KeepEnd, Guid.NewGuid(), progress);
+        Copy(sourceIo, sourceKey, destIo, destKey, cut.KeepEnd, Guid.NewGuid(), progress, keys, target);
         return cut;
+    }
+
+    /// <summary>
+    /// Whether the keys given read an encrypted log file; true for a plain one. The check to run before an
+    /// encrypted file is put in place as a database: its first actions are decrypted and their checksums compared.
+    /// </summary>
+    public static bool CanRead(IIOProvider io, string[] fileKey, StorageKeys keys) {
+        var header = ReadHeader(io, fileKey);
+        if (!header.Encrypted) return true;
+        try {
+            LogCipher.Find(keys, header.FileId, io, fileKey).Dispose();
+            return true;
+        } catch (LogKeyException) {
+            return false;
+        }
     }
 
     /// <summary>
     /// Copies the first <paramref name="length"/> bytes of a log file onto another key, optionally
     /// stamping a new file id into the copy's header (see <see cref="CopyUntil"/> for why).
+    /// <para>An encrypted source is read with <paramref name="keys"/>, and <paramref name="target"/> says how the
+    /// copy is kept: encrypted, with which key, or plain; null keeps it as the source is. The file id is the salt
+    /// of an encrypted file's key, so a copy with an id of its own is encrypted again as it is copied, every byte
+    /// staying where it was. Throws <see cref="LogKeyException"/> when no key reads the source.</para>
     /// </summary>
     public static void Copy(IIOProvider sourceIo, string[] sourceKey, IIOProvider destIo, string[] destKey,
-        long length, Guid? newFileId, Action<long, long>? progress = null) {
+        long length, Guid? newFileId, Action<long, long>? progress = null, StorageKeys? keys = null, LogEncryption? target = null) {
+        if (target != null || ReadHeader(sourceIo, sourceKey).Encrypted) {
+            LogCopy.File(sourceIo, sourceKey, destIo, destKey, length, newFileId, keys ?? StorageKeys.None, target, progress);
+            return;
+        }
         if (length < HeaderLength) throw new IOException("A log file cannot be shorter than its header. ");
         destIo.DeleteFileIfItExists(destKey);
         try {

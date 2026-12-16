@@ -78,8 +78,9 @@ public static class MaintenanceCommand {
         var keepForever = args.Flag("keep-forever");
         var fileKey = FileKeyUtility.WAL_GetFileKeyForBackup(DateTime.UtcNow, keepForever);
         Output.Info("Writing backup to " + fileKey.AsKeyString() + "...");
-        if (truncate) datastore.RewriteStore(false, fileKey, io); // rewritten: current state only
-        else datastore.CopyStore(fileKey, io); // copied: the whole history
+        // kept as the database's backups are set to be: encrypted or plain (Encryption.EncryptBackups)
+        if (truncate) datastore.RewriteStore(false, fileKey, io, LogCopyEncryption.AsBackups); // rewritten: current state only
+        else datastore.CopyStore(fileKey, io, LogCopyEncryption.AsBackups); // copied: the whole history
         var size = io.GetFileSizeOrZeroIfUnknown(fileKey);
         Output.WriteLine("Backup written: " + fileKey.AsKeyString() + (size > 0 ? "  " + Output.Bytes(size) : string.Empty)
             + (truncate ? "  (current state only)" : "  (full history)")

@@ -197,6 +197,10 @@ public class DataStoreSession : IDataStore {
     public string? CancelRunningRewriteIfAny() => _datastore.CancelRunningRewriteIfAny();
     public void CopyStore(string[] newLogFileKey, IIOProvider? destinationIO = null)
         => _datastore.CopyStore(newLogFileKey, destinationIO);
+    public void RewriteStore(bool hotSwapToNewFile, string[] newLogFileKey, IIOProvider? destinationIO, LogCopyEncryption? encryption)
+        => _datastore.RewriteStore(hotSwapToNewFile, newLogFileKey, destinationIO, encryption);
+    public void CopyStore(string[] newLogFileKey, IIOProvider? destinationIO, LogCopyEncryption? encryption)
+        => _datastore.CopyStore(newLogFileKey, destinationIO, encryption);
     public int DeleteOldLogs() => _datastore.DeleteOldLogs();
     public void SetTimestamp(long timestamp) => _datastore.SetTimestamp(timestamp);
     public long Timestamp => _datastore.Timestamp;

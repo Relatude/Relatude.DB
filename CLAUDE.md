@@ -281,6 +281,49 @@ in the CMS repository's `Relatude.DB.Tests`):
   container for as long as the process lives. The journal's last line and the handover's entries are written before
   the close for that reason.
 
+## Encryption at rest (`LocalSettings.Encryption`)
+
+Built 16 Dec 2026 from `plans/encryption-at-rest.md` in the CMS repository; the manual's §12.3. Facts that shape the
+code (tests: `EncryptionAtRestTests` in the CMS repository's `Relatude.DB.Tests`):
+
+- **Settings and keys.** `EncryptionSettings` (`Key`, `OldKeys`, `EncryptLog`, `EncryptBackups`, `EncryptFiles`;
+  all off by default, a switch on with no key throws in the store's constructor, `initEncryption`). `StorageKeys`
+  (Relatude.DB.IO) is the key ring: a key is 32 bytes in base64 else SHA-256 of the text, and every file's own key is
+  HKDF-SHA256(key, salt, label).
+- **The log is format 1003**, 1002 with every byte at the same place (`LogCipher`): AES-256-CTR, counter block the
+  transaction's timestamp and the 16 byte block of the file, the file id as the key's salt. Plain: markers, timestamp,
+  count, writer, flags, each action's length, its first byte and, for a node action, its operation and the 20 byte
+  version-chain header (22 bytes). Encrypted: the rest and the 4 byte checksum, which is of the plain bytes, so a wrong
+  key shows as a checksum that fails (`LogCipher.Find` tries the keys on the first actions; `LogKeyException`). No
+  authentication tag, as decided: it would move every position.
+- **Everything reads nodes by position through three places**: `WALFile.ReadNodeSegments` and `walkChain` (the
+  20 bytes before a node hold its timestamp), and the history's `LoggedNodes.Read`. `LogReader` and
+  `LogTransactions.Read` decrypt each action in a copy. A new reader of the log must do one of these.
+- **A timestamp and place are used once per key.** A revert cuts the file in place, so `truncateWalFiles` appends an
+  empty transaction stamped with the newest timestamp cut away (`WALFile.AppendTimestampFloor`, encrypted files only):
+  the head after a revert of an encrypted log is that timestamp, not the one reverted to.
+- **Copies** (`LogCopy`): a copy kept otherwise than its source (encrypted, plain, another key, another file id) is
+  converted a transaction at a time, positions unchanged; otherwise bytes are copied. `LogCopyEncryption`
+  (Relatude.DB.DataStore: `AsLog`, `AsBackups`, `Encrypted(key?)`, `Plain`) travels through
+  `IDataStore.RewriteStore`/`CopyStore` and `RewriteTask.Encryption`; a backup is `AsBackups`, a hot swap always
+  as `EncryptLog` says. A log before 1002 cannot be converted (no writer header): it is truncated instead.
+- **The job `encrypt-log`** (`ConvertLogEncryption`): the log converted into the next numbered file with the same file
+  id, most of it with no lock, the tail and the swap under the write lock, flagged like a rewrite so a crash leaves no
+  half file; then the secondary log converted beside itself and put in place. The state and indexes name the log by
+  file id and position, so they stay valid.
+- **Files** (`FileCipher` in Relatude.DB.IO, `MultiFileStore`): header (magic 8, salt 32, frame size 4), frames of
+  64 KB sealed with AES-256-GCM, nonce the frame number and a last-frame flag, tag 16. An encrypted file's name ends
+  `.rdbx`, part of the store key, so plain and encrypted files coexist; stored size is
+  `FileCipher.StoredSize(length)`, which every size check uses; `TryGetLocalFilePath` answers false for one;
+  multipart uploads keep their writer in memory by file id. The job `encrypt-files` is `rewriteFilesAsync` within
+  each MultiFile store, whose `needsRewrite` also asks whether a file is kept as the store now writes.
+- **Server.** A download's choice is kept by `store.downloadOptions` and named in the GET by `options`
+  (`DownloadOptions`), never the key. `backup.restore`, `store.adoptFile`, `store.uploadAdopt` and time travel read
+  with the database's keys plus a typed `FileKey` and write as `EncryptLog` says (`logEncryptionOf`);
+  `store.logFileReadable` is asked before the database is closed.
+- **Not built**: encryption of indexes, caches and the conversion cache; SingleFile stores; a key for hosted apps
+  (Relatude.DB.Services); benchmarks with encryption on.
+
 ## Usage data in the heartbeat (`NodeServer/Usage/UsageMeter.cs`)
 
 `RelatudeDBServerSettings.DoNotShareUsageCounts` (false by default, so counts are shared unless it is set; the admin UI's Account page, *Anonymous usage data*, under Cloud

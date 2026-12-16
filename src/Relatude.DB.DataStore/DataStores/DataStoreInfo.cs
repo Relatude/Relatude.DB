@@ -26,6 +26,10 @@ public class DataStoreInfo {
     public string? LogFileKey { get; set; }
 
     public long LogFileSize { get; set; }
+    /// <summary>Whether the log file in use is encrypted (format 1003).</summary>
+    public bool LogEncrypted { get; set; }
+    /// <summary>Whether the secondary log file is encrypted; false when there is none.</summary>
+    public bool SecondaryLogEncrypted { get; set; }
     public long LogStateFileSize { get; set; }
     public long LoggingFileSize { get; set; }
     public long BackupFileSize { get; set; }

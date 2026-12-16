@@ -24,7 +24,10 @@ public sealed partial class DataStoreLocal : IDataStore {
     internal string[]? FileKeyBeingWritten {
         get { lock (_isRewritingOrCopyingLock) return _fileKeyBeingWritten; }
     }
-    public void RewriteStore(bool hotSwapToNewFile, string[] newLogFileKey, IIOProvider? destinationIO = null) {
+    public void RewriteStore(bool hotSwapToNewFile, string[] newLogFileKey, IIOProvider? destinationIO = null) => RewriteStore(hotSwapToNewFile, newLogFileKey, destinationIO, null);
+    public void RewriteStore(bool hotSwapToNewFile, string[] newLogFileKey, IIOProvider? destinationIO, LogCopyEncryption? encryption) {
+        // the file the store goes on with is kept as its log is set to be; a copy as asked
+        var target = hotSwapToNewFile ? logEncryption : copyTarget(encryption);
         lock (_isRewritingOrCopyingLock) {
             if (_isRewritingOrCopying) throw new Exception("Store rewrite or copy already in progress. ");
             _isRewritingOrCopying = true;
@@ -33,7 +36,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         var activityId = RegisterActvity(DataStoreActivityCategory.Rewriting, "Rewriting to " + newLogFileKey.AsKeyString(), 0);
         var subActivityId = RegisterChildActvity(activityId, DataStoreActivityCategory.Rewriting);
         try {
-            rewriteStore(subActivityId, hotSwapToNewFile, newLogFileKey, destinationIO);
+            rewriteStore(subActivityId, hotSwapToNewFile, newLogFileKey, destinationIO, target);
         } finally {
             DeRegisterActivity(subActivityId);
             DeRegisterActivity(activityId);
@@ -43,7 +46,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             }
         }
     }
-    void rewriteStore(long activityId, bool hotSwapToNewFile, string[] newLogFileKey, IIOProvider? destinationIO = null) {
+    void rewriteStore(long activityId, bool hotSwapToNewFile, string[] newLogFileKey, IIOProvider? destinationIO, LogEncryption target) {
         // written to minimize locking while rewriting store
         validateDatabaseState();
         // a hot swap replaces the log file the revert window's position and file id refer to, and
@@ -93,7 +96,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             var relations = _relations.Snapshot();
             try {
                 LogRewriter.CreateFlagFileToIndicateLogRewriterInprogress(destinationIO, newLogFileKey);
-                _rewriter = new LogRewriter(newLogFileKey, _definition, destinationIO, snapshot, relations, threadSafeReadSegments);
+                _rewriter = new LogRewriter(newLogFileKey, _definition, destinationIO, snapshot, relations, threadSafeReadSegments, target);
             } catch (Exception err) when (!hotSwapToNewFile) {
                 // nothing of the store has been touched yet: only the storage the copy goes to failed, and
                 // what it managed to write there goes (or is cleaned up by the next backup or start)

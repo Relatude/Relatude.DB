@@ -12,6 +12,9 @@ public class RewriteTask : TaskData {
     required public IIOProvider IO;
     public bool IsBackup;
     public bool Truncate = true;
+    /// <summary>How the file written is kept. Null: a backup as the database's backups are set to be kept
+    /// (Encryption.EncryptBackups), anything else as its log is.</summary>
+    public LogCopyEncryption? Encryption;
 }
 public class RewriteTaskRunner(IDataStore db) : TaskRunner<RewriteTask> {
     public override BatchTaskPriority Priority => BatchTaskPriority.High;
@@ -30,10 +33,11 @@ public class RewriteTaskRunner(IDataStore db) : TaskRunner<RewriteTask> {
         } else {
             db.Log(SystemLogEntryType.Info, "Rewrite started: " + t.NewLogFileKey.AsKeyString());
         }
+        var encryption = t.Encryption ?? (t.IsBackup ? LogCopyEncryption.AsBackups : LogCopyEncryption.AsLog);
         if (t.Truncate) {
-            db.RewriteStore(t.HotSwapToNewFile, t.NewLogFileKey, t.IO);
+            db.RewriteStore(t.HotSwapToNewFile, t.NewLogFileKey, t.IO, encryption);
         } else {
-            db.CopyStore(t.NewLogFileKey, t.IO);
+            db.CopyStore(t.NewLogFileKey, t.IO, encryption);
         }
         if (t.DeleteOldDbFilesAfterHotSwap && t.HotSwapToNewFile) {
             db.DeleteOldLogs();

@@ -793,6 +793,33 @@ public static class SettingsCatalog {
                     ],
                 },
                 new() {
+                    Id = "encryption",
+                    Title = "Encryption",
+                    Help = "Encryption at rest: whoever gets the log file, a backup or the uploaded files without the key reads nothing of the content. Nothing is encrypted unless a switch below says so, also when a key is set, and a switch that is on without a key stops the database from opening. "
+                        + "The key is a secret: keep it in configuration or user secrets, which the server never writes to its settings files, and keep a copy somewhere safe, as nothing encrypted can be read without it. "
+                        + "Not covered, whatever the switches say: the indexes and state files, the task queue, the caches of service answers, the query and custom logs, converted files (thumbnails, web versions, transcripts) and temporary copies. Encrypt the volume they are on (BitLocker, LUKS) for those. "
+                        + "A log has no tamper check: it is protected against reading, not against changes by someone who can write to the file. Uploaded files have one.",
+                    Settings = [
+                        new() {
+                            Path = "LocalSettings.Encryption.Key", Label = "Encryption key", Secret = true, Generate = SettingGenerators.Key, Applies = SettingApplies.Reopen,
+                            Help = "The database's key (AES-256): 32 random bytes in base64, which the button makes. Each file is encrypted with a key of its own derived from it. Losing it loses everything encrypted with it. "
+                                + "To change it, move the old key to Encryption.OldKeys in the settings file first: what was encrypted with it is still read, and moves to the new key when it is next converted or rewritten.",
+                        },
+                        new() {
+                            Path = "LocalSettings.Encryption.EncryptLog", Label = "Encrypt log", Applies = SettingApplies.Reopen,
+                            Help = "The log file, which holds every node and relation, and the secondary log. Timestamps, sizes and who wrote each transaction stay readable. A log file keeps the state it was made in: after turning this on or off, run the job encrypt-log, which converts the file in use with the database running, or wait for the next log truncation. An older Relatude.DB cannot open an encrypted log file.",
+                        },
+                        new() {
+                            Path = "LocalSettings.Encryption.EncryptBackups", Label = "Encrypt backups", Applies = SettingApplies.Reopen,
+                            Help = "Every backup written from now on, automatic or by hand, whatever Encrypt log says. A backup is restored whether it is encrypted or not, with the key in use or an old one, and the database's own log is then written as Encrypt log says.",
+                        },
+                        new() {
+                            Path = "LocalSettings.Encryption.EncryptFiles", Label = "Encrypt files", Applies = SettingApplies.Reopen,
+                            Help = "The files uploaded from now on, in every MultiFile FileValue provider. Files already there stay as they are until the job encrypt-files writes them again. Programs that need a file on disk (FFmpeg) are given a decrypted temporary copy. A SingleFile provider encrypts nothing: rewrite its files into a MultiFile one.",
+                        },
+                    ],
+                },
+                new() {
                     Id = "urls",
                     Title = "URLs",
                     Help = "How this database renders URLs for pages and for files. Everything in this section belongs to the built-in url manager, which is the one that runs unless code says otherwise. "

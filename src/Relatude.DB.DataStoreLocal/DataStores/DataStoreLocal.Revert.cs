@@ -224,7 +224,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                 try { _wal?.Dispose(); } catch { }
                 try { Engines.Dispose(); } catch { }
                 UpdateActivity(activityId, "Truncating log", 20);
-                truncateWalFiles(walFileKey, keepEnd, walFileSize);
+                truncateWalFiles(walFileKey, keepEnd, walFileSize, lastTimestamp);
                 if (!fullReset && (_createIndexEngines != null || _createStateStore != null)) {
                     // a freshly created engine reports its durable position (nothing published in
                     // memory yet): reset the ones that persisted past the revert point (an engine
@@ -266,14 +266,18 @@ public sealed partial class DataStoreLocal : IDataStore {
     /// <summary>Truncates the primary log file, keeping the secondary in sync: a secondary that is
     /// byte-identical (same length) is truncated at the same position, anything else is deleted so
     /// the next open recreates it as a copy of the truncated primary. Log streams must be closed.</summary>
-    void truncateWalFiles(string[] walFileKey, long keepEnd, long preTruncateSize) {
+    /// <para>An encrypted log file is given an empty transaction at the cut, stamped <paramref name="newestCutAway"/>:
+    /// what is written after it is stamped later, so no timestamp is used twice at the places the cut freed.</para>
+    void truncateWalFiles(string[] walFileKey, long keepEnd, long preTruncateSize, long newestCutAway) {
         _io.TruncateFile(walFileKey, keepEnd);
+        WALFile.AppendTimestampFloor(_io, walFileKey, newestCutAway);
         if (!_settings.SecondaryBackupLog) return;
         var secondaryKey = FileKeyUtility.WAL_GetSecondaryFileKey();
         var secondarySize = _ioLog2.GetFileSizeOrZeroIfUnknown(secondaryKey);
         if (secondarySize == 0) return;
         if (secondarySize == preTruncateSize) {
             _ioLog2.TruncateFile(secondaryKey, keepEnd);
+            WALFile.AppendTimestampFloor(_ioLog2, secondaryKey, newestCutAway); // as the primary, so the two stay alike
         } else {
             LogInfo("Secondary log file is out of sync with the primary; it will be recreated from the truncated primary. ");
             _ioLog2.DeleteFileIfItExists(secondaryKey);

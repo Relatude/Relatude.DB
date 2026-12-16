@@ -134,6 +134,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         _ai = ai;
         if (_ai != null) _ai.LogCallback = (string text) => Log(SystemLogEntryType.Info, text);
         _settings = settings ?? new();
+        initEncryption(); // a switch that is on with no key stops the database here, before anything is opened
         _settings.ValidateIndexEngines(); // a default naming an engine its list lacks fails here, by name, not inside index creation
 
         var treeUrlOptions = settings?.UrlOptions ?? new DefaultUrlManagerOptions();
@@ -195,6 +196,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             // those files when a configured store is made the default later
             _implicitFileStore = new MultiFileStore(Guid.Empty, _io, 2);
             _defaultFileStore ??= _implicitFileStore;
+            applyFileEncryption();
             LogRewriter.CleanupOldPartiallyCompletedLogRewriteIfAny(_io);
             // a backup cut short in a provider of its own leaves its flag and half written file there,
             // and the flag would refuse every backup after it. A backup says nothing about the state files
@@ -356,7 +358,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         var fileKey = FileKeyUtility.WAL_GetLatestFileKey(_io);
         var io2 = _settings.SecondaryBackupLog ? _ioLog2 : null;
         var fileKey2 = _settings.SecondaryBackupLog ? FileKeyUtility.WAL_GetSecondaryFileKey() : null;
-        _wal = new(fileKey, _definition, _io, updateNodeDataPositionInLogFile, io2, fileKey2);
+        _wal = new(fileKey, _definition, _io, updateNodeDataPositionInLogFile, io2, fileKey2, logEncryption);
         using (Indexes.KvStore.NativeKvOpenOptions.Within(_settings.MemoryMapIndexFiles, holdsLog: true)) {
             _stateStore = _createStateStore?.Invoke() ?? new MemoryStateStore();
             Engines = _createIndexEngines?.Invoke() ?? IndexEngines.Empty;
@@ -507,6 +509,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             embedAgainIfTheModelChanged(activityId);
             _startUpTimeMs = sw.ElapsedMilliseconds;
             LogInfo("Database ready in " + _startUpTimeMs.To1000N() + "ms.");
+            warnIfLogIsNotKeptAsSet();
         } catch (StateFileReadException e) {
             LogInfo("Indexfile out of sync: " + e.Message);
             if (throwOnBadStateFile) {

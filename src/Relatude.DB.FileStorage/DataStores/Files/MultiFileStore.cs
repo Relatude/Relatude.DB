@@ -26,6 +26,29 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
     /// <see cref="SetWriteOptions"/>, so an upload reads both from the same moment.</summary>
     sealed record WriteOptions(HashAlgorithmName Hash, bool SameHashSameFile, HashState? State);
     volatile WriteOptions _write;
+    /// <summary>The suffix of the name of a file stored encrypted (<see cref="FileCipher"/>). It is part of the store
+    /// key the file value carries, so plain and encrypted files lie side by side and each says which it is.</summary>
+    public const string EncryptedSuffix = ".rdbx";
+    sealed record Encryption(StorageKeys Keys, bool EncryptNew);
+    volatile Encryption _encryption = new(StorageKeys.None, false);
+    // the writers of the multipart uploads under way that are stored encrypted, by file id: a frame is sealed whole,
+    // so what is left of the last part is held here until the next part or the end. Lost at a restart, as the upload is.
+    readonly ConcurrentDictionary<Guid, (FileCipher.Writer Writer, SemaphoreSlim Lock)> _encryptedUploads = new();
+    /// <summary>
+    /// The keys files are read with, and whether new files are stored encrypted. Files already stored are read as
+    /// they are, whichever way they were written.
+    /// </summary>
+    public void SetEncryption(StorageKeys keys, bool encryptNewFiles) {
+        if (encryptNewFiles && !keys.HasKey) throw new InvalidOperationException("Files cannot be stored encrypted: the database has no encryption key (Encryption.Key in its settings). ");
+        _encryption = new(keys, encryptNewFiles);
+    }
+    /// <summary>Whether new files are stored encrypted.</summary>
+    public bool EncryptsNewFiles => _encryption.EncryptNew;
+    /// <summary>Whether the file a value points at is stored encrypted.</summary>
+    public static bool IsEncrypted(FileValue value) => isEncrypted(stringFromBytes(FileValue.GetFileKeyData(value)));
+    static bool isEncrypted(string storedName) => storedName.EndsWith(EncryptedSuffix, StringComparison.OrdinalIgnoreCase);
+    // how many bytes a file of a length takes in the store, under the name it has there
+    static long storedSize(string storedName, long length) => isEncrypted(storedName) ? FileCipher.StoredSize(length) : length;
     public HashAlgorithmName HashAlgorithm => _write.Hash;
     /// <summary>Whether new files are kept once per content (see the class).</summary>
     public bool SameHashSameFile => _write.SameHashSameFile;
@@ -82,11 +105,13 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
     }
     async Task<FileInsertResult> insertAsync(Guid fileId, long length, Func<byte[], int, Task<int>> readAsync, string? friendlyFileName) {
         var write = _write; // the hash it starts with is the one it is kept by
-        var usedFileName = getSafeFilename(fileId, friendlyFileName);
+        var encryption = _encryption;
+        var usedFileName = getSafeFilename(fileId, friendlyFileName, encryption.EncryptNew);
         var fullPath = getFullPath(fileId, usedFileName);
         string fileHash;
         using (var outStream = _ioProvider.OpenAppend(fullPath)) { // closed before the file can be moved
-            using var hash = IncrementalHash.CreateHash(write.Hash);
+            using var hash = IncrementalHash.CreateHash(write.Hash); // of the content, encrypted or not
+            using var cipher = encryption.EncryptNew ? new FileCipher.Writer(encryption.Keys.Key!) : null;
             var bufferSize = 1024 * 1024; // 1MB buffer
             bufferSize = length < bufferSize ? (int)length : bufferSize;
             var buffer = new byte[bufferSize];
@@ -96,10 +121,12 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
                 var bytesRead = await readAsync(buffer, bytesToRead);
                 if (bytesRead == 0) break; // End of stream
                 hash.AppendData(buffer, 0, bytesRead);
-                await outStream.AppendAsyncNoChecksumOrLock(buffer, bytesRead);
+                if (cipher != null) await cipher.WriteAsync(buffer, bytesRead, outStream.AppendAsyncNoChecksumOrLock);
+                else await outStream.AppendAsyncNoChecksumOrLock(buffer, bytesRead);
                 totalBytesRead += bytesRead;
             }
             if (totalBytesRead != length) throw new Exception("Length mismatch");
+            if (cipher != null) await cipher.FinishAsync(outStream.AppendAsyncNoChecksumOrLock);
             fileHash = Convert.ToHexString(hash.GetHashAndReset());
         }
         if (write.SameHashSameFile) return keepOneCopy(fileId, usedFileName, fileHash, length, write.State!);
@@ -110,17 +137,18 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
     // bytes alone, which is how a second upload of the same bytes finds the first. The name is lower
     // case as file keys must be, and the full hash can be read back from the folders and the name.
     static Guid fileIdOfHash(string fileHash) => Guid.ParseExact(fileHash.AsSpan(0, 32), "N");
-    string fileNameOfHash(string fileHash, long length) => fileHash[(folderDepth * 2)..].ToLowerInvariant() + "-" + length;
+    string fileNameOfHash(string fileHash, long length, bool encrypted) => fileHash[(folderDepth * 2)..].ToLowerInvariant() + "-" + length + (encrypted ? EncryptedSuffix : "");
     // Moves a file just written under its upload id to the place named after its hash, or deletes it
     // when the same content is there already, and returns what the file value must point at.
     FileInsertResult keepOneCopy(Guid uploadedFileId, string uploadedFileName, string fileHash, long length, HashState state) {
         var fileId = fileIdOfHash(fileHash);
-        var fileName = fileNameOfHash(fileHash, length);
+        // an encrypted file is kept beside a plain one of the same content, under a name of its own
+        var fileName = fileNameOfHash(fileHash, length, isEncrypted(uploadedFileName));
         var uploadedPath = getFullPath(uploadedFileId, uploadedFileName);
         var path = getFullPath(fileId, fileName);
         var key = path.AsKeyString();
         lock (state.LockOf(key)) {
-            var alreadyStored = length == 0 ? _ioProvider.Exists(path) : _ioProvider.GetFileSizeOrZeroIfUnknown(path) == length;
+            var alreadyStored = _ioProvider.Exists(path) && _ioProvider.GetFileSizeOrZeroIfUnknown(path) == storedSize(fileName, length);
             if (alreadyStored) {
                 _ioProvider.DeleteFileIfItExists(uploadedPath);
             } else {
@@ -146,7 +174,7 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
         var path = getFullPath(value);
         var key = path.AsKeyString();
         lock (state.LockOf(key)) { // as an upload reusing the file: the sweep finds it handed out, or it is gone
-            var there = value.Size == 0 ? _ioProvider.Exists(path) : _ioProvider.GetFileSizeOrZeroIfUnknown(path) == value.Size;
+            var there = _ioProvider.Exists(path) && _ioProvider.GetFileSizeOrZeroIfUnknown(path) == storedSize(path[^1], value.Size);
             if (!there) return false;
             var now = DateTime.UtcNow;
             state.HandedOut[key] = now;
@@ -162,7 +190,12 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
             if (entry.Value < forgetBefore) state.HandedOut.TryRemove(entry); // only if not handed out again since
         }
     }
-    public Stream OpenReadStream(FileValue value) => _ioProvider.OpenRead(getFullPath(value), 0).AsStream();
+    public Stream OpenReadStream(FileValue value) => openRead(getFullPath(value));
+    // the content of a stored file: an encrypted one through a stream that decrypts the part read
+    Stream openRead(string[] path) {
+        var stream = _ioProvider.OpenRead(path, 0);
+        return isEncrypted(path[^1]) ? new FileCipher.Reader(stream, _encryption.Keys.All) : stream.AsStream();
+    }
     public async Task ExtractAsync(FileValue value, Stream outStream) {
         await extractAsync(value, (buffer, count) => outStream.WriteAsync(buffer, 0, count));
     }
@@ -171,6 +204,16 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
     }
     async Task extractAsync(FileValue value, Func<byte[], int, Task> writeAsync) {
         var path = getFullPath(value);
+        if (isEncrypted(path[^1])) {
+            using var content = openRead(path);
+            var part = new byte[1024 * 1024];
+            while (true) {
+                var n = await content.ReadAsync(part);
+                if (n == 0) break;
+                await writeAsync(part, n);
+            }
+            return;
+        }
         using var inStream = _ioProvider.OpenRead(path, 0);
         var bufferSize = 5 * 1024 * 1024; // 5MB buffer
         var buffer = new byte[bufferSize];
@@ -187,7 +230,7 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
     public Task<bool> ContainsFileAsync(FileValue fileValue) {
         var path = getFullPath(fileValue);
         // a missing file reads as size 0, so an empty one is only there if it exists
-        return Task.FromResult(fileValue.Size == 0 ? _ioProvider.Exists(path) : fileValue.Size == _ioProvider.GetFileSizeOrZeroIfUnknown(path));
+        return Task.FromResult(_ioProvider.Exists(path) && storedSize(path[^1], fileValue.Size) == _ioProvider.GetFileSizeOrZeroIfUnknown(path));
     }
     public async Task DeleteAsync(FileValue value) {
         // a file kept by its hash may be shared by other file values, so it is left for the unreferenced
@@ -199,7 +242,7 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
         return 0; // not implemented. Scanning could be expensive, so we return 0 for now. 
     }
 
-    string getSafeFilename(Guid fileId, string? originalFileName) {
+    string getSafeFilename(Guid fileId, string? originalFileName, bool encrypted) {
         var fileIdString = fileId.ToString("N");
         originalFileName = FileKeyUtility.FilterLegalCharInFileKey(originalFileName);
         var filenameWithoutExt = Path.GetFileNameWithoutExtension(originalFileName);
@@ -207,11 +250,12 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
         var fileExt = Path.GetExtension(originalFileName);
         if (string.IsNullOrWhiteSpace(fileExt)) fileExt = "";
         else if (fileExt.Length > 10) fileExt = fileExt[10..];
-        if (filenameWithoutExt.Length + fileIdString.Length + 1 + fileExt.Length > FileKeyUtility.MaxFileNameLength) {
-            filenameWithoutExt = filenameWithoutExt[..(FileKeyUtility.MaxFileNameLength - fileIdString.Length - 1 - fileExt.Length)];
+        var suffix = encrypted ? EncryptedSuffix : "";
+        if (filenameWithoutExt.Length + fileIdString.Length + 1 + fileExt.Length + suffix.Length > FileKeyUtility.MaxFileNameLength) {
+            filenameWithoutExt = filenameWithoutExt[..Math.Max(0, FileKeyUtility.MaxFileNameLength - fileIdString.Length - 1 - fileExt.Length - suffix.Length)];
         }
         var fileIdStringWithoutPartsUsedForFolders = fileIdString[(folderDepth * 2)..];
-        var usedFilename = filenameWithoutExt + "." + fileIdStringWithoutPartsUsedForFolders + fileExt;
+        var usedFilename = filenameWithoutExt + "." + fileIdStringWithoutPartsUsedForFolders + fileExt + suffix;
         return usedFilename;
     }
     string[] getFullPath(FileValue value) {
@@ -236,28 +280,64 @@ public class MultiFileStore : IDisposable, IFileStore, IFileStoreMultiPartSuppor
     }
 
     public async Task<byte[]> InitiatePartialUpload(Guid fileId, string fileName) {
-        var usedFileName = getSafeFilename(fileId, fileName);
+        var encryption = _encryption;
+        var usedFileName = getSafeFilename(fileId, fileName, encryption.EncryptNew);
         var fullPath = getFullPath(fileId, usedFileName);
         using var outStream = _ioProvider.OpenAppend(fullPath); // create file
+        if (encryption.EncryptNew) _encryptedUploads[fileId] = (new FileCipher.Writer(encryption.Keys.Key!), new SemaphoreSlim(1, 1));
         return stringToBytes(usedFileName);
     }
     public async Task AppendDataAsync(Guid fileId, byte[] fileKey, byte[] buffer, int length) {
         var usedFileName = stringFromBytes(fileKey);
         var fullPath = getFullPath(fileId, usedFileName);
+        if (isEncrypted(usedFileName)) {
+            var upload = encryptedUpload(fileId);
+            await upload.Lock.WaitAsync(); // parts are sealed in the order they come, one at a time
+            try {
+                using var sealedStream = _ioProvider.OpenAppend(fullPath);
+                await upload.Writer.WriteAsync(buffer, length, sealedStream.AppendAsyncNoChecksumOrLock);
+            } finally {
+                upload.Lock.Release();
+            }
+            return;
+        }
         using var outStream = _ioProvider.OpenAppend(fullPath);
         await outStream.AppendAsyncNoChecksumOrLock(buffer, length);
     }
-    public Task<FileInsertResult> CompletePartialUpload(Guid fileId, byte[] fileKey, string fileHash, long length) {
+    (FileCipher.Writer Writer, SemaphoreSlim Lock) encryptedUpload(Guid fileId)
+        => _encryptedUploads.TryGetValue(fileId, out var upload) ? upload
+            : throw new Exception("The upload was lost: the database was restarted while it was under way. Upload the file again. ");
+    public async Task<FileInsertResult> CompletePartialUpload(Guid fileId, byte[] fileKey, string fileHash, long length) {
         var write = _write;
-        if (!write.SameHashSameFile) return Task.FromResult(new FileInsertResult(fileHash, fileKey, length, fileId));
         var usedFileName = stringFromBytes(fileKey);
+        var fullPath = getFullPath(fileId, usedFileName);
+        if (isEncrypted(usedFileName)) {
+            var upload = encryptedUpload(fileId);
+            await upload.Lock.WaitAsync();
+            try {
+                if (upload.Writer.Length != length) throw new Exception("The uploaded file is " + upload.Writer.Length + " bytes, expected " + length + ". ");
+                using (var sealedStream = _ioProvider.OpenAppend(fullPath)) {
+                    await upload.Writer.FinishAsync(sealedStream.AppendAsyncNoChecksumOrLock);
+                }
+                _encryptedUploads.TryRemove(fileId, out _);
+                upload.Writer.Dispose();
+            } finally {
+                upload.Lock.Release();
+            }
+        }
+        if (!write.SameHashSameFile) return new FileInsertResult(fileHash, fileKey, length, fileId);
         // the name it is moved to carries the length, so the parts must all be there
-        var stored = _ioProvider.GetFileSizeOrZeroIfUnknown(getFullPath(fileId, usedFileName));
-        if (stored != length) throw new Exception("The uploaded file is " + stored + " bytes, expected " + length + ". ");
-        return Task.FromResult(keepOneCopy(fileId, usedFileName, fileHash, length, write.State!));
+        var stored = _ioProvider.GetFileSizeOrZeroIfUnknown(fullPath);
+        var expected = storedSize(usedFileName, length);
+        if (stored != expected) throw new Exception("The uploaded file is " + stored + " bytes stored, expected " + expected + ". ");
+        return keepOneCopy(fileId, usedFileName, fileHash, length, write.State!);
     }
     public bool TryGetLocalFilePath(FileValue value, [MaybeNullWhen(false)] out string localFilePath) {
         var path = getFullPath(value);
+        if (isEncrypted(path[^1])) { // what lies on the disk is not the file: whoever needs a path gets a decrypted copy
+            localFilePath = null;
+            return false;
+        }
         return _ioProvider.TryGetLocalFilePath(path, out localFilePath);
     }
 

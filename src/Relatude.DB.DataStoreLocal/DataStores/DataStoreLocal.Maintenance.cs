@@ -133,7 +133,9 @@ public sealed partial class DataStoreLocal : IDataStore {
         _lock.EnterWriteLock();
         return true;
     }
-    public void CopyStore(string[] newLogFileKey, IIOProvider? destinationIO = null) {
+    public void CopyStore(string[] newLogFileKey, IIOProvider? destinationIO = null) => CopyStore(newLogFileKey, destinationIO, null);
+    public void CopyStore(string[] newLogFileKey, IIOProvider? destinationIO, LogCopyEncryption? encryption) {
+        var target = copyTarget(encryption); // encrypted or plain, whatever the log is: converted as it is copied
         lock (_isRewritingOrCopyingLock) {
             if (_isRewritingOrCopying) throw new Exception("Store rewrite or copy already in progress. ");
             _isRewritingOrCopying = true;
@@ -157,7 +159,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                 _lock.ExitWriteLock();
             }
             try {
-                _wal.Copy(point, newLogFileKey, destinationIO, progress => UpdateActivity(activityId, "Copying log file", progress));
+                _wal.Copy(point, newLogFileKey, destinationIO, progress => UpdateActivity(activityId, "Copying log file", progress), target);
             } catch (Exception err) {
                 // a backup storage that failed fails the backup, not the database: its log file is as it was
                 logError("Failed to copy log file. ", err);

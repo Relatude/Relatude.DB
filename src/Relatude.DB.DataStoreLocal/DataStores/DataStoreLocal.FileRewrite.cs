@@ -64,7 +64,10 @@ public sealed partial class DataStoreLocal : IDataStore {
             bool belongs(Guid propertyId, FileValue v) => fromStoreId is Guid fromId
                 ? v.StorageId == fromId
                 : (homes.TryGetValue(propertyId, out var home) ? home : _defaultFileStore.Id) == to.Id;
-            bool needsRewrite(FileValue v) => v.StorageId != to.Id || v.Hash.Length != hashLength || (keepsOneCopy && !FileValue.IsKeptByHash(v));
+            // a file kept otherwise than the store now writes files - plain in a store that encrypts, or the other way - is written again too
+            var encrypts = (to as MultiFileStore)?.EncryptsNewFiles;
+            bool needsRewrite(FileValue v) => v.StorageId != to.Id || v.Hash.Length != hashLength || (keepsOneCopy && !FileValue.IsKeptByHash(v))
+                || (encrypts is bool e && MultiFileStore.IsEncrypted(v) != e);
             bool isCandidate(Guid propertyId, FileValue v) => belongs(propertyId, v) && needsRewrite(v);
             // a stored file is its store and its id: two stores keeping one copy per content give the same
             // bytes the same id

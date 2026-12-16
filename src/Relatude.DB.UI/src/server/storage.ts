@@ -12,6 +12,52 @@ export interface BackupFile {
   keepForever: boolean;
   /** The file ends with the stamp written once the whole backup was on disk. */
   verifiedComplete: boolean;
+  /** The backup's content is encrypted: it is restored with the database's key, or one given for it. */
+  encrypted?: boolean;
+}
+
+/** What a database encrypts of what it stores, as its settings say, and how its log file is now. */
+export interface EncryptionInfo {
+  hasKey: boolean;
+  encryptLog: boolean;
+  encryptBackups: boolean;
+  encryptFiles: boolean;
+  /** Unset while the database is closed. */
+  logEncrypted?: boolean | null;
+  secondaryLogEncrypted?: boolean | null;
+}
+
+export function fetchEncryptionInfo(storeId: string): Promise<EncryptionInfo> {
+  return send<EncryptionInfo>("store.encryptionInfo", { storeId });
+}
+
+/**
+ * Tells the server how the next download is to be kept, encrypted (with the key given, else the
+ * database's own) or plain, and answers the id the download's address names it by. A key never
+ * goes in an address.
+ */
+export async function keepDownloadOptions(storeId: string, encrypt: boolean, key: string | null): Promise<string> {
+  return (await send<{ id: string }>("store.downloadOptions", { storeId, encrypt, key })).id;
+}
+
+/** Whether a log file is encrypted, and whether the database's keys, or the one given, read it. ioId null is the backup storage. */
+export function logFileReadable(storeId: string, ioId: string | null, key: string, fileKey: string | null = null): Promise<{ encrypted: boolean; readable: boolean }> {
+  return send<{ encrypted: boolean; readable: boolean }>("store.logFileReadable", { storeId, ioId, key, fileKey });
+}
+
+/** A new key: 32 random bytes in base64, as the settings page makes one. */
+export function newEncryptionKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let text = "";
+  for (const b of bytes) text += String.fromCharCode(b);
+  return btoa(text);
+}
+
+/** Whether a file chosen for upload is an encrypted database file, by its header (format 1003). */
+export async function isEncryptedDatabaseFile(file: File): Promise<boolean> {
+  if (file.size < 48) return false;
+  const header = new DataView(await file.slice(0, 48).arrayBuffer());
+  return header.getBigInt64(16, true) === 1003n;
 }
 
 export interface BackupList {
@@ -69,9 +115,12 @@ export function fetchDbFileInfo(storeId: string): Promise<DbFileInfo> {
 // the existing (authenticated) database download endpoints; the truncated variant rewrites the
 // store to a temp file and sends it while it is being written. Given a task id, it attaches the
 // rewrite and the transfer to that task on the board, for a progress dialog to follow.
-export function databaseDownloadUrl(storeId: string, truncated: boolean, taskId: string | null = null): string {
-  const url = `${adminBase}/maintenance/${truncated ? "download-truncated-db" : "download-full-db"}?storeId=${storeId}&namePrefix=`;
-  return taskId ? `${url}&taskId=${taskId}` : url;
+// options is the id keepDownloadOptions answered: how the download is kept, encrypted or plain.
+export function databaseDownloadUrl(storeId: string, truncated: boolean, taskId: string | null = null, options: string | null = null): string {
+  let url = `${adminBase}/maintenance/${truncated ? "download-truncated-db" : "download-full-db"}?storeId=${storeId}&namePrefix=`;
+  if (taskId) url += `&taskId=${taskId}`;
+  if (options) url += `&options=${options}`;
+  return url;
 }
 
 export function fetchMaintenanceInfo(storeId: string): Promise<MaintenanceInfo> {
@@ -92,12 +141,13 @@ export function saveStateSnapshot(storeId: string, taskId: string | null = null)
 
 // Reverts to a backup: closes the database, copies the backup into place as the next WAL
 // file key (the current file is kept as an older version), clears the state file and reopens.
-export async function revertToBackup(ctl: ProgressController, storeId: string, backupKey: string): Promise<string> {
+// fileKey: the key of an encrypted backup the database's settings lack, typed for it and kept nowhere.
+export async function revertToBackup(ctl: ProgressController, storeId: string, backupKey: string, fileKey: string | null = null): Promise<string> {
   ctl.set({ label: "Closing the database…", total: null });
   await closeStore(storeId);
   try {
     ctl.set({ label: `Copying ${backupKey}…` });
-    const result = await send<{ newKey: string }>("backup.restore", { storeId, key: backupKey });
+    const result = await send<{ newKey: string }>("backup.restore", { storeId, key: backupKey, fileKey });
     return result.newKey;
   } finally {
     ctl.set({ label: "Opening the database…" });
@@ -138,7 +188,7 @@ export interface AdoptResult {
  * and which key it lands on is the server’s decision at that moment: a key worked out before the
  * upload started can be the live database file by the time the last byte is in.
  */
-export async function uploadDatabase(ctl: ProgressController, storeId: string, info: DbFileInfo, file: File): Promise<AdoptResult> {
+export async function uploadDatabase(ctl: ProgressController, storeId: string, info: DbFileInfo, file: File, fileKey: string | null = null): Promise<AdoptResult> {
   const uploadId = newUploadId();
   // A memory storage holds its files in the provider instance, and the server drops those when the
   // last database on it closes - a file staged there would not outlive the close. So that one keeps
@@ -163,7 +213,7 @@ export async function uploadDatabase(ctl: ProgressController, storeId: string, i
     );
     if (!closed) await close();
     ctl.set({ label: "Putting it in place…", total: null });
-    return await send<AdoptResult>("store.uploadAdopt", { storeId, ioId: info.ioId, uploadId, size: file.size });
+    return await send<AdoptResult>("store.uploadAdopt", { storeId, ioId: info.ioId, uploadId, size: file.size, fileKey });
   } catch (error) {
     abortUpload(info.ioId, uploadId); // a staged file nothing will commit is only taking up room
     throw error;
@@ -180,12 +230,12 @@ export async function uploadDatabase(ctl: ProgressController, storeId: string, i
  * opened on the copy. The file itself is only read, so this is also the way back from a time
  * travel — the log that was cut is still there, one file key behind.
  */
-export async function adoptDbFile(ctl: ProgressController, storeId: string, ioId: string, key: string): Promise<AdoptResult> {
+export async function adoptDbFile(ctl: ProgressController, storeId: string, ioId: string, key: string, fileKey: string | null = null): Promise<AdoptResult> {
   ctl.set({ label: "Closing the database…", total: null });
   await closeStore(storeId);
   try {
     ctl.set({ label: `Copying ${key}…` });
-    return await send<AdoptResult>("store.adoptFile", { storeId, ioId, key });
+    return await send<AdoptResult>("store.adoptFile", { storeId, ioId, key, fileKey });
   } finally {
     ctl.set({ label: "Opening the database…" });
     await openStore(storeId);

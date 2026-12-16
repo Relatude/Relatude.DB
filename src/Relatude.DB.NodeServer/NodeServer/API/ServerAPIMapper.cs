@@ -185,6 +185,13 @@ public partial class ServerAPIMapper(RelatudeDBServer server) {
     /// downloads. They stay because a browser has to fetch a download as a url, which the admin
     /// UI's command channel cannot express. The urls are unchanged, so they are still
     /// {ApiUrlRoot}/maintenance/download-... </summary>
+    // whether a download comes out encrypted: as chosen, else as the database's log is set to be kept
+    bool downloadIsEncrypted(Guid storeId, LogCopyEncryption? encryption) => (encryption?.Mode ?? LogCopyMode.AsLog) switch {
+        LogCopyMode.Encrypted => true,
+        LogCopyMode.Plain => false,
+        LogCopyMode.AsBackups => container(storeId).Settings.LocalSettings?.Encryption?.EncryptBackups ?? false,
+        _ => container(storeId).Settings.LocalSettings?.Encryption?.EncryptLog ?? false,
+    };
     void mapDownloads(WebApplication app, Func<string, string> path) {
         app.MapGet(path("download-file"), (HttpContext ctx, Guid storeId, Guid ioId, string fileName) => {
             var fileKey = fileName.SplitKey();
@@ -222,29 +229,33 @@ public partial class ServerAPIMapper(RelatudeDBServer server) {
         });
         // sent while the rewrite is still writing it (see TruncatedDownload); taskId is the admin UI's
         // progress dialog, which follows the rewrite and the transfer on the task board
-        app.MapGet(path("download-truncated-db"), (HttpContext ctx, Guid storeId, string namePrefix, Guid? taskId) => {
+        // options names what the dialog chose (store.downloadOptions): encrypted, with which key, or plain. A key is
+        // never in the address. Without it the download is kept as the database's log is set to be.
+        app.MapGet(path("download-truncated-db"), (HttpContext ctx, Guid storeId, string namePrefix, Guid? taskId, Guid? options) => {
             namePrefix = string.Concat(namePrefix.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == ' ' || c == '.'));
             if (namePrefix.Length > 100) namePrefix = namePrefix.Substring(0, 100);
             if (namePrefix.Length > 0 && !namePrefix.EndsWith(" ")) namePrefix += " ";
             var datastore = db(storeId).Datastore;
             var name = container(storeId).Settings.Name;
             if (string.IsNullOrEmpty(name)) name = "Database";
-            var fileName = name + " " + DateTime.UtcNow.ToString("yyyy-MM-dd HH-mm-ss") + ".bin";
+            var encryption = DownloadOptions.Take(options, storeId);
+            var fileName = name + " " + DateTime.UtcNow.ToString("yyyy-MM-dd HH-mm-ss") + (downloadIsEncrypted(storeId, encryption) ? " encrypted" : "") + ".bin";
             var task = server.UI?.Shared.RefOf(ctx, taskId, storeId, "Download " + name + " (truncated)");
-            return TruncatedDownload.SendAsync(ctx, server, datastore, namePrefix + fileName, task);
+            return TruncatedDownload.SendAsync(ctx, server, datastore, namePrefix + fileName, task, encryption);
         });
-        app.MapGet(path("download-full-db"), (Guid storeId, string namePrefix) => {
+        app.MapGet(path("download-full-db"), (Guid storeId, string namePrefix, Guid? options) => {
             namePrefix = string.Concat(namePrefix.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == ' ' || c == '.'));
             if (namePrefix.Length > 100) namePrefix = namePrefix.Substring(0, 100);
             if (namePrefix.Length > 0 && !namePrefix.EndsWith(" ")) namePrefix += " ";
             string[] fileKey = [Guid.NewGuid().ToString()];
             var datastore = container(storeId).Store!.Datastore;
-            datastore.CopyStore(fileKey, server.TempIO);
+            var encryption = DownloadOptions.Take(options, storeId);
+            datastore.CopyStore(fileKey, server.TempIO, encryption);
             var ioStream = server.TempIO.OpenRead(fileKey, 0);
             var stream = ReadStreamWrapper.Wrap(ioStream);
             var name = container(storeId).Settings.Name;
             if (string.IsNullOrEmpty(name)) name = "Database";
-            var fileName = name + " " + DateTime.UtcNow.ToString("yyyy-MM-dd HH-mm-ss") + ".bin";
+            var fileName = name + " " + DateTime.UtcNow.ToString("yyyy-MM-dd HH-mm-ss") + (downloadIsEncrypted(storeId, encryption) ? " encrypted" : "") + ".bin";
             //var fileName = FileKeyUtility.Log_NextFileKey(datastore.IO);
             return Results.File(stream, MediaTypeHeaderValue.Parse("application/octet-stream").ToString(), namePrefix + fileName);
         });

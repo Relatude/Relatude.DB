@@ -30,7 +30,7 @@ each concept builds on the last.
 9. [Relations — the graph edges](#9-relations--the-graph-edges) · [9.1 ordered relation lists](#91-relation-lists-are-ordered)
 10. [Choosing between relation, reference and embedded](#10-choosing-between-relation-reference-and-embedded)
 11. [The complete example model](#11-the-complete-example-model) · [11.1 with facet interfaces](#111-the-same-model-with-facet-interfaces)
-12. [Registering the model & the admin UI](#12-registering-the-model--the-admin-ui) · [12.1 every relatude.db.json setting](#121-every-setting-in-relatudedbjson) · [12.2 source control, deployment and appsettings](#122-what-goes-where-source-control-deployment-and-appsettings) · [the operation registry](#the-operation-registry)
+12. [Registering the model & the admin UI](#12-registering-the-model--the-admin-ui) · [12.1 every relatude.db.json setting](#121-every-setting-in-relatudedbjson) · [12.2 source control, deployment and appsettings](#122-what-goes-where-source-control-deployment-and-appsettings) · [12.3 encryption at rest](#123-encryption-at-rest) · [the operation registry](#the-operation-registry)
 
 **Part II — Writing data**
 
@@ -4080,6 +4080,81 @@ All four inherit `IName` ([Node names](#node-names-iname)), so a user's, a group
 collection's name is its `Name`. A culture's `Name` is its English name, beside `NativeName` and
 `CultureCode`. `db.EnsureCultures(codes)` makes the culture nodes that are missing and fills in both
 names from .NET's culture.
+
+### 12.3 Encryption at rest
+
+A database can encrypt what it stores, so that whoever gets its log file, a backup, a download or the
+uploaded files without the key reads nothing of the content. The settings are under
+`LocalSettings.Encryption` in `relatude.db.json` (the **Encryption** group on the admin UI's Content
+settings page):
+
+```json
+"Encryption": {
+  "Key": "<32 random bytes in base64>",
+  "OldKeys": [ "<a previous key, still read with>" ],
+  "EncryptLog": true,
+  "EncryptBackups": true,
+  "EncryptFiles": true
+}
+```
+
+| Setting | What it encrypts |
+|---|---|
+| `EncryptLog` | The log file, which holds every node and relation, and the secondary log |
+| `EncryptBackups` | Every backup written, automatic or by hand, whatever `EncryptLog` says |
+| `EncryptFiles` | The files uploaded into every MultiFile FileValue provider |
+
+Nothing is encrypted unless a switch says so, also when a key is set. A switch that is on with no
+`Key` stops the database from opening, and the error says which switch.
+
+**The key.** 32 random bytes in base64, which the settings page makes with a button; any other text is
+accepted and made a key by SHA-256, which is only as strong as the text. Keep it in configuration or
+user secrets ([§12.2](#appsettings-environment-variables-and-secrets)), which the server never writes
+to its settings files, and keep a copy somewhere safe: nothing encrypted can be read without it. Each
+file is encrypted with a key of its own, derived from the database's key. To change the key, set the
+new one and move the old one into `OldKeys`: what was encrypted with the old key is still read, and
+moves to the new key when it is next converted or rewritten.
+
+**What is not encrypted**, whatever the switches say: the indexes and state files, the task queue,
+the caches of service answers, the query and custom logs, converted files (thumbnails, web versions,
+transcripts) and temporary copies. Encrypt the volume they are on (BitLocker, LUKS) to cover those.
+Encryption at rest protects files that are copied or lost. A process running as the server reads
+everything.
+
+**The log.** An encrypted log file is format 1003: format 1002 with every byte at the same place and
+the content of each action encrypted (AES-256 in counter mode). Timestamps, sizes and who wrote each
+transaction stay readable, which is what lets a node be read by its position as before. There is no
+tamper check: the log is protected against reading, not against changes by someone who can write to
+the file. A version of Relatude.DB from before encryption cannot open a 1003 file.
+
+A log file keeps the state it was made in. After turning `EncryptLog` on or off, the database opens
+its log as it is, logs a warning, and the job `encrypt-log` converts it: into a new file with every
+node at the same position, so nothing is rebuilt, with the database in use meanwhile. The old file is
+deleted. A log truncation writes the new file as the switch says too.
+
+**Backups and downloads.** A backup is kept as `EncryptBackups` says, and a download of the database
+as the dialog asks: encrypted or not, whatever the log is. A copy kept otherwise than the log is
+converted as it is written, so an encrypted backup or download never lies anywhere as plain text. The
+download dialog starts from how the database keeps its log, and asks for a key when the database has
+none; the key is sent in a command, never in an address. A backup or an uploaded file is put in place
+whether it is encrypted or not, read with the database's key, an old key or a key typed for it, and
+written as `EncryptLog` says. A file whose key the database lacks is refused before anything is
+touched.
+
+**Files.** With `EncryptFiles` on, a MultiFile provider stores each new file encrypted (AES-256-GCM in
+frames of 64 KB, so a part of a file is read without the rest, and a changed or cut file is refused).
+Encrypted and plain files lie side by side, and the job `encrypt-files` writes the files already there
+again, either way. A file's hash and size are those of its content, so `SameHashSameFile` works as
+before. A program that needs a file on disk (FFmpeg) is given a decrypted temporary copy. A SingleFile
+provider encrypts nothing: rewrite its files into a MultiFile one.
+
+In code, a copy of the log is kept as asked with `LogCopyEncryption`:
+
+```csharp
+store.Datastore.CopyStore(key, io, LogCopyEncryption.AsBackups);              // as EncryptBackups says
+store.Datastore.CopyStore(key, io, LogCopyEncryption.Encrypted("a key"));     // with a key of its own
+store.Datastore.RewriteStore(false, key, io, LogCopyEncryption.Plain);        // truncated, not encrypted
+```
 
 ---
 ---
@@ -9333,6 +9408,8 @@ The database registers these jobs itself:
 | `reindex-text` | Queues every node of the text-indexed types for text indexing again, and every stored file still missing its file analysis ([§6.1](#61-file-analysis)) | none |
 | `rebuild-history-index` | Throws away the index of the change history (`LocalSettings.History`) and builds it again from the log files kept, in the background. Does nothing while the change history is off | none |
 | `delete-unreferenced-files` | Deletes the files no node refers to, except those uploaded in the last 15 minutes | `count`: only counts them |
+| `encrypt-log` | Converts the log file, and the secondary log, to what `Encryption.EncryptLog` says: encrypted with the key in use, or plain ([§12.3](#123-encryption-at-rest)). The database stays in use, and the old log file is deleted | none |
+| `encrypt-files` | Writes the files already in the MultiFile providers again as `Encryption.EncryptFiles` says, encrypted or plain. The old copies stay until `delete-unreferenced-files` | none |
 
 A built-in job given an argument it does not take fails its run and names the ones it takes, so a
 typo in a schedule does not go unnoticed.

@@ -188,6 +188,12 @@ public class SettingsLocal {
     /// </summary>
     public PasswordSettings? Passwords { get; set; }
 
+    /// <summary>
+    /// Encryption at rest: the database's key, and whether its log, its backups and its uploaded files are
+    /// encrypted (<see cref="EncryptionSettings"/>). Null encrypts nothing.
+    /// </summary>
+    public EncryptionSettings? Encryption { get; set; }
+
     public ImageDefaultFormat ImageDefaultFormat { get; set; } = ImageDefaultFormat.Jpeg;
     public int ImageDefaultQuality { get; set; } = 85;
 

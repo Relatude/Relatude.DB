@@ -122,6 +122,19 @@ public sealed partial class DataStoreLocal : IDataStore {
         },
         "Throws the change history's index away and builds it again from the log files the database keeps, in the background at the build speed set. Nothing in the log changes.");
 
+        _jobs.AddBuiltIn("encrypt-log", ctx => {
+            arguments(ctx);
+            ctx.Report(ConvertLogEncryption((text, percentage) => ctx.Progress(percentage, text)));
+            return Task.CompletedTask;
+        },
+        "Brings the log file, and the secondary log, in line with the encryption settings: encrypted with the database's key when Encrypt log is on, plain when it is off. Every node keeps its place in the file, so nothing is rebuilt, and the database stays in use. The old log file is deleted.");
+
+        _jobs.AddBuiltIn("encrypt-files", async ctx => {
+            arguments(ctx);
+            ctx.Report(await ConvertFileEncryptionAsync((text, percentage) => ctx.Progress(percentage, text), ctx.CancellationToken));
+        },
+        "Brings the files already uploaded in line with the encryption settings: each file in a MultiFile store is written again encrypted when Encrypt files is on, plain when it is off. The old copies stay until delete-unreferenced-files removes them, as older versions of a node still point at them.");
+
         _jobs.AddBuiltIn("delete-unreferenced-files", async ctx => {
             var words = arguments(ctx, "count", "keephistory");
             var countOnly = words.Contains("count");

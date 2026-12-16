@@ -70,7 +70,8 @@ internal class LogRewriter {
         IIOProvider destinationIO,
         (int nodeId, NodeSegment segment)[] snapshot,
         (Guid relId, RelData[] relations, PrimitiveRelationReorderAction[] reorders)[] relations,
-        ReadSegmentsFunc threadSafeReadSegments // call back to old log file for reading segment content from old file
+        ReadSegmentsFunc threadSafeReadSegments, // call back to old log file for reading segment content from old file
+        LogEncryption? encryption = null // how the new file is kept: encrypted, with which key, or plain
         ) {
         FileKey = newFileKey;
         _definition = definition;
@@ -83,7 +84,7 @@ internal class LogRewriter {
 
         _relations = relations;
         _threadSafeReadSegments = threadSafeReadSegments;
-        _newWAL = new WALFile(FileKey, _definition, _destIO, segments => { foreach (var (nodeId, seg) in segments) _newSegments.Set(nodeId, seg); }, null, null); // no ValueIndex store, or secondary log store
+        _newWAL = new WALFile(FileKey, _definition, _destIO, segments => { foreach (var (nodeId, seg) in segments) _newSegments.Set(nodeId, seg); }, null, null, encryption); // no ValueIndex store, or secondary log store
         _newTransactionsWhileRewriting = new();
     }
     public void Cancel() {

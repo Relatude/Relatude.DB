@@ -528,10 +528,11 @@ public sealed partial class DataStoreLocal : IDataStore {
         var batch = new List<FileValue>();
         foreach (var log in logs) {
             var window = new LogWindow(log.File, log.Length);
+            var cipher = LogCipherOf(log.File, log.Format, log.FileId);
             var pos = LogFileScan.HeaderLength;
             while (pos < log.Length) {
                 cancellationToken.ThrowIfCancellationRequested();
-                var result = LogTransactions.Read(window, pos, log.Format, noProperties, out var transaction, out var next);
+                var result = LogTransactions.Read(window, pos, log.Format, noProperties, out var transaction, out var next, cipher);
                 if (result == ParseResult.Incomplete) break;
                 if (result == ParseResult.Damaged) {
                     pos = Math.Max(next, pos + 1);
@@ -540,9 +541,10 @@ public sealed partial class DataStoreLocal : IDataStore {
                 // adds only: what a remove takes away was added earlier in the same file
                 foreach (var action in transaction!.Actions) {
                     if (action is not LoggedNodeAction { Operation: PrimitiveOperation.Add } node || !types.Contains(node.Head.Type)) continue;
-                    if (!window.TryGet(node.Position, node.Length, out var bytes)) continue;
+                    var bytes = new byte[node.Length];
+                    if (!LoggedNodes.Read(log.File, cipher, node.Position, node.Length, bytes)) continue;
                     try {
-                        collectFileValues(FromBytes.NodeData(Datamodel, new MemoryStream(bytes.ToArray(), false), null), batch);
+                        collectFileValues(FromBytes.NodeData(Datamodel, new MemoryStream(bytes, false), null), batch);
                     } catch (Exception error) when (error is not OperationCanceledException) {
                         // a version the datamodel can no longer read: history cannot show it either
                     }
