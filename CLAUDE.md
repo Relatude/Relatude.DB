@@ -151,6 +151,39 @@ package and changing a few calls. Facts that shape the code:
 - **Docs.** `src/Relatude.DB.Web/README.md` and its skill (`.claude/skills/relatude-web/SKILL.md`, the README under
   front matter) say the same; edit one, edit the other. The manual's Part VII, Websites (chapters 37–47), is the full
   guide. Manuals describe the current state only.
+- **Redirects** (`Web/Models/IRedirect.cs`, `Web/Redirects/`: `RedirectKeys.cs`, `Redirects.cs`, `RedirectPlugins.cs`;
+  `RedirectTests` in the CMS repository's `Relatude.DB.Web.Tests`; 18 Dec 2026). Nothing in the engine was changed for
+  them. Facts that shape the code:
+  - **A redirect is a node**, `IRedirect : IItem` (pinned `a6c916a5-…`, `HiddenInCms`, no revisions, cultures, history
+    or text index; `AddWebModel()` adds it): `Name` the address as written, `Key` what it is looked up by (kept by
+    `RedirectKeyPlugin` at every write: `scope|path[?query]`, the scope a site's id, `@host` or `*`; `~` for every
+    pattern), `Match`, `Site`, `ToNode`/`ToCulture`/`ToUrl`, `Status`, `IncludeBelow`, `KeepQuery`, `Forced`,
+    `Disabled`, `Origin` (Manual, Auto, Import), `Batch`, `Priority`, `Note`. `RedirectKeys.Path`/`Query` say how
+    addresses compare (lower case, unescaped, no last slash, query sorted, tracking parameters out).
+  - **Lookup** (`Redirects.Of(db)`, one per datamodel, made by `Redirects.Track` before the store opens, which
+    `RedirectsInitializer` does for a server's stores): `At(key)` is a result cache, then a Bloom filter of every key
+    (16 bits a key, made at the first lookup, on a task past 20,000 redirects, with lookups going to the index
+    meanwhile), then a query on the indexed `Key`. Patterns and forced redirects are a `RuleSet` in memory. A write of a
+    redirect bumps a generation, clears the cache and rules and adds its key to the filter (`Changed`, from the key
+    plugin's `OnAfter`).
+  - **Resolve** follows redirects on the server to where they end (`MaxHops` 8): scopes host, site, every site; the
+    exact key with the query, then without; then a redirect of an address above with `IncludeBelow`; then patterns;
+    then `IRedirectSource`s (services, asked last; a source answers its address whole, so the request's query is not
+    appended). It ends at a page (`pageAt`, the URL manager's parse as the master admin, a binned page not counted),
+    another site's address, an address the store knows nothing of (taken on trust, but not one made by going below
+    another), 410, or nowhere (`Loop`, `Problem`). `Try(draft, request)` is one redirect alone, saved or not.
+  - **The request** (`RelatudeRequest.Redirect`): GET and HEAD, not in a preview; forced redirects are asked before
+    the page is looked for, only when any is forced; every other only when the URL is no page's and no start page.
+    Both route transformers return null for a request that will be redirected, and the content endpoint's matcher
+    policy claims it and answers. `RedirectAsked` is what was found, for whoever records requests.
+  - **Capture** (`RedirectCapturePlugin`, an `INodeTransactionPlugin` on stores with `IPage`): relevant for writes of
+    page nodes, of the address, auto-address and name properties, revision actions and `RTree` relation writes; it
+    reads the page's published URLs per culture in `OnBefore` (before the store's lock) and again in `OnAfter` (after
+    commit), then `Moved` (an Auto redirect from the old URL to the node, `IncludeBelow`, unless one is at the key),
+    `Taken` (Auto redirects at an address a page now has are deleted) and, for a deleted node, `Gone`. `Options.Capture`
+    and `CaptureWhen(store)` turn it off; `Redirects.Writing` keeps its own writes from capturing. Its `OnAfter`
+    swallows every exception. A move made as two transactions (the relation removed, then added) leaves no redirect.
+  - Measured in memory, Release: a million redirects inserted in 10.6 s; a hit 54 µs, a miss 3.4 µs.
 - **The video player** (`Web/VideoPlayer.cs`, `Web/VideoScript.cs`, `Web/Video/video.js` embedded as `video/video.js`;
   `VideoPlayerTests` in the CMS repository's `Relatude.DB.Web.Tests`). A page holds `<relatude-video src="file URL" …>`
   with a plain `<video controls preload="none">` inside (`FileValue.GetVideoPlayerHtml(db, VideoPlayerOptions)`,

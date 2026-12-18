@@ -116,6 +116,24 @@ public sealed class SiteRoots : IUrlRoots {
     /// <summary>The page "/" shows for the site: its start page, else itself.</summary>
     public Guid StartPageOf(Guid site) => now.StartPage.GetValueOrDefault(site, site);
 
+    /// <summary>The URL manager these are the roots of, when <see cref="SiteUrls.Manager"/> made it.</summary>
+    internal DefaultUrlManager? Manager { get; set; }
+
+    /// <summary>The site a node is below in the page tree, or is; Guid.Empty for a node below none.</summary>
+    public Guid SiteOfNode(NodeStore db, Guid nodeId) {
+        var sites = now.Sites;
+        if (sites.Count == 0) return Guid.Empty;
+        var tree = db.Mapper.GetRelationId<RTree>();
+        var current = nodeId;
+        for (var depth = 0; depth < 64; depth++) {
+            if (sites.Contains(current)) return current;
+            var parent = db.Datastore.GetAllRelatedNodeIdsFromRelationId(tree, current, true).FirstOrDefault();
+            if (parent == Guid.Empty) break;
+            current = parent;
+        }
+        return Guid.Empty;
+    }
+
     public Guid RootOf(string? host) => SiteOf(host)?.Site ?? now.DefaultSite;
     public bool IsRoot(Guid nodeId) => now.Sites.Contains(nodeId);
     public string? HostOf(Guid rootId) => now.PrimaryHost.GetValueOrDefault(rootId);
@@ -131,7 +149,8 @@ public static class SiteUrls {
     public static DefaultUrlManager Manager(Action<DefaultUrlManagerOptions>? configure = null) {
         var options = new DefaultUrlManagerOptions { Parents = [new UrlParentRelation { ParentRelationName = nameof(RTree) }] };
         configure?.Invoke(options);
-        return new DefaultUrlManager(options) { Roots = new SiteRoots() };
+        var roots = new SiteRoots();
+        return roots.Manager = new DefaultUrlManager(options) { Roots = roots };
     }
 }
 

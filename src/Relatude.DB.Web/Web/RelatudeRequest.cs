@@ -82,6 +82,25 @@ public sealed class RelatudeRequest(IHttpContextAccessor accessor, IRelatudeDB r
         return (parse(admin) ?? inAnyCulture()) is { } found && !deleted(found) ? found : null;
     });
 
+    (RedirectAnswer? Value, bool Done) _redirect;
+    /// <summary>
+    /// Where the request is sent when its address is no page's or file's but a redirect's (<see cref="Redirects"/>), or a
+    /// forced redirect's whatever is there. Null when no redirect matches; one that matches and leads nowhere (a loop, a
+    /// page that is gone) is answered too, and does not act (<see cref="RedirectAnswer.Acts"/>). For GET and HEAD alone.
+    /// </summary>
+    public RedirectAnswer? Redirect => once(ref _redirect, () => {
+        if (!relatude.IsOpen || !(HttpMethods.IsGet(Http.Request.Method) || HttpMethods.IsHead(Http.Request.Method))) return null;
+        if (Redirects.Of(store) is not { Options.Enabled: true } redirects) return null;
+        if (preview != null) return null; // an editor's preview shows the page that is there
+        var request = RedirectRequest.Of(Http.Request);
+        if (redirects.HasForced && redirects.Resolve(request, forcedOnly: true) is { Acts: true } forced) return forced;
+        if (StartPage != null || Url != null) return null;
+        return redirects.Resolve(request, sources: Http.RequestServices.GetServices<IRedirectSource>());
+    });
+
+    /// <summary>What <see cref="Redirect"/> answered, when it has been asked: for what logs requests after they are answered.</summary>
+    public RedirectAnswer? RedirectAsked => _redirect.Done ? _redirect.Value : null;
+
     (StartPageAnswer? Value, bool Done) _start;
     /// <summary>
     /// What a request for "/" shows, as RelatudeRequestOptions.StartPage decides: by default the start page of the site

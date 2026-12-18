@@ -293,6 +293,60 @@ they would be without; a layer above asks for the marks, as Relatude.CMS's previ
 `HtmlReader` reads HTML as tokens without allocating, `HtmlRewriter.Rewrite(html, handler)` changes elements and
 attributes as it reads, `HtmlRewriter.ToText(html)` gives the text, and `HtmlEntities` encodes and decodes.
 
+## Redirects
+
+An old address is sent on by a redirect: a node of the type `IRedirect`, which `AddWebModel()` adds. A request is
+looked up among them only when its address is no page's and no file's, so a redirect costs a page nothing, and one whose
+address a page has since taken is simply not used (unless it says `Forced`). The content endpoint answers it, so it
+needs no call of its own, and only GET and HEAD are redirected.
+
+```csharp
+var r = db.Create<IRedirect>();
+r.Name = "/old/page";                    // the address redirected from; "https://old.example.com/page" for one host alone
+r.ToNode = page.Id;                      // a page: the redirect follows it wherever it is moved or renamed
+// r.ToUrl = "/new/page";                // or an address: a path of the site, or another site's
+r.Status = RedirectStatus.Permanent;     // 301; Found 302, Temporary 307, PermanentKeepMethod 308, Gone 410
+r.IncludeBelow = true;                   // /old/page/x goes to the same place below the target
+db.Insert(r);
+```
+
+- **Addresses are compared** lower case, unescaped, without a last slash, with the query sorted and tracking parameters
+  (`utm_…`, `fbclid`, `gclid`) left out. A redirect whose address has a query matches that query alone; one without
+  matches any, and `KeepQuery` (on by default) passes the request's query on.
+- **Patterns.** `Match = RedirectMatch.Wildcard`: `*` is one part of a path, `**` anything, and `$1`, `$2`… in `ToUrl`
+  are what they matched (`/blog/*/comments` to `/news/$1`). `RedirectMatch.Regex` is a regular expression over the path
+  and query. Patterns are few and kept in memory; among those that match, the highest `Priority` wins.
+- **Sites.** `Site` holds a redirect to one site; empty, it is every site's. A host's own redirects are tried first,
+  then its site's, then those of every site.
+- **Chains and loops.** Redirects that follow each other are followed on the server, and the request is sent straight
+  to where they end (8 steps at most, `RedirectOptions.MaxHops`). A loop, or a redirect to a page that is not
+  published, ends nowhere: the request is answered as not found, and the answer says why.
+- **Pages that move leave one.** When a published page's address changes (renamed, moved in the tree, published at
+  another address), a redirect from the old address to the page is made, with the addresses below it
+  (`Origin = RedirectOrigin.Auto`). It is taken away again when a page takes that address, and with the page when the
+  page is deleted for good. `ConfigureRedirects(o => o.Capture = false)` turns it off.
+- **Looking one up** is a read by an indexed key behind a filter in memory that says at once when an address has no
+  redirect, so a site with a million of them answers an unknown address in a few microseconds.
+
+```csharp
+builder.AddRelatudeWeb().ConfigureRedirects(o => { o.Capture = true; o.MaxHops = 8; });
+
+// what the site would do with an address, with the steps it takes
+var answer = Redirects.Of(db)!.Resolve(RedirectRequest.Of("/old/page?x=1", "www.example.com"), trace: true);
+// answer.Url, answer.Status, answer.Rule, answer.Loop, answer.Problem, answer.Steps
+
+// redirects found by code, asked last: every IRedirectSource registered as a service
+public sealed class LegacyIds : IRedirectSource {
+    public string Name => "Legacy ids";
+    public RedirectSourceAnswer? Find(NodeStore db, RedirectLookup lookup) =>
+        lookup.Path == "/article.aspx" && lookup.Query is { } q && q.StartsWith("id=") ? new() { Url = "/articles/" + q[3..] } : null;
+}
+```
+
+`RelatudeRequest.Redirect` is the redirect the request will be answered with, and `RedirectAsked` what was found for it
+when it has been asked, for whoever records requests. Relatude.CMS lists, tests, checks and imports redirects in its
+interface, and records the ones followed and the addresses not found.
+
 ## Videos
 
 `current.GetVideoPlayerHtml(article.Video, new VideoPlayerOptions { Width = 800, Captions = true })` (or

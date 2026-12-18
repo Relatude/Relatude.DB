@@ -14,6 +14,7 @@ public sealed class MvcContentRouteTransformer(ContentResolver resolver, Relatud
     public override async ValueTask<RouteValueDictionary?> TransformAsync(HttpContext httpContext, RouteValueDictionary values) {
 #pragma warning restore CS8609
         await current.AuthenticateAsync(); // routing runs before the authentication middleware, and the visitor decides what is read
+        if (current.Redirect is { Acts: true }) return null; // a forced redirect: the content endpoint answers it
         var render = resolver.GetRender(httpContext);
         return render != null && TrySetRouteValues(render.Target, values) ? values : null;
     }
@@ -42,6 +43,7 @@ public sealed class PageContentRouteTransformer(ContentResolver resolver, Relatu
     public override async ValueTask<RouteValueDictionary?> TransformAsync(HttpContext httpContext, RouteValueDictionary values) {
 #pragma warning restore CS8609
         await current.AuthenticateAsync();
+        if (current.Redirect is { Acts: true }) return null;
         if (resolver.GetRender(httpContext)?.Target is not RazorPageTarget page) return null;
         values["page"] = page.Page;
         if (page.Area != null) values["area"] = page.Area;
@@ -77,7 +79,7 @@ internal sealed class ContentEndpointMatcherPolicy : MatcherPolicy, IEndpointSel
             if (!candidates.IsValidCandidate(i) || candidates[i].Endpoint.Metadata.GetMetadata<ContentEndpointMetadata>() == null) continue;
             var resolver = httpContext.RequestServices.GetService<ContentResolver>();
             if (resolver != null) await httpContext.RequestServices.GetRequiredService<RelatudeRequest>().AuthenticateAsync();
-            var ours = resolver != null && (startAnswer(httpContext) is { RedirectTo: not null } or { Problem: not null } || (resolver.IsDenied(httpContext)
+            var ours = resolver != null && (startAnswer(httpContext) is { RedirectTo: not null } or { Problem: not null } || redirectOf(httpContext) != null || (resolver.IsDenied(httpContext)
                 ? await canAnswerDenied(httpContext)
                 : resolver.GetFile(httpContext) != null || resolver.GetRender(httpContext)?.Target is ResultTarget || nothingRenders(httpContext, resolver) != null));
             if (!ours) candidates.SetValidity(i, false);
@@ -90,6 +92,8 @@ internal sealed class ContentEndpointMatcherPolicy : MatcherPolicy, IEndpointSel
         var result = start?.RedirectTo is { } to ? Results.Redirect(to)
             : start?.Problem is { } problem ? (DevelopmentPages.On(http) ? DevelopmentPages.NoStartPage(http, problem)
                 : Results.Text(problem, "text/plain; charset=utf-8", statusCode: StatusCodes.Status500InternalServerError))
+            : redirectOf(http) is { } redirect ? (redirect.Status == 410 ? Results.StatusCode(StatusCodes.Status410Gone)
+                : Results.Redirect(redirect.Url!, permanent: redirect.Status is 301 or 308, preserveMethod: redirect.Status is 307 or 308))
             : resolver.IsDenied(http) ? (signedIn(http) ? Results.Forbid() : Results.Challenge())
             : resolver.GetFile(http) is { } file ? await serveFile(http, file)
             : resolver.GetRender(http) is { Target: ResultTarget target } render ? target.Render(http, render.Content)
@@ -101,6 +105,10 @@ internal sealed class ContentEndpointMatcherPolicy : MatcherPolicy, IEndpointSel
     // a page of the store's that nothing renders, said in Development (a 404 elsewhere, from no endpoint at all)
     static ContentMatch? nothingRenders(HttpContext http, ContentResolver resolver) =>
         DevelopmentPages.On(http) && resolver.GetContent(http) is { } content && resolver.GetRender(http) == null ? content : null;
+
+    // an address that is a redirect's: one that leads nowhere is left to whatever answers an address with nothing at it
+    static RedirectAnswer? redirectOf(HttpContext http) =>
+        http.RequestServices.GetRequiredService<RelatudeRequest>().Redirect is { Acts: true } redirect ? redirect : null;
 
     // "/" sent elsewhere, or with nothing to show and why
     static StartPageAnswer? startAnswer(HttpContext http) => http.RequestServices.GetRequiredService<RelatudeRequest>().StartPage;

@@ -10617,6 +10617,96 @@ keeps the link by the page's id and writes the current URL into every read
 The other options, a base path, trailing slashes, URLs that carry the page's id, and where file URLs
 live and how they look, are the URL manager's ([chapter 18](#18-urls-and-the-url-manager)).
 
+### Redirects
+
+A page that is renamed or moved gets a new URL, and the old one would answer not found. A redirect
+sends a request for an old address on. It is a node of the type `IRedirect`, part of the web model,
+so redirects are in backups and are read and written like any content.
+
+A site makes most of them itself. When a published page's address changes, because it is renamed,
+moved in the tree or published at another address, a redirect from the old URL to the page is made.
+It covers the URLs below it too, so renaming a section takes one redirect, not one for every page in
+it:
+
+```
+/products          renamed to    /shop
+/products/bikes    now answers   301 to /shop/bikes
+```
+
+If the page is renamed back, the redirect is taken away, since a page is at the address again. A
+redirect to a page that is deleted for good goes with the page.
+
+Make one by hand for an address the site never had, such as one from an older system:
+
+```csharp
+var r = db.Create<IRedirect>();
+r.Name = "/artikkel.aspx?id=42";         // the address redirected from
+r.ToNode = article.Id;                   // the page it goes to
+r.Status = RedirectStatus.Permanent;     // 301
+db.Insert(r);
+```
+
+| Property | What it says |
+|---|---|
+| `Name` | The address redirected from: a path, with a query when the query counts, or a whole address (`https://old.example.com/page`) for one host alone. For a pattern, the pattern. |
+| `Match` | `Exact` (the default), `Wildcard` or `Regex`. |
+| `ToNode` | The page it goes to, by id. The redirect follows the page wherever it moves. `ToCulture` picks a language when the page has several. |
+| `ToUrl` | Where it goes when not to a page: a path of the site, or another site's address. |
+| `Status` | `Permanent` (301), `Found` (302), `Temporary` (307), `PermanentKeepMethod` (308) or `Gone` (410, which needs no target). |
+| `IncludeBelow` | Also redirects every address below this one, to the same place below the target. |
+| `KeepQuery` | Passes the request's query on to the new address. On by default. |
+| `Forced` | Used even when a page is at the address. |
+| `Disabled` | Kept, and not used. |
+| `Site` | The site it is for; empty for every site. |
+| `Priority` | Among redirects that match the same address, the highest is used. |
+
+**How a request is matched.** A redirect is looked for only when the address is no page's and no
+file's, so a page always wins over a redirect, unless the redirect is `Forced`. Addresses are compared
+in lower case, without a last slash, with the query's parameters sorted and tracking parameters
+(`utm_source`, `fbclid` and the like) left out. A redirect whose address has a query matches that
+query alone; one without matches any query. The order is: the address itself, then a redirect of an
+address above it that includes those below, then the patterns.
+
+**Patterns.** In a `Wildcard` pattern `*` stands for one part of a path and `**` for anything, and
+`$1`, `$2` in `ToUrl` are what they matched:
+
+```csharp
+r.Name = "/blog/*/comments";  r.Match = RedirectMatch.Wildcard;  r.ToUrl = "/news/$1";
+// /blog/2019-review/comments  ->  /news/2019-review
+```
+
+`Regex` is a regular expression over the path and query, with `$1`… its groups. Keep patterns few:
+they are tried one after the other, while a plain address is found at once however many there are.
+
+**Chains and loops.** When a redirect leads to an address that is itself redirected, the site
+follows them and sends the request straight to where they end, in one step. Redirects that go in a
+circle, or to a page that is not published, lead nowhere, and the request is answered as not found.
+`Resolve` says what happens to an address and why:
+
+```csharp
+var answer = Redirects.Of(db)!.Resolve(RedirectRequest.Of("/a", "www.example.com"), trace: true);
+if (answer is { Acts: true }) Console.WriteLine($"{answer.Status} to {answer.Url}");
+else if (answer != null) Console.WriteLine(answer.Problem);   // "The redirects go in a circle."
+foreach (var step in answer?.Steps ?? []) Console.WriteLine($"{step.Kind}: {step.Address} -> {step.Target}");
+```
+
+**Redirects found by code.** For rules that are easier to write than to list, register an
+`IRedirectSource`. It is asked last, for an address nothing else matched, and must answer quickly:
+
+```csharp
+public sealed class LegacyArticles : IRedirectSource {
+    public string Name => "Legacy articles";
+    public RedirectSourceAnswer? Find(NodeStore db, RedirectLookup lookup) =>
+        lookup.Path == "/article.aspx" && lookup.Query?.StartsWith("id=") == true
+            ? new() { Url = "/articles/" + lookup.Query[3..], Status = 301 } : null;
+}
+builder.Services.AddSingleton<IRedirectSource, LegacyArticles>();
+```
+
+`ConfigureRedirects` on the builder sets the options: `Enabled` (off, no request is redirected),
+`Capture` (off, a page that moves leaves no redirect) and `MaxHops` (how many redirects may follow
+each other, 8).
+
 ## 41. Answering a request
 
 ### The default

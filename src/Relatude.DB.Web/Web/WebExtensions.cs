@@ -47,6 +47,14 @@ public static class RelatudeWebVideoPlayerExtensions {
     }
 }
 
+public static class RelatudeWebRedirectExtensions {
+    /// <summary>Sets how the site redirects: whether it does, and whether a page whose address changes leaves a redirect behind.</summary>
+    public static T ConfigureRedirects<T>(this T web, Action<RedirectOptions> configure) where T : RelatudeWebBuilder {
+        configure(RelatudeWebBuilder.Options<RedirectOptions>(web.Services));
+        return web;
+    }
+}
+
 public static class RelatudeWebAppExtensions {
     /// <summary>Adds Relatude.DB's middleware to the application, for a site on it.</summary>
     public static IApplicationBuilder UseRelatudeWeb(this WebApplication app) {
@@ -75,6 +83,7 @@ public static class RelatudeWebDatamodelExtensions {
         dm.Add<RSitePrimaryDomain>();
         dm.Add<RSiteSecondaryDomains>();
         dm.Add<IInstallation>();
+        dm.Add<IRedirect>();
         dm.Add<RTree>();
         dm.Add<ITemplate>();
         dm.Add<IRazorViewTemplate>();

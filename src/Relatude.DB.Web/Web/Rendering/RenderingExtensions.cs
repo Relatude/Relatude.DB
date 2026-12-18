@@ -24,6 +24,8 @@ public static class RelatudeWebRenderingExtensions {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStoreInitializer, TemplateStoreInitializer>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStoreInitializer, SiteRootsInitializer>()); // the sites as the URLs' roots
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStoreOpenHandler, SearchWordsOpenHandler>()); // the installation's stop words
+        RelatudeWebBuilder.Options<RedirectOptions>(services);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IStoreInitializer, RedirectsInitializer>()); // the redirects, kept as pages move
         services.AddHostedService<TemplateCheckService>();
         return web;
     }
