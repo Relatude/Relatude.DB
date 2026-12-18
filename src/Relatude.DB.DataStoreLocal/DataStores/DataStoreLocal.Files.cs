@@ -165,7 +165,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             if (copy.IsResolved) continue; // by FileCopyAsync, or before a retry
             copy.IsResolved = true;
             if (!Datamodel.Properties.TryGetValue(copy.To.PropertyId, out var prop) || prop is not FilePropertyModel fileProp) throw new Exception("Property is not a file");
-            if (!TryGetValue<FileValue>(copy.From, out var source, ctx) || source.IsEmpty) continue;
+            if (!TryGetValue<FileValue>(copy.From, out var source, copy.ReadFrom ?? ctx) || source.IsEmpty) continue;
             var fileStore = getFileStoreOfProperty(fileProp.FileStorageProviderId);
             if (source.StorageId == fileStore.Id && fileStore is IFileStoreSharing sharing && sharing.TryShare(source)) {
                 copy.Resolved = FileValue.CopyAndEnsurePropertyPath(source, copy.To);

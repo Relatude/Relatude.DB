@@ -87,6 +87,11 @@ public sealed class NodeFileCopyAction : NodePropertyAction {
     }
     public PropertyPath From { get; }
     public PropertyPath To { get; }
+    /// <summary>
+    /// The context the source is read in: null for the transaction's, which the target is written in. Another, naming
+    /// another revision of the node in its SelectedRevisions, copies a file from one version of a node into another.
+    /// </summary>
+    public QueryContext? ReadFrom { get; init; }
     /// <summary>The value the target got, once the transaction has run: null before, and when the source held no file
     /// or it could not be read, which leaves the target as it was.</summary>
     public FileValue? Result { get; internal set; }

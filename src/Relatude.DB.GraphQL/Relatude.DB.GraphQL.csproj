@@ -4,7 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.7.26.62</Version>
+    <Version>1.8.26.67</Version>
   </PropertyGroup>
 
   <ItemGroup>
