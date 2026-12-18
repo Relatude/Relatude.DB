@@ -69,7 +69,8 @@ internal class SearchQueryResultData : ISearchQueryResultData, IDeferredNodeRetr
     void setHits(INodeDataExternal[] nodes) {
         var hits = new List<SearchResultHitData>(_rawHits.Count());
         var nodeIdsById = nodes.ToDictionary(n => n.__Id, n => n);
-        var searchTerms = TermSet.Parse(Search, _searchProperty.MinWordLength, _searchProperty.MaxWordLength, _searchProperty.InfixSearch);
+        // the words the hits were found by, so a sample marks a replacement's words too
+        var searchTerms = _searchProperty.TermsOf(Search, _searchProperty.IndexedByWords ? _searchProperty.GetWordIndex(_ctx) : null, _db);
         foreach (var hit in _rawHits) {
             var node = nodeIdsById[hit.NodeId];
             if (node.TryGetValue(_searchProperty.Id, out var textO)) {

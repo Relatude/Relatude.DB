@@ -280,6 +280,8 @@ public sealed partial class DataStoreLocal : IDataStore {
         Engines.ResetAll();
         Engines.ResetIndexCaches();
         markEnginesChanged();
+        _wordIndexesBeingMade = false;
+        if (State != DataStoreState.Open) wordIndexesMadeAgain(); // an open reads the log into them, with the stop words as they are
         writeIndexRecord(); // every index is read from the log again, so they are all of this version
     }
     public void SaveIndexCaches(bool force) => saveIndexCaches(force, false);

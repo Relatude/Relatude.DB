@@ -125,6 +125,9 @@ internal class StringProperty : ValueProperty<string>, IPropertyContainsValue, I
         var emptyMeansNotSet = v.Length == 0;
         if (_legalValues != null && !emptyMeansNotSet && !_legalValues.Contains(v)) throw ConstraintMessages.NotLegalValue(this, v, _model.LegalValues!);
     }
+    /// <summary>The search as the word index is asked: without its stop words, with the store's replacements.</summary>
+    internal TermSet TermsOf(string search, IWordIndex? wordIndex, DataStoreLocal db)
+        => TermSet.Parse(search, MinWordLength, MaxWordLength, InfixSearch, wordIndex?.StopWords, db.SearchWordsInForce);
     ISemanticIndex? tryGetSemanticIndex(DataStoreLocal db, QueryContext ctx) {
         if (db._ai != null && IndexedBySemantic) {
             if (!db._definition.Properties.TryGetValue(this.PropertyIdForVectors, out var semProp))
@@ -141,9 +144,9 @@ internal class StringProperty : ValueProperty<string>, IPropertyContainsValue, I
     }
     public IdSet SearchForIdSet(string search, double ratioSemantic, float minimumVectorSimilarity, bool orSearch, int maxWordsEval, DataStoreLocal db, QueryContext ctx) {
         ISemanticIndex? semanticIndex = tryGetSemanticIndex(db, ctx);
-        var textSearches = TermSet.Parse(search, MinWordLength, MaxWordLength, InfixSearch);
-        var semanticText = SearchUtil.StripOperators(search); // the vector side gets the words, not the syntax
         var wordIndex = IndexedByWords ? GetWordIndex(ctx) : null;
+        var textSearches = TermsOf(search, wordIndex, db);
+        var semanticText = SearchUtil.StripOperators(search); // the vector side gets the words, not the syntax
         if (IndexedByWords && IndexedBySemantic && ratioSemantic < 1 && ratioSemantic > 0) {
             var wordHits = wordIndex == null ? IdSet.Empty : wordIndex.SearchForIdSetUnranked(textSearches, orSearch, maxWordsEval);
             var sematicHits = semanticIndex == null || semanticIndex.MaxCount(search) == 0 ? IdSet.Empty : semanticIndex.SearchForIdSetUnranked(semanticText, minimumVectorSimilarity);
@@ -161,7 +164,6 @@ internal class StringProperty : ValueProperty<string>, IPropertyContainsValue, I
     internal IEnumerable<RawSearchHit> SearchForRankedHitData(IdSet baseSet, string search, double ratioSemantic, float minimumVectorSimilarity, bool orSearch, int pageIndex,
         int pageSize, int maxHitsEvaluated, int maxWordsEvaluated, DataStoreLocal db, QueryContext ctx, out int totalHits, out double innerSearchTimeMs) {
         ISemanticIndex? semanticIndex = tryGetSemanticIndex(db, ctx);
-        var textSearches = TermSet.Parse(search, MinWordLength, MaxWordLength, InfixSearch);
         var semanticText = SearchUtil.StripOperators(search); // the vector side gets the words, not the syntax
         if (ratioSemantic > 1) ratioSemantic = 1;
         else if (ratioSemantic < 0) ratioSemantic = 0;
@@ -169,6 +171,7 @@ internal class StringProperty : ValueProperty<string>, IPropertyContainsValue, I
         var useWords = ratioSemantic < 0.99 && IndexedByWords;
 
         var wordIndex = IndexedByWords ? GetWordIndex(ctx) : null;
+        var textSearches = TermsOf(search, wordIndex, db);
 
         //if (useSemantic && semanticIndex == null) throw new Exception("Current setup does not have a semantic index configured. ");
         if (useSemantic && (semanticIndex == null || semanticIndex.MaxCount(search) == 0)) useSemantic = false;

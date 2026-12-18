@@ -374,6 +374,22 @@ public interface IDataStore : IDisposable {
     /// A store that keeps none answers <see cref="LogHistoryStatus.NotSupported"/>. Anyone may ask.
     /// </summary>
     LogHistoryStatus GetLogHistoryStatus() => LogHistoryStatus.NotSupported;
+
+    // ---- the words of searches: stop words by language, and replacements ----
+
+    /// <summary>The stop words and replacements in force, and how the word indexes stand to them.</summary>
+    SearchWordsState GetSearchWords() => throw new NotSupportedException("This store keeps no search words. ");
+    /// <summary>
+    /// Sets the stop words and replacements. In force at once: a stop word added is left out of searches and of
+    /// what is indexed from now on; one taken off stays left out until <see cref="RebuildWordIndexes"/>, as the
+    /// indexes lack it. The store keeps them with its indexes.
+    /// </summary>
+    SearchWordsState SetSearchWords(SearchWords words) => throw new NotSupportedException("This store keeps no search words. ");
+    /// <summary>
+    /// Makes every word index again from the stored text, with the stop words as they are. Nothing reads or
+    /// writes meanwhile. <paramref name="progress"/> is told the share done, 0 to 1.
+    /// </summary>
+    void RebuildWordIndexes(Action<double>? progress = null) => throw new NotSupportedException("This store has no word indexes to make again. ");
     /// <summary>
     /// Starts counting every query the store runs and every node it reads, until <see cref="EndBasicCountMetric"/>: a rough
     /// measure of one request's work, as what runs beside it is counted too. A store that does not count (one elsewhere)

@@ -137,16 +137,17 @@ internal static class IndexFactory {
         var uniqueKey = getUniqueKey(p, cultureId, subKey);
         var engineId = resolveEngineId(((StringPropertyModel)p.Model).TextIndexType, store.Settings.DefaultTextIndex, "TextIndexType");
         var engine = store.Engines.TextEngine(engineId);
+        var words = store.wordsOfIndex(uniqueKey, cultureId);
         IWordIndex index;
         var classDef = store.Datamodel.NodeTypes[p.Model.NodeType];
         if (engine != null) {
             var name = engine.Name + " Word Index " + classDef.CodeName + "." + p.CodeName + cultureOf(store, cultureId);
             // already wrapped in OptimizedWordIndex by the engine, which flushes the wrapper's
             // queued remove into the backend on every commit
-            return engine.OpenWordIndex(sets, uniqueKey, name, new WordIndexOptions(p.MinWordLength, p.MaxWordLength, p.PrefixSearch, p.InfixSearch));
+            return engine.OpenWordIndex(sets, uniqueKey, name, new WordIndexOptions(p.MinWordLength, p.MaxWordLength, p.PrefixSearch, p.InfixSearch, words));
         } else {
             var name = "Memory Word Index " + classDef.CodeName + "." + p.CodeName + cultureOf(store, cultureId);
-            index = new WordIndexTrie(sets, uniqueKey, name, store.IOIndex, p.MinWordLength, p.MaxWordLength, p.PrefixSearch, p.InfixSearch, (t, e) => store.LogError(t, e));
+            index = new WordIndexTrie(sets, uniqueKey, name, store.IOIndex, p.MinWordLength, p.MaxWordLength, p.PrefixSearch, p.InfixSearch, (t, e) => store.LogError(t, e), words);
         }
         if (!useOptimizedIndexes) return index;
         return new OptimizedWordIndex(index);

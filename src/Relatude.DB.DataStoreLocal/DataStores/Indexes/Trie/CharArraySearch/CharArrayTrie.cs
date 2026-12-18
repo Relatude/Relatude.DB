@@ -12,6 +12,8 @@ public class CharArrayTrie : IDisposable {
     public bool InfixSearch { get; }
     public int MaxWordLength { get; }
     public int MinWordLength { get; }
+    /// <summary>The stop words the index leaves out, when its owner has any.</summary>
+    public WordIndexWords? Words { get; init; }
     DocWordCounts _docWordCounts = new();
     readonly WordCountCostModel _countCost = new(); // what CountWords is expected to cost, calibrated by what it did cost
     CharArrayTrie<HitCounts> _trie;
@@ -36,7 +38,7 @@ public class CharArrayTrie : IDisposable {
     }
     public void IndexText(string text, int nodeId) {
         if (string.IsNullOrEmpty(text)) return;
-        var entries = IndexUtil.Clean(text, MinWordLength, MaxWordLength, out var wordCount);
+        var entries = IndexUtil.Clean(text, MinWordLength, MaxWordLength, out var wordCount, Words?.StopWords);
         _docWordCounts.Add(nodeId, wordCount);
         foreach (var kv in entries) indexWord(kv.Key, nodeId, kv.Value);
     }
@@ -54,7 +56,7 @@ public class CharArrayTrie : IDisposable {
     }
     public void DeIndexText(string text, int nodeId) {
         if (string.IsNullOrEmpty(text)) return;
-        var entries = IndexUtil.Clean(text, MinWordLength, MaxWordLength, out var wordCount);
+        var entries = IndexUtil.Clean(text, MinWordLength, MaxWordLength, out var wordCount, Words?.StopWords);
         _docWordCounts.Remove(nodeId, wordCount);
         foreach (var kv in entries) deIndexWord(kv.Key, nodeId, kv.Value);
     }
@@ -94,7 +96,7 @@ public class CharArrayTrie : IDisposable {
         // whose hit list already holds distinct node ids - collect them straight into the best
         // set representation (bit set when large). The general path below pays a hash insert
         // per id, which dominated the cold cost of one-word searches with many hits.
-        if (expressions.Terms.Length == 1 && expressions.Terms[0] is { Prefix: false, Infix: false, Fuzzy: false }) {
+        if (expressions.Terms.Length == 1 && expressions.Terms[0] is { Prefix: false, Infix: false, Fuzzy: false, Alternatives: null }) {
             var singleWord = expressions.Terms[0].Word;
             if (singleWord.Length > MaxWordLength) singleWord = singleWord[..MaxWordLength];
             if (singleWord.Length < MinWordLength) return []; // same gate as below: words this short are never indexed
@@ -110,9 +112,12 @@ public class CharArrayTrie : IDisposable {
         List<HashSet<int>> results = [];
         foreach (var expression in expressions.Terms) {
             var ids = new HashSet<int>();
-            var word = expression.Word;
-            if (word.Length > MaxWordLength) word = word[..MaxWordLength];
-            if (word.Length >= MinWordLength) { // same gate as Search(), words below min length are never indexed
+            var searched = false;
+            foreach (var alternative in expression.Words) {
+                var word = alternative;
+                if (word.Length > MaxWordLength) word = word[..MaxWordLength];
+                if (word.Length < MinWordLength) continue; // same gate as Search(), words below min length are never indexed
+                searched = true;
                 foreach (var w in getWordVariations(word, expression.Infix, expression.Fuzzy, maxWordsEval)) {
                     foreach (var hits in expression.Prefix ? _trie.SearchPrefix(w, maxWordsEval) : _trie.SearchExact(w)) {
                         if (hits == null) throw new NullReferenceException();
@@ -121,9 +126,10 @@ public class CharArrayTrie : IDisposable {
                         }
                     }
                 }
-                if (!orSearch && ids.Count == 0) return []; // AND search with a term without hits can never match
-                results.Add(ids);
             }
+            if (!searched) continue;
+            if (!orSearch && ids.Count == 0) return []; // AND search with a term without hits can never match
+            results.Add(ids);
         }
         return orSearch ? SearchSetOperations.Union(results) : SearchSetOperations.Intersection(results);
     }
@@ -185,10 +191,13 @@ public class CharArrayTrie : IDisposable {
         int alternativeTotalCount = -1;
         double score = 0;
         foreach (var expression in searches.Terms) {
-            var word = expression.Word;
-            if (word.Length > MaxWordLength) word = word.Substring(0, MaxWordLength);
             var scorePerNodeId = new Dictionary<int, double>();
-            if (word.Length >= MinWordLength) {
+            var searched = false;
+            foreach (var alternative in expression.Words) {
+                var word = alternative;
+                if (word.Length > MaxWordLength) word = word.Substring(0, MaxWordLength);
+                if (word.Length < MinWordLength) continue;
+                searched = true;
                 var variation = 1;
                 foreach (var w in getWordVariations(word, expression.Infix, expression.Fuzzy, maxWordsEval)) {
                     var matches = expression.Prefix ? _trie.SearchPrefix(w, maxWordsEval) : _trie.SearchExact(w);
@@ -210,9 +219,10 @@ public class CharArrayTrie : IDisposable {
                     }
                     variation++;
                 }
-                if (!orSearch && scorePerNodeId.Count == 0) return []; // AND search with a term without hits can never match
-                results.Add(scorePerNodeId);
             }
+            if (!searched) continue;
+            if (!orSearch && scorePerNodeId.Count == 0) return []; // AND search with a term without hits can never match
+            results.Add(scorePerNodeId);
         }
         IEnumerable<KeyValuePair<int, double>> result = orSearch ? SearchSetOperations.Union(results) : SearchSetOperations.Intersection(results);
         totalHits = alternativeTotalCount > -1 ? alternativeTotalCount : result.Count();

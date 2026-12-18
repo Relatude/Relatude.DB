@@ -176,7 +176,10 @@ internal sealed class SiteRootsPlugin : INodeTransactionPlugin {
     public bool IsTypeRelevantForUploadAction(Guid typeId) => false;
     public void OnBefore(NodeKey id, ActionBase action, Transaction transaction) { }
     // after the commit, outside the store's lock: the sites are read as they are now
-    public void OnAfter(NodeKey id, ActionBase action, ResultingOperation resultingOperation) => SiteRoots.Registered(Database)?.Refresh(Database);
+    public void OnAfter(NodeKey id, ActionBase action, ResultingOperation resultingOperation) {
+        SiteRoots.Registered(Database)?.Refresh(Database);
+        InstallationSearchWords.Apply(Database); // the installation's stop words and replacements, where they changed
+    }
     public void OnAfterError(NodeKey id, ActionBase action, Exception error) { }
     public void OnAfterFileUpload(FileValue fileValue, object node) { }
 }

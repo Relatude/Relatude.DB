@@ -151,10 +151,9 @@ public interface ICoordinateSource : IStoreNodeDataCollection {
 /// <summary>
 /// How often one word occurs in a set of nodes, as the word index has it. The word comes out of the
 /// index rather than out of the text, so it is already lowercased and stripped of its punctuation,
-/// it is at least as long as the property's minimum word length, and a stop word is not there at
-/// all - none of that is stored in the first place. Which is the point: every word here is exactly
-/// what a search for it would look for, so a cloud of these is a cloud of things that can be
-/// clicked.
+/// and it is at least as long as the property's minimum word length - nothing shorter is stored in
+/// the first place. Every word here is exactly what a search for it would look for, so a cloud of
+/// these is a cloud of things that can be clicked. Common words are there as any other.
 /// </summary>
 /// <param name="Word">The word, as indexed.</param>
 /// <param name="Documents">How many nodes of the set hold it.</param>

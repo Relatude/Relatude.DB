@@ -50,6 +50,8 @@ public class OptimizedWordIndex(IWordIndex index) : IWordIndex, IWordCountIndex 
     //public int MaxCount(string value, bool orSearch) { _o.Dequeue(); return _i.MaxCount(value, orSearch); }
     public void ClearCache() { _o.Dequeue(); _i.ClearCache(); }
     public void CompressMemory() { _o.Dequeue(); _i.CompressMemory(); }
+    public SpanStringSet? StopWords => _i.StopWords;
+    public void Reset() { _o.Discard(); _i.Reset(); } // a queued remove is of what is emptied
     public long PersistedTimestamp { get { return _i.PersistedTimestamp; } }
     public void FlagFirstCommit() { _i.FlagFirstCommit(); }
     public string FriendlyName => _i.FriendlyName;

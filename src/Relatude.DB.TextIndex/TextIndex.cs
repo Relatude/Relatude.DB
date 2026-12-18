@@ -56,6 +56,14 @@ public class TextIndex : IWordIndex, IWordCountIndex {
     public int MaxWordLength { get; }
     public bool PrefixSearch { get; }
     public bool InfixSearch { get; }
+    readonly WordIndexWords? _words;
+    public SpanStringSet? StopWords => _words?.StopWords;
+    bool _filledAgain;
+    public void Reset() {
+        ResetToEmpty();
+        _filledAgain = true;
+        _stateId.RegisterAddition(0, string.Empty); // sets cached of what it held are of no use
+    }
     internal TextIndex(SetRegister sets, string indexId, string friendlyName, string folderPath, WordIndexOptions options, TextIndexOptions indexOptions, TextIndexCache cache, TextIndexEngine engine) {
         _sets = sets;
         _stateId = new();
@@ -69,6 +77,7 @@ public class TextIndex : IWordIndex, IWordCountIndex {
         MaxWordLength = Math.Max(MinWordLength, options.MaxWordLength);
         PrefixSearch = options.PrefixSearch;
         InfixSearch = options.InfixSearch;
+        _words = options.Words;
         open();
     }
     public string UniqueKey { get; }
@@ -85,6 +94,10 @@ public class TextIndex : IWordIndex, IWordCountIndex {
     // A state save is where the full merge runs: it can rewrite the whole index, which is too heavy
     // for the WAL flush the store runs under its write lock every second (see mergeIfNeeded).
     public void SaveStateForMemoryIndexes(long logTimestamp, Guid walFileId) {
+        if (_filledAgain) { // all of it goes to disk: its manifest may say this timestamp already, and no replay would bring the rest
+            _filledAgain = false;
+            Flush(logTimestamp, walFileId, force: true);
+        }
         if (_segments.Count >= _options.MergeSegmentThreshold) OptimizeDisk();
     }
     // After a log rewrite hot-swap the engine re-stamps every index in one call.
@@ -95,7 +108,7 @@ public class TextIndex : IWordIndex, IWordCountIndex {
     public void Add(int nodeId, object value) {
         var text = (string)value;
         if (!string.IsNullOrEmpty(text)) {
-            var entries = IndexUtil.CleanToStrings(text, MinWordLength, MaxWordLength, out var wordCount);
+            var entries = IndexUtil.CleanToStrings(text, MinWordLength, MaxWordLength, out var wordCount, StopWords);
             _docs.Set(nodeId, wordCount);
             _mem.SetDocOp(nodeId, wordCount);
             foreach (var kv in entries) _mem.Set(kv.Key, nodeId, kv.Value);
@@ -105,7 +118,7 @@ public class TextIndex : IWordIndex, IWordCountIndex {
     public void Remove(int nodeId, object value) {
         var text = (string)value;
         if (!string.IsNullOrEmpty(text)) {
-            var entries = IndexUtil.CleanToStrings(text, MinWordLength, MaxWordLength, out _);
+            var entries = IndexUtil.CleanToStrings(text, MinWordLength, MaxWordLength, out _, StopWords);
             _docs.Remove(nodeId);
             _mem.SetDocOp(nodeId, -1);
             foreach (var kv in entries) _mem.Set(kv.Key, nodeId, MemTable.Tombstone);
@@ -124,7 +137,7 @@ public class TextIndex : IWordIndex, IWordCountIndex {
     ICollection<int> searchIdsUnsorted(TermSet expressions, bool orSearch, int maxWordsEval) {
         // fast path: a single plain term matches at most one word whose merged postings already
         // hold distinct node ids
-        if (expressions.Terms.Length == 1 && expressions.Terms[0] is { Prefix: false, Infix: false, Fuzzy: false }) {
+        if (expressions.Terms.Length == 1 && expressions.Terms[0] is { Prefix: false, Infix: false, Fuzzy: false, Alternatives: null }) {
             var singleWord = expressions.Terms[0].Word;
             if (singleWord.Length > MaxWordLength) singleWord = singleWord[..MaxWordLength];
             if (singleWord.Length < MinWordLength) return []; // words this short are never indexed
@@ -135,15 +148,20 @@ public class TextIndex : IWordIndex, IWordCountIndex {
         }
         List<HashSet<int>> results = [];
         foreach (var expression in expressions.Terms) {
-            var word = expression.Word;
-            if (word.Length > MaxWordLength) word = word[..MaxWordLength];
-            if (word.Length < MinWordLength) continue; // same gate as the ranked search
             var ids = new HashSet<int>();
-            foreach (var w in getWordVariations(word, expression.Infix, expression.Fuzzy, maxWordsEval)) {
-                foreach (var view in expression.Prefix ? prefixViews(w, maxWordsEval) : exactViews(w)) {
-                    foreach (var (nodeId, _) in view.Enumerate()) ids.Add(nodeId);
+            var searched = false;
+            foreach (var alternative in expression.Words) {
+                var word = alternative;
+                if (word.Length > MaxWordLength) word = word[..MaxWordLength];
+                if (word.Length < MinWordLength) continue; // same gate as the ranked search
+                searched = true;
+                foreach (var w in getWordVariations(word, expression.Infix, expression.Fuzzy, maxWordsEval)) {
+                    foreach (var view in expression.Prefix ? prefixViews(w, maxWordsEval) : exactViews(w)) {
+                        foreach (var (nodeId, _) in view.Enumerate()) ids.Add(nodeId);
+                    }
                 }
             }
+            if (!searched) continue;
             if (!orSearch && ids.Count == 0) return []; // AND search with a term without hits can never match
             results.Add(ids);
         }
@@ -156,25 +174,30 @@ public class TextIndex : IWordIndex, IWordCountIndex {
         double totalDocCount = _docs.DocCount;
         var averageDocWordCount = _docs.AverageWordCount;
         foreach (var expression in value.Terms) {
-            var word = expression.Word;
-            if (word.Length > MaxWordLength) word = word[..MaxWordLength];
-            if (word.Length < MinWordLength) continue; // words below min length are never indexed
             var scorePerNodeId = new Dictionary<int, double>();
-            var variation = 1;
-            foreach (var w in getWordVariations(word, expression.Infix, expression.Fuzzy, maxWordsEvaluated)) {
-                foreach (var view in expression.Prefix ? prefixViews(w, maxWordsEvaluated) : exactViews(w)) {
-                    double docsWithHit = view.Count;
-                    var taken = 0;
-                    foreach (var (nodeId, hits) in view.Enumerate()) {
-                        if (++taken > maxHitsEvaluated) break;
-                        if (!_docs.TryGet(nodeId, out var docWordCount)) continue; // stale hit, doc no longer has a word count
-                        var score = Bm25.Score(hits, docsWithHit, docWordCount, averageDocWordCount, totalDocCount) / variation; // variation 1 == exact match
-                        if (scorePerNodeId.TryGetValue(nodeId, out var score0)) scorePerNodeId[nodeId] = score0 + score;
-                        else scorePerNodeId.Add(nodeId, score);
+            var searched = false;
+            foreach (var alternative in expression.Words) {
+                var word = alternative;
+                if (word.Length > MaxWordLength) word = word[..MaxWordLength];
+                if (word.Length < MinWordLength) continue; // words below min length are never indexed
+                searched = true;
+                var variation = 1;
+                foreach (var w in getWordVariations(word, expression.Infix, expression.Fuzzy, maxWordsEvaluated)) {
+                    foreach (var view in expression.Prefix ? prefixViews(w, maxWordsEvaluated) : exactViews(w)) {
+                        double docsWithHit = view.Count;
+                        var taken = 0;
+                        foreach (var (nodeId, hits) in view.Enumerate()) {
+                            if (++taken > maxHitsEvaluated) break;
+                            if (!_docs.TryGet(nodeId, out var docWordCount)) continue; // stale hit, doc no longer has a word count
+                            var score = Bm25.Score(hits, docsWithHit, docWordCount, averageDocWordCount, totalDocCount) / variation; // variation 1 == exact match
+                            if (scorePerNodeId.TryGetValue(nodeId, out var score0)) scorePerNodeId[nodeId] = score0 + score;
+                            else scorePerNodeId.Add(nodeId, score);
+                        }
                     }
+                    variation++;
                 }
-                variation++;
             }
+            if (!searched) continue;
             if (!orSearch && scorePerNodeId.Count == 0) return []; // AND search with a term without hits can never match
             results.Add(scorePerNodeId);
         }

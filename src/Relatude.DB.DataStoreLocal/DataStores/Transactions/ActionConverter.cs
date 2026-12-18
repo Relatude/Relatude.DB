@@ -540,6 +540,14 @@ internal class ActionConverter {
             yield return new PrimitiveRelationReorderAction(a.RelationId, owner, moved, dir, fromIndex, toIndex);
         }
     }
+    // revisions named are written whatever the context reads: the index tasks run in one that reads no version of a
+    // node whose versions are all in cultures. A revision gone since is passed over, as a node gone is.
+    static IEnumerable<INodeDataExternal> revisionsNamed(IEnumerable<INodeDataInternal> nodes, Guid[] revisionIds) {
+        foreach (var node in nodes) {
+            if (node is not NodeDataRevisions held) continue;
+            foreach (var revision in held.Revisions) if (revisionIds.Contains(revision.RevisionId)) yield return revision;
+        }
+    }
     IEnumerable<PrimitiveActionBase> toPrimitiveActions(DataStoreLocal db, NodePropertyAction a, bool transformValues, List<KeyValuePair<TaskData, string?>> newTasks, QueryContext ctx) {
         List<int> uints = [];
         if (a.PropertyPath != null) {  // temporary fix, look more at this later, what abou multiple props, what about copy inner outer etc.. (CopyExternal_>CopyInner)
@@ -571,7 +579,7 @@ internal class ActionConverter {
         }
         // ignore nodes that does not exist, copy to avoid changing original node in case of error:
         var nodesInner = db._nodes.Get([.. uints.Where(db._nodes.Contains)]).Select(n => n.CopyInternal());
-        var nodesOuter = db.ToOuter(nodesInner, ctx);
+        var nodesOuter = a.RevisionIds is { Length: > 0 } named ? revisionsNamed(nodesInner, named) : db.ToOuter(nodesInner, ctx);
         foreach (var node in nodesOuter) {
             switch (a.Operation) {
                 case NodePropertyOperation.ForceUpdate: {

@@ -1,4 +1,5 @@
 ﻿using Relatude.DB.AI;
+using Relatude.DB.Common;
 using Relatude.DB.Datamodels.Properties;
 using Relatude.DB.DataStores.Sets;
 
@@ -109,7 +110,7 @@ public interface ITextIndexEngine : IIndexEngine {
 }
 
 /// <summary>Per-property word index configuration, taken from the string property model.</summary>
-public sealed record WordIndexOptions(int MinWordLength, int MaxWordLength, bool PrefixSearch, bool InfixSearch);
+public sealed record WordIndexOptions(int MinWordLength, int MaxWordLength, bool PrefixSearch, bool InfixSearch, WordIndexWords? Words = null);
 
 /// <summary>
 /// Engine serving the semantic (vector) indexes. Deliberately NOT an <see cref="IIndexEngine"/>:

@@ -78,6 +78,9 @@ public class DataStoreSession : IDataStore {
     public NodeVersionData[] FindOlderVersions(Guid nodeId, int maxCount = 100, QueryContext? ctx = null)
         => _datastore.FindOlderVersions(nodeId, maxCount, ctx ?? QueryContext);
     public LogHistoryStatus GetLogHistoryStatus() => _datastore.GetLogHistoryStatus();
+    public SearchWordsState GetSearchWords() => _datastore.GetSearchWords();
+    public SearchWordsState SetSearchWords(SearchWords words) => _datastore.SetSearchWords(words);
+    public void RebuildWordIndexes(Action<double>? progress = null) => _datastore.RebuildWordIndexes(progress);
     public void StartBasicCountMetric() => _datastore.StartBasicCountMetric();
     public BasicCountMetric EndBasicCountMetric() => _datastore.EndBasicCountMetric();
     public LogChangePage ReadLogChanges(LogChangeQuery query, QueryContext? ctx = null) => _datastore.ReadLogChanges(query, ctx ?? QueryContext);

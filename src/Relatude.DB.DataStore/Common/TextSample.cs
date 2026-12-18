@@ -72,10 +72,10 @@ public class TextSample {
         // first try simple but fast match:
         int matchStart = -1;
         string matchWord = string.Empty;
-        foreach (var term in termSet.Terms) {
-            matchStart = text.IndexOf(term.Word, StringComparison.OrdinalIgnoreCase);
+        foreach (var word in termSet.Terms.SelectMany(t => t.Words)) {
+            matchStart = text.IndexOf(word, StringComparison.OrdinalIgnoreCase);
             if (matchStart > -1) {
-                var length = Math.Min(term.Word.Length, text.Length - matchStart);
+                var length = Math.Min(word.Length, text.Length - matchStart);
                 matchWord = text.Substring(matchStart, length);
                 break;
             }

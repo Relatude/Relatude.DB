@@ -5784,6 +5784,38 @@ keyword side (the vector side gets the plain words):
 Words shorter than the property's `MinWordLength` or longer than its `MaxWordLength` are left out of
 both the index and the search.
 
+### Stop words and replacements
+
+A database can leave words out of its word indexes and its searches (stop words), and have a search
+look for other words than the ones typed (replacements). Both are set on the store, which keeps them
+with its indexes:
+
+```csharp
+var words = SearchWords.Parse(
+    "en: the, and, of\nnb: og, er",       // stop words, a language a line
+    "bike, bicycle\ncolour => color");    // replacements, a rule a line
+db.Datastore.SetSearchWords(words);
+```
+
+- A stop word is neither indexed nor searched for, with or without `*` or `~`: `the boats` finds
+  what `boats` finds. It is found nowhere, in names either, so keep the lists short.
+- A list is a language's (`en`, `nb-NO`), and a line naming no language, or `*`, is every
+  language's. An index of a culture leaves out the lists of its culture's language; the one index a
+  database has otherwise leaves out all of them. A database gets an index per culture with
+  `CultureSensitiveTextIndex`, and a culture-sensitive property has one too.
+- `bike, bicycle` has a search for either word find both. `colour => color` has a search for the
+  first look for the second alone. Replacements change searches only, never what is indexed.
+- Words are in force at once. A stop word added is left out of searches at once and of what is
+  indexed from then on. One taken off stays left out until the word indexes are made again, as they
+  lack it for everything indexed meanwhile: `GetSearchWords().StillLeftOut` lists those.
+- `db.Datastore.RebuildWordIndexes()` makes every word index again from the stored text, with the
+  stop words as they are. Nothing reads or writes while it runs. It takes a callback that is told
+  the share done, from 0 to 1.
+
+`GetSearchWords()` answers the words in force and how the indexes stand to them. A site on
+Relatude.DB.Web keeps the two texts on its installation node
+([The page model](#39-the-page-model)).
+
 ### What actually gets searched
 
 `WhereSearch` and `Search` look in each node's text index:
@@ -10248,6 +10280,13 @@ Two of a site's members are settings for what is built on it. `HtmlEditorStylesh
 a style sheet an editing system shows the site's HTML with; the web layer only keeps it.
 `SubtitleLanguages` lists language codes, such as `"de"` and `"fr"`, that
 [the video player](#the-video-player) offers subtitles in besides the site's own languages.
+
+The installation node (`IInstallation`, one in a database) holds the words of searches:
+`SearchStopWords`, a language a line (`en: the, and`), and `SearchReplacements`, a rule a line
+(`bike, bicycle`), as [Stop words and replacements](#stop-words-and-replacements) reads them. The
+database is given them when the node is saved and when it opens (`InstallationSearchWords.Apply`).
+With no installation node it gets a short list of English and Norwegian stop words
+(`InstallationSearchWords.DefaultStopWords`), which a new installation node holds too.
 
 ### Users and groups
 

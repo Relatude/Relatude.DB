@@ -136,9 +136,11 @@ internal sealed class WordIndexLoader : IDisposable {
         public Exception? Error;
         readonly int _minWordLength;
         readonly int _maxWordLength;
-        public Worker(int minWordLength, int maxWordLength) {
+        readonly SpanStringSet? _stopWords;
+        public Worker(int minWordLength, int maxWordLength, SpanStringSet? stopWords) {
             _minWordLength = minWordLength;
             _maxWordLength = maxWordLength;
+            _stopWords = stopWords;
         }
         public void Run(BlockingCollection<Item[]> queue) {
             foreach (var batch in queue.GetConsumingEnumerable()) {
@@ -151,7 +153,7 @@ internal sealed class WordIndexLoader : IDisposable {
             try { process(item); } catch (Exception err) { Error ??= err; }
         }
         void process(in Item item) {
-            var entries = IndexUtil.CleanToStrings(item.Text, _minWordLength, _maxWordLength, out var wordCount);
+            var entries = IndexUtil.CleanToStrings(item.Text, _minWordLength, _maxWordLength, out var wordCount, _stopWords);
             if (item.Remove) {
                 DocOps.Add(new(item.Seq, item.NodeId, -1));
                 foreach (var kv in entries) postings(kv.Key).AddEvent(item.Seq, item.NodeId, kv.Value, remove: true);
@@ -185,7 +187,7 @@ internal sealed class WordIndexLoader : IDisposable {
         if (workerCount <= 0) workerCount = defaultWorkerCount();
         _workers = new Worker[workerCount];
         _threads = new Thread[workerCount];
-        for (var i = 0; i < workerCount; i++) _workers[i] = new Worker(target.MinWordLength, target.MaxWordLength);
+        for (var i = 0; i < workerCount; i++) _workers[i] = new Worker(target.MinWordLength, target.MaxWordLength, target.Words?.StopWords);
     }
     void startThreads() {
         _threadsStarted = true;

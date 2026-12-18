@@ -6,7 +6,8 @@ using Relatude.DB.Query.Data;
 namespace Relatude.DB.DataStores.Indexes.Trie;
 
 internal class WordIndexTrie : IWordIndex, IWordCountIndex {
-    readonly CharArrayTrie _trie;
+    CharArrayTrie _trie;
+    readonly WordIndexWords? _words;
     long _searchIndexStateId;
     SetRegister _register;
     readonly IIOProvider _io;
@@ -14,8 +15,9 @@ internal class WordIndexTrie : IWordIndex, IWordCountIndex {
     // true whenever the in-memory state may differ from the persisted body; starts true so an
     // index that was never persisted is never re-stamped as if it were (see WriteNewTimestampDueToRewriteHotswap)
     bool _changedSinceLastSave = true;
-    public WordIndexTrie(SetRegister sets, string uniqueKey, string friendlyName, IIOProvider io, int minWordLength, int maxWordLength, bool prefixSearch, bool infixSearch, Action<string, Exception>? logError = null) {
-        _trie = new(minWordLength, maxWordLength, prefixSearch, infixSearch);
+    public WordIndexTrie(SetRegister sets, string uniqueKey, string friendlyName, IIOProvider io, int minWordLength, int maxWordLength, bool prefixSearch, bool infixSearch, Action<string, Exception>? logError = null, WordIndexWords? words = null) {
+        _words = words;
+        _trie = new(minWordLength, maxWordLength, prefixSearch, infixSearch) { Words = words };
         _register = sets;
         UniqueKey = uniqueKey;
         _io = io;
@@ -131,6 +133,17 @@ internal class WordIndexTrie : IWordIndex, IWordCountIndex {
     public bool CanCountWords => true;
     public WordCountSet CountWords(IdSet subset, WordCountOptions options) => _trie.CountWords(subset, options);
     public TimeSpan EstimateCountWordsDuration(WordCountOptions options) => _trie.EstimateCountWordsDuration(options);
+    public SpanStringSet? StopWords => _words?.StopWords;
+    public void Reset() {
+        _loader?.Dispose();
+        _loader = null;
+        var old = _trie;
+        _trie = new(old.MinWordLength, old.MaxWordLength, old.PrefixSearch, old.InfixSearch) { Words = _words };
+        old.Dispose();
+        _changedSinceLastSave = true;
+        PersistedTimestamp = 0;
+        newSetState();
+    }
     public long PersistedTimestamp { get; private set; }
     public void FlagFirstCommit() { }
     public string FriendlyName { get; }

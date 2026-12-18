@@ -150,8 +150,8 @@ export interface MapStyle {
  * The word cloud: which text the words are read from, and how the cloud is drawn from them.
  *
  * The words come out of the property's word index rather than out of its text, so what can be
- * asked for is bounded by what the index kept - stop words and words below the property's minimum
- * length were never stored, and nothing here can bring them back.
+ * asked for is bounded by what the index kept - words below the property's minimum length were
+ * never stored, and nothing here can bring them back. Common words are stored as any other.
  */
 export interface CloudDefinition {
   /** the text property whose words are counted; null until the view has found one */

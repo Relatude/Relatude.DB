@@ -23,6 +23,7 @@ public static class RelatudeWebRenderingExtensions {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<MatcherPolicy, ContentEndpointMatcherPolicy>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStoreInitializer, TemplateStoreInitializer>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStoreInitializer, SiteRootsInitializer>()); // the sites as the URLs' roots
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IStoreOpenHandler, SearchWordsOpenHandler>()); // the installation's stop words
         services.AddHostedService<TemplateCheckService>();
         return web;
     }

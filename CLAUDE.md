@@ -342,3 +342,59 @@ that shape the code:
 - **The license server's side** is Relatude.DB.Services' `Licensing/LicensingContracts.cs` (`UsageReport`,
   `CmsUsageReport`): change both together. It keeps each beat as an entry of its license log `license-usage`,
   which the backoffice's Usage page reads.
+
+## Stop words and search replacements (`SearchWords`)
+
+A database's stop words (by language) and the word replacements of its searches (18 Dec 2026, as the user asked,
+in place of both the fixed English and Norwegian list every index left out until that day and the index's own
+counts deciding). Facts that shape the code (tests: `SearchWordsTests`, `HtmlTextTests`, `WordCountTests` in the CMS
+repository's `Relatude.DB.Tests`, `InstallationSearchWordsTests` in its `Relatude.DB.Web.Tests`):
+
+- **The store keeps the words in force with its index record** (`DataStoreLocal.SearchWords.cs`,
+  `state/indexrecord.json`'s `SearchWords`): it tokenizes while it reads its log at an open, before it can read a
+  node, so it never reads them from one. `IDataStore.GetSearchWords`, `SetSearchWords(SearchWords)` and
+  `RebuildWordIndexes(progress)` (default methods that throw `NotSupported`, forwarded by `DataStoreSession`).
+  With none ever set a database has no stop words: the engine has no list of its own.
+- **`SearchWords`** (`Relatude.DB.DataStore/Common/SearchWords.cs`): `StopWords` by language key (`en`, `nb-no`,
+  `*` for every language) and `Replacements` (rule lines); `Parse(stopWordsText, replacementsText)` reads a
+  language a line (`en: the, and`; a line naming no language is `*`) and a rule a line (`bike, bicycle`: either
+  finds both; `a, b => c`: the first look for the second), words made as the indexes hold them (`Word`, one token of
+  `IndexUtil.Clean`); `AppliesTo(key, cultureCode)` (the code, its language, `*`; `no` is nb and nn; every list for
+  no culture).
+- **An index is told its stop words** (`WordIndexWords`, made per word index by `IndexFactory` through
+  `DataStoreLocal.wordsOfIndex(uniqueKey, cultureId)`, set again by `applyStopWords`): an index of a culture gets
+  the lists of that culture's code as the record holds it (`CultureCodes`, by culture id, as codes are not known
+  while the store opens; refreshed only when the word indexes are made again, a culture made since added), the index
+  of no culture every list. `IndexUtil.Clean`/`CleanToStrings` take the set (`SpanStringSet`) and neither index nor
+  count a stop word; `TextIndex`, `CharArrayTrie` and `WordIndexLoader` pass their index's. `IWordIndex.StopWords`
+  is what a search in that index leaves out: `StringProperty.TermsOf` gives it and the store's replacements to
+  `TermSet.Parse`, which drops a stop word whether or not it carries `*` or `~` (the old list was dropped only from
+  unmarked words, so the CMS's wildcard search for one found nothing).
+- **Index and search must agree, so a word taken off is held.** `SetSearchWords` is in force at once and rebuilds
+  nothing: a word added is left out of searches and of what is indexed from then on (the index keeps its old
+  entries, unused; `AddedSinceRebuild`), and a word taken off stays a stop word (`Held`, by list key;
+  `SearchWordsState.StillLeftOut`) until the word indexes are made again, as they lack it for everything indexed
+  while it was one. A new stop word's stale postings and a memory trie's `Remove` of text tokenized otherwise are
+  why nothing else is sound.
+- **`RebuildWordIndexes`** empties every word index (`IWordIndex.Reset`: `TextIndex.ResetToEmpty`, a new
+  `CharArrayTrie`, the wrapper's queued remove discarded) and fills it from the nodes under the write lock
+  (`fillIndexes`, which reads only text-indexed types for the combined text index), the engines made durable every
+  20,000 nodes so a persisted index's buffer goes to disk, then saves the indexes (`TextIndex` flushes all of an index
+  filled again, as its manifest may claim the timestamp already). The record says `WordIndexesBeingMade` meanwhile:
+  an open that reads it makes the indexes from the log (`rebuildIndexesFromOlderVersion`). A full rebuild from the
+  log clears `Held` too (`resetStateAndIndexes`, not while open). Refused during a revert window.
+- **Replacements are searches' alone**: `SearchTerm.Alternatives` (in `ToString`, which the set cache is keyed by),
+  which both indexes' ranked and unranked searches look up beside the word, each alternative its own variations;
+  `TextSample` marks them.
+- **Relatude.DB.Web sets them from the installation node** (`Web/InstallationSearchWords.cs`):
+  `IInstallation.SearchStopWords` (default `DefaultStopWords`, a short English and Norwegian list) and
+  `SearchReplacements`; `Apply(db)` sets the store's where they differ, called by `SiteRootsPlugin.OnAfter` (a write
+  of the installation node) and `SearchWordsOpenHandler` (an `IStoreOpenHandler` `AddRendering()` adds). With no
+  installation node the defaults are set; `Node(db)` is the node of lowest id, as a database was found with two and
+  a save went to one while the read took the other. The CMS's Settings › Search words edits them.
+- Indexes made while the fixed list was left out are made again from the log at the next open (the index record's
+  version 4, `DataStoreLocal.Cultures.cs`, only where a word index was persisted).
+
+A property write that names revisions (`NodePropertyAction.RevisionIds`, passed by the index tasks and the two
+index-clearing writes alone) goes into those revisions whatever the transaction's context reads
+(`ActionConverter.revisionsNamed`). Tests: `RevisionTextIndexTests` in the CMS repository's `Relatude.DB.Tests`.

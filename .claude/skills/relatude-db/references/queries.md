@@ -195,6 +195,10 @@ QueryOfSearch<T, T> Search(
     int? maxHitsEvaluated = null);
 ```
 
+### Stop words and replacements
+
+`db.Datastore.SetSearchWords(SearchWords.Parse(stopWords, replacements))` sets the words a database leaves out of its word indexes and searches, and the words a search looks for in place of the ones typed; the store keeps them with its indexes. Stop words are a language a line (`"en: the, and\nnb: og, er"`, a line naming no language is every language's): neither indexed nor searched for, with or without `*` or `~`, and found nowhere, names included. An index of a culture leaves out its language's lists, the one index a database has otherwise all of them. Replacements are a rule a line: `bike, bicycle` has either find both, `colour => color` has the first look for the second; searches only. A stop word added is in force at once; one taken off stays left out until `db.Datastore.RebuildWordIndexes()` has made the word indexes again from the stored text (`GetSearchWords().StillLeftOut` lists them). A site on Relatude.DB.Web sets them from its installation node (`IInstallation.SearchStopWords`, `SearchReplacements`).
+
 ### `MatchesSearch` — search as a predicate, scoped to one property
 
 `WhereSearch` and `Search` both go against the node's **combined** text index, so they answer "this term is somewhere in this node". When you need "this term is in *this* property", use `MatchesSearch` inside a `Where` lambda. It searches that one property's own word index, blended with its semantic index when it has one.

@@ -112,7 +112,11 @@ public interface IArticle : IPage {
   which decide what "/" shows. `HtmlEditorStylesheet` names a design file (a path from the top of a CMS's design
   library) an HTML editor shows the site's content with, and `SubtitleLanguages` the language codes ("de", "fr") the
   video player offers subtitles in besides the site's own languages. `IInstallation`, one node in a database, names the `DefaultSite`; it is settings and no
-  page (`[Node(NoPreview = true, NoCultures = true, NoRevisions = true)]`). `IBlocks` is the
+  page (`[Node(NoPreview = true, NoCultures = true, NoRevisions = true)]`). It also holds the words of searches:
+  `SearchStopWords`, a language a line (`en: the, and`), left out of the text index and of searches, and
+  `SearchReplacements`, a rule a line (`bike, bicycle` has either find both, `colour => color` the first look for the
+  second). The database is given them when the node is saved and when it opens (`InstallationSearchWords.Apply`); with
+  no installation node it gets a short English and Norwegian list (`InstallationSearchWords.DefaultStopWords`). `IBlocks` is the
   base of block types, the inner nodes a page lists in an embedded property.
 - `ITemplate` and its kinds, `IRazorViewTemplate`, `IMvcControllerTemplate` and `IRazorPageTemplate`, are templates as
   data: a page may name one.
