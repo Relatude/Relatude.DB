@@ -550,6 +550,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         if (_state == DataStoreState.Open) {
             _fileConversionEngine.ClearTempFolder();
             _scheduler.Start();
+            FollowLinkIndexSetting(atOpen: true); // queues what the link index lacks, the first time and after a change of the model
             warmIndexesInBackground();
             History.Start(); // the change history's reader, which does nothing while history is off
         }

@@ -23,7 +23,7 @@ public class SemanticIndexTaskRunner(IDataStore db, AIEngine ai) : TaskRunner<Se
     public override async Task ExecuteAsync(Batch<SemanticIndexTask> batch, TaskLogger? taskLogger) {
         var ids = batch.Tasks.Select(t => t.NodeId).ToArray();
         var extracts = db.GetTextExtract(ids, TextIndexType.SemanticTextSearch);
-        var texts = extracts.Select(t => t.Text).ToArray();
+        var texts = extracts.Select(t => t.Text ?? string.Empty).ToArray();
         var vectors = await ai.GetEmbeddingsAsync(texts);
         if(extracts.Length != vectors.Count) {
             throw new Exception($"Expected the same number of vectors as extracts. Extracts: {extracts.Length}, Vectors: {vectors.Count}");

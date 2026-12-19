@@ -81,10 +81,9 @@ internal class ActionConverter {
     }
     // naming an index property among the ones not to regenerate is how an update says it leaves the indexes alone
     static readonly Guid[] _keepIndexes = [NodeConstants.SystemTextIndexPropertyId];
-    // an update writing the index properties alone, as the text and semantic indexing tasks do: what they hold is made
+    // an update writing the index properties alone (the text, the vector, the links), as the indexing tasks do: what they hold is made
     // from the node's values, so the write changes neither its address nor its content links
-    static bool writesOnlyIndexes(Guid[]? written) => written is { Length: > 0 }
-        && written.All(p => p == NodeConstants.SystemTextIndexPropertyId || p == NodeConstants.SystemVectorIndexPropertyId);
+    static bool writesOnlyIndexes(Guid[]? written) => written is { Length: > 0 } && written.All(NodeConstants.IsIndexProperty);
     // A node of its own may not be of an abstract type, which no node is of, nor of an inner node type, whose nodes live
     // inside other nodes' embedded properties (NodeTypeModel.IsAbstract, IsInnerNode). Checked where a node of the type
     // is made - an insert, or a change to the type - so nodes stored before the type was marked can still be updated.

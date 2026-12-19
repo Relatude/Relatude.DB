@@ -360,7 +360,80 @@ export interface NodeView {
   address: string | null;
   createdUtc: string;
   changedUtc: string;
+  /** the revision the form reads and writes; null for a node without revisions */
+  revisionId: string | null;
+  revisionType: string | null;
+  cultureCode: string | null;
   properties: PropertyView[];
+}
+
+// ---- revisions and cultures ----
+
+export type RevisionType =
+  | "Published"
+  | "PublishOverride"
+  | "Archived"
+  | "Binned"
+  | "Preliminary"
+  | "AwaitingPublicationApproval"
+  | "AwaitingArchiveApproval"
+  | "AwaitingDeleteApproval";
+
+export interface RevisionView {
+  /** null for the one version of a node without revisions */
+  revisionId: string | null;
+  type: RevisionType;
+  cultureId: string | null;
+  cultureCode: string | null;
+  cultureName: string | null;
+  name: string;
+  changedUtc: string;
+  releaseUtc: string | null;
+  expireUtc: string | null;
+  /** published, released and not expired: what readers of its culture read */
+  live: boolean;
+}
+
+export interface CultureView {
+  id: string;
+  code: string;
+  name: string;
+  nativeName: string | null;
+}
+
+export interface RevisionsView {
+  enabled: boolean;
+  /** users, groups, collections and cultures are one version always */
+  mayHaveRevisions: boolean;
+  /** the type's hints for an editing interface (NoRevisions, NoCultures); the store refuses nothing by them */
+  noRevisions: boolean;
+  noCultures: boolean;
+  /** whether the data model has the culture type (ISystemCulture), without which a database has no cultures */
+  culturesAvailable: boolean;
+  /** the revision a read that names none gets */
+  picked: string | null;
+  revisions: RevisionView[];
+  cultures: CultureView[];
+}
+
+export function fetchRevisions(storeId: string, id: string): Promise<RevisionsView> {
+  return send<RevisionsView>("query.revisions", { storeId, id });
+}
+
+export type RevisionAction = "enable" | "disable" | "create" | "publish" | "type" | "culture" | "nodeCulture" | "delete";
+
+/** One change to a node's revisions. cultureCode: null keeps the source's culture (create), "" is none. Answers the revision to have open after. */
+export function revisionAction(
+  storeId: string,
+  id: string,
+  action: RevisionAction,
+  options: { revisionId?: string | null; type?: RevisionType; cultureCode?: string | null } = {},
+): Promise<{ revisionId: string | null }> {
+  return send("query.revisionAction", { storeId, id, action, ...options });
+}
+
+export function addCulture(storeId: string, code: string): Promise<CultureView> {
+  return send<CultureView>("query.addCulture", { storeId, code });
 }
 
 // ---- the node's meta and history (the other two tabs of the editor) ----
@@ -412,13 +485,13 @@ export interface NodeMetaView {
 /** The meta values that can be written here; the names are the store's own. */
 export type MetaKey = "CollectionId" | "ReadAccess" | "EditAccess" | "EditViewAccess" | "PublishAccess" | "Deleted" | "ReleaseUtc" | "ExpireUtc";
 
-export function fetchNodeMeta(storeId: string, id: string): Promise<NodeMetaView> {
-  return send<NodeMetaView>("query.nodeMeta", { storeId, id });
+export function fetchNodeMeta(storeId: string, id: string, revisionId?: string | null): Promise<NodeMetaView> {
+  return send<NodeMetaView>("query.nodeMeta", { storeId, id, revisionId });
 }
 
 /** Writes the meta values that changed: guids as text (empty or null = unspecified), dates as ISO text in UTC (null = none). */
-export function saveNodeMeta(storeId: string, id: string, values: Partial<Record<MetaKey, string | boolean | null>>): Promise<{ changed: number }> {
-  return send<{ changed: number }>("query.saveMeta", { storeId, id, values });
+export function saveNodeMeta(storeId: string, id: string, values: Partial<Record<MetaKey, string | boolean | null>>, revisionId?: string | null): Promise<{ changed: number }> {
+  return send<{ changed: number }>("query.saveMeta", { storeId, id, values, revisionId });
 }
 
 export interface VersionValue {
@@ -461,8 +534,8 @@ export interface NodeHistory {
   mayHaveMore: boolean;
 }
 
-export function fetchNodeVersions(storeId: string, id: string, maxCount = 50): Promise<NodeHistory> {
-  return send<NodeHistory>("query.nodeVersions", { storeId, id, maxCount });
+export function fetchNodeVersions(storeId: string, id: string, maxCount = 50, revisionId?: string | null): Promise<NodeHistory> {
+  return send<NodeHistory>("query.nodeVersions", { storeId, id, maxCount, revisionId });
 }
 
 /**
@@ -470,8 +543,8 @@ export function fetchNodeVersions(storeId: string, id: string, maxCount = 50): P
  * rewind: the restore appears in the history above what it replaced, so it can itself be undone.
  * `timestamp` is the row's own, as text - it is UTC ticks, past what a javascript number holds.
  */
-export function restoreNodeVersion(storeId: string, id: string, timestamp: string, maxCount = 50): Promise<{ changed: number }> {
-  return send<{ changed: number }>("query.restoreVersion", { storeId, id, timestamp, maxCount });
+export function restoreNodeVersion(storeId: string, id: string, timestamp: string, maxCount = 50, revisionId?: string | null): Promise<{ changed: number }> {
+  return send<{ changed: number }>("query.restoreVersion", { storeId, id, timestamp, maxCount, revisionId });
 }
 
 /**
@@ -479,8 +552,9 @@ export function restoreNodeVersion(storeId: string, id: string, timestamp: strin
  * file leaves the old one in the store, and only removing one deletes it - a file that has gone
  * answers 404 with what happened rather than saving something broken.
  */
-export function versionFileUrl(storeId: string, id: string, timestamp: string, propertyId: string, maxCount = 50): string {
+export function versionFileUrl(storeId: string, id: string, timestamp: string, propertyId: string, maxCount = 50, revisionId?: string | null): string {
   const query = new URLSearchParams({ storeId, id, t: timestamp, p: propertyId, max: String(maxCount) });
+  if (revisionId) query.set("r", revisionId);
   return `${adminBase}/ui/version-file?${query}`;
 }
 
@@ -514,8 +588,9 @@ export function commitNodeFile(
   uploadId: string,
   fileName: string,
   size: number,
+  revisionId?: string | null,
 ): Promise<FileValueView> {
-  return send<FileValueView>("query.fileCommit", { storeId, id, propertyId, uploadId, fileName, size });
+  return send<FileValueView>("query.fileCommit", { storeId, id, propertyId, uploadId, fileName, size, revisionId });
 }
 
 /**
@@ -523,8 +598,8 @@ export function commitNodeFile(
  * leaves the old file for the storage page's redundant-file sweep - this deletes the bytes, so the
  * form asks before calling it.
  */
-export function clearNodeFile(storeId: string, id: string, propertyId: string): Promise<{ cleared: boolean }> {
-  return send<{ cleared: boolean }>("query.fileClear", { storeId, id, propertyId });
+export function clearNodeFile(storeId: string, id: string, propertyId: string, revisionId?: string | null): Promise<{ cleared: boolean }> {
+  return send<{ cleared: boolean }>("query.fileClear", { storeId, id, propertyId, revisionId });
 }
 
 // ---- the pivot view: the same search, summarized as groups x measures ----
@@ -1145,8 +1220,8 @@ export function runSearch(request: SearchRequest, signal?: AbortSignal): Promise
   return send<SearchResult>("query.search", request, signal);
 }
 
-export function fetchNode(storeId: string, id: string): Promise<NodeView> {
-  return send<NodeView>("query.node", { storeId, id });
+export function fetchNode(storeId: string, id: string, revisionId?: string | null): Promise<NodeView> {
+  return send<NodeView>("query.node", { storeId, id, revisionId });
 }
 
 /**
@@ -1178,8 +1253,9 @@ export function saveNode(
   id: string,
   values: Record<string, unknown>,
   relations: Record<string, string[]> = {},
+  revisionId?: string | null,
 ): Promise<{ changed: number }> {
-  return send<{ changed: number }>("query.save", { storeId, id, values, relations });
+  return send<{ changed: number }>("query.save", { storeId, id, values, relations, revisionId });
 }
 
 /**
@@ -1216,8 +1292,9 @@ export function saveEmbedded(
   id: string,
   propertyId: string,
   nodes: { id: string | null; typeId: string; values: Record<string, unknown> }[],
+  revisionId?: string | null,
 ): Promise<{ count: number }> {
-  return send("query.saveEmbedded", { storeId, id, propertyId, nodes });
+  return send("query.saveEmbedded", { storeId, id, propertyId, nodes, revisionId });
 }
 
 export function lookupNodes(storeId: string, typeIds: string[], text: string, take = 20): Promise<NodeRef[]> {

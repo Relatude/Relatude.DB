@@ -325,6 +325,14 @@ db.Insert(r);
   another address), a redirect from the old address to the page is made, with the addresses below it
   (`Origin = RedirectOrigin.Auto`). It is taken away again when a page takes that address, and with the page when the
   page is deleted for good. `ConfigureRedirects(o => o.Capture = false)` turns it off.
+- **An address made from a name steps past a redirect.** While a page's address follows its name (its AutoAddress
+  mark), the store never gives it an address a redirect is at: a page named "News" where `/news` redirects elsewhere
+  gets `news-2`, so the old address goes on leading where it did. It is checked after each write of the page and
+  before a version is published. An address given by hand, with the mark off, is kept as given, and the page then
+  takes the redirect's place. Only a redirect at the address itself counts, not a pattern or one of an address
+  above, nor one that is turned off or leads to the page itself. `Redirects.Of(db).HeldFor(nodeId, address)` says
+  which redirect an address would take the place of. `ConfigureRedirects(o => o.AutoAddressesAvoid = false)` turns
+  it off.
 - **Looking one up** is a read by an indexed key behind a filter in memory that says at once when an address has no
   redirect, so a site with a million of them answers an unknown address in a few microseconds.
 

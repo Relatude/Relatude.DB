@@ -187,6 +187,7 @@ internal class Scheduler {
         if (_stopped || _db.State != DataStoreState.Open) return;
         try {
             applySpeedSettingIfChanged();
+            _db.FollowLinkIndexSetting();
             _taskDequeueTimer?.Change(Timeout.Infinite, Timeout.Infinite); // stop it...
             var actionsSinceLastDequeue = _db.GetNoPrimitiveActionsSinceStartup() - _actionCountAtCompletionOfTaskDequeue;
             _actionCountAtCompletionOfTaskDequeue = _db.GetNoPrimitiveActionsSinceStartup();

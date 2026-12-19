@@ -1103,6 +1103,10 @@ public static class SettingsCatalog {
                             Help = "Gives the search index a copy per culture, so a search in a culture finds the words of the version its readers read, falling back as they do. Off, the search index holds one version of each node: the one a reader of no culture reads. It costs a copy of the search index per culture. The semantic index stays one. Changing it makes the search indexes again at the next open.",
                         },
                         new() {
+                            Path = "LocalSettings.EnableLinkIndex", Label = "Index links", Applies = SettingApplies.Live,
+                            Help = "Keeps an index of what every published version links to, in its reference properties and in its HTML and Markdown: other nodes, their files, and URLs. It answers what links to a node or an address, and the query methods WhereLinksTo and WhereLinksToUrl. The links are read in the background by the text indexing task, and a node is written again only when its links changed. Turned on, every node that can hold a link is queued. Turned off, nothing more is read and what is indexed stays; the job clear-links empties it.",
+                        },
+                        new() {
                             Path = "LocalSettings.EnableSemanticIndexByDefault", Label = "Semantic index by default",
                             Help = "Embeds indexed text with the AI provider so queries can match by meaning as well as by word. It needs a working AI provider below, and every indexed value costs an embedding call.",
                         },

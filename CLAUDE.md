@@ -183,6 +183,22 @@ package and changing a few calls. Facts that shape the code:
     `Taken` (Auto redirects at an address a page now has are deleted) and, for a deleted node, `Gone`. `Options.Capture`
     and `CaptureWhen(store)` turn it off; `Redirects.Writing` keeps its own writes from capturing. Its `OnAfter`
     swallows every exception. A move made as two transactions (the relation removed, then added) leaves no redirect.
+  - **Auto addresses step past redirects** (`RedirectOptions.AutoAddressesAvoid`, on; 19 Dec 2026). Nothing in the
+    engine knows of redirects, and the URL manager's uniqueness check is not told whether an address is auto, so it is
+    done around the write: the capture plugin's `OnAfter` calls `Redirects.StepPast(node)` first (before `Taken`, which
+    would delete the site's own redirect at the address), and its `OnBefore` calls it for a revision action, so a draft
+    published steps past a redirect made at its address since. The plugin is relevant while either capture or this is
+    on. `AvoidFor` reads the version each language's URL is made of (`RevisionUtil.UrlRevision` over `GetRevisions`,
+    which gives a node without revisions as one revision of id Guid.Empty), takes those with the AutoAddress mark whose
+    URL (`aboveOf` + address, read with `Unpublished().CultureFallbacks()`) has a redirect by the address itself
+    (`HeldAt`: host, site and every-site keys; not patterns, addresses above, disabled ones or one to the node itself),
+    and `freeFrom` tries `-2`, `-3`… (200 at most) for one neither a redirect nor a page has, the store's own number
+    left off first. The write is a `NodePropertyAction` of the address naming the revision (`RevisionIds`), so it goes
+    into the draft whatever the context reads, with the mark left on. The engine's `followName` leaves an address alone
+    while the name's slug is unchanged, so the number stays. A live page without revisions whose address follows its
+    name is at the redirect's address for the moment between the two writes. `HeldFor(node, address, free)` and
+    `AvoidedBy(node)` are what an editing interface asks. Addresses given by `SetAddresses` to copies are stepped too,
+    a node at a time.
   - Measured in memory, Release: a million redirects inserted in 10.6 s; a hit 54 µs, a miss 3.4 µs.
 - **The video player** (`Web/VideoPlayer.cs`, `Web/VideoScript.cs`, `Web/Video/video.js` embedded as `video/video.js`;
   `VideoPlayerTests` in the CMS repository's `Relatude.DB.Web.Tests`). A page holds `<relatude-video src="file URL" …>`
@@ -388,6 +404,44 @@ that shape the code:
   `CmsUsageReport`): change both together. It keeps each beat as an entry of its license log `license-usage`,
   which the backoffice's Usage page reads. A column added later goes in its `UsageColumnsAddedLater` too, which
   `LicenseLog.AddLaterColumns` adds to a log made before it, as its service logs are otherwise only created when missing.
+
+## The link index (`DataStoreLocal.Links.cs`, `LinkExtractor`)
+
+Which nodes and addresses each published version links to, for "what links to this" (18 Dec 2026, from
+`plans/link-index.md` in the CMS repository; the manual's chapter 23, *What links to a node*). Facts that shape the
+code (tests: `LinkIndexTests` in the CMS repository's `Relatude.DB.Tests`):
+
+- **Two internal base properties of every type**, `_linkNodes` (`NodeConstants.SystemLinkNodesPropertyId`, a Guid
+  array) and `_linkUrls` (`SystemLinkUrlsPropertyId`, a string array), indexed and culture sensitive as any array
+  property, `Internal` so history, the CMS's JSON, GraphQL and the admin UI pass over them. So the index follows the
+  log, reverts and rewrites with nothing of its own. Adding them made every database read its log from the
+  beginning once at its next open (two new indexes).
+- **Made by the text indexing task** (`TextIndexTask`, `GetTextExtract`'s `LinkNodes`/`LinkUrls`), in the same
+  system write as the search text, so of published versions alone and a moment behind the log; with instant text
+  indexing they are set at commit (`SetLinksAtCommit`). A type with a property that can hold a link and no text
+  index queues the task at every write too (`Utils.evalIndexing`'s `linkIndex`). The task writes the values only
+  where they changed (`linksToWrite`), an ordinary update carries them over (`ForceTypeValidateValuesAndCopyMissing`),
+  and they are index properties wherever those are told apart (`NodeConstants.IsIndexProperty`: no change time, no
+  second text task, not a difference between two versions).
+- **`LinkExtractor`** (`Version` 1) reads a version: `Reference` and `References` values, and in HTML and Markdown
+  properties the `href`, `src`, `poster` and `srcset` attributes, Markdown links, autolinks and definitions, and any
+  loose `rdb:` token; inner nodes at any depth (a type bears links when it or an inner type it embeds does). A stored
+  link is resolved to its node (`TryParseContentLink`, an int key to its Guid); an address is kept normalized
+  (`LinkUrl.Normalize`: scheme and host lower-cased, no fragment, 2000 characters at most; anchors and `data:`,
+  `blob:`, `javascript:` addresses none). The node itself is no target of its own.
+- **What was indexed how** is in the index record (`IndexRecord.LinkIndex`: the extractor's version and, by type,
+  its link-bearing properties). `syncLinkIndex` (at open, and when `SettingsLocal.EnableLinkIndex` changes, which the
+  scheduler's round notices) queues the nodes of every type whose properties differ from the record: all of them the
+  first time, a type whose property became HTML, and after the index was off. Raise `LinkExtractor.Version` when what
+  it reads changes.
+- **Reads**: `IDataStore.GetLinksFrom(id, ctx, revisionId?)` (extracted from the version the context reads, or the
+  one named, a draft too), `GetLinkSources(nodeId | url, ctx)` (the union over the property's indexes of every
+  culture, as a culture's index holds what its readers read, filtered by the context's readable ids),
+  `GetLinkedNodeIds`, `GetLinkedUrls(prefix, skip, take)`, `GetLinkIndexStatus`, `ReIndexLinks`, `ClearIndexedLinks`,
+  `IsOwnUrl`; default methods that answer nothing in a remote store. `NodeStore.Links` is the C# face of them, and
+  `WhereLinksTo(nodeId)` / `WhereLinksToUrl(url)` the query methods (`WhereLinksToMethod`; the text form takes the
+  id as a string), which keep the query's order.
+- **Not in it**: relations, drafts, plain strings that hold an address, CSS `url()`, and what a template writes.
 
 ## Stop words and search replacements (`SearchWords`)
 

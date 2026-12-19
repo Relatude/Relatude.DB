@@ -4475,6 +4475,10 @@ who changed what and when, see [§16.2](#162-the-databases-change-history).
   ([§12.1](#121-every-setting-in-relatudedbjson)) to keep a second log that survives rewrites.
 - **Relations are not versioned.** The relation properties of a version read the store as it is now.
 - **Deleted nodes have no history**, and inserting the same id again starts a new one.
+- **A node with revisions** is read as the store's context reads it. A context that selects a revision
+  ([Revisions](#revisions)) gets that revision's own versions, followed by its id while its type
+  changes, from when it was made; the revision revisions were turned on with also gets the node's
+  versions from before. A write that changed only the node's other revisions is not one of them.
 
 ### 16.1 Reverting the database to an earlier point
 
@@ -5943,6 +5947,51 @@ var soldOut = db.Get<IVenue>(venueId).Events
                 .Take(5)
                 .Execute();
 ```
+
+### What links to a node: the link index
+
+A relation can be asked from either end. A reference cannot, and neither can a link in a text. For
+those the database keeps a **link index**: for every published version of a node, the nodes it points
+at through `Reference` and `References` properties and through the links, pictures and players of its
+HTML and Markdown properties (inner nodes' too), and the addresses it links to.
+
+```csharp
+// The articles whose published versions link to a page, by a reference or in their text
+var linking = db.Query<IArticle>().WhereLinksTo(pageId).Execute();
+
+// The same for an address
+var citing = db.Query<IArticle>().WhereLinksToUrl("https://example.com/report").Execute();
+
+// Ids alone, of any type, and what a node itself links to
+Guid[] sources = db.Links.To(pageId);
+NodeLink[] links = db.Links.From(articleId);
+foreach (var link in links) {
+    // link.Kind: Reference, Link (an <a>) or Source (a picture or player)
+    // link.Node: the node it points at, or link.Url: the address
+    // link.PropertyId and link.Path: where in the node it is
+}
+```
+
+`WhereLinksTo` combines with every other filter, and in the query language it is
+`WhereLinksTo("<node id>")` and `WhereLinksToUrl("<address>")`. `db.Links.Urls()` lists the distinct
+addresses linked to with how many nodes link to each, and `db.Links.TargetNodes()` the nodes linked to.
+
+What to know about it:
+
+- **Published versions only**, as with the search index. `db.Links.To` does not count a link that is
+  only in a draft. `db.Links.From(id, revisionId)` reads a version itself, a draft too, so what a draft
+  links to can still be asked.
+- **Made with the search text**, by the same background task, so it is a moment behind a write.
+  `db.Links.Status.Queued` says how much is waiting. Where a type's text is indexed at once
+  (`InstantTextIndexing`), so are its links.
+- **A link in a text is found by id** when it is a stored link (`rdb:…`, which the database writes for
+  the site's own addresses), so renaming the target changes nothing. Any other address is kept as
+  written, without its fragment, lower-cased in scheme and host.
+- **Read access holds**: the sources answered are those the query's context reads.
+- **Relations are not in it**. They have their own index and `WhereRelates`.
+- `EnableLinkIndex` in the database's settings (*Index links*, on unless turned off) turns it off and
+  on while the database runs. The jobs `reindex-links` and `clear-links` read every node again and
+  empty it.
 
 ---
 
@@ -10639,6 +10688,26 @@ it:
 If the page is renamed back, the redirect is taken away, since a page is at the address again. A
 redirect to a page that is deleted for good goes with the page.
 
+An address the store makes from a page's name never takes a redirect's place. While a page's address
+follows its name, a name that gives an address a redirect is at gets a number after it:
+
+```text
+/news              redirects to /latest
+a new page "News"  gets the address news-2, at /news-2
+```
+
+The old address goes on leading where it did. This is checked after each write of the page, and once
+more before a version of it is published. An address you give by hand is kept as you gave it: the
+page is then at the address, and the redirect there is no longer used. Only a redirect at the address
+itself counts, not a pattern, not a redirect of an address above it, and not one that is turned off
+or that leads to the page itself.
+
+```csharp
+// the redirect an address would take the place of, where the page is in the tree
+var held = Redirects.Of(db)!.HeldFor(page.Id, "news");
+if (held != null) Console.WriteLine($"{held.Url} redirects to {held.Redirect.ToUrl}");
+```
+
 Make one by hand for an address the site never had, such as one from an older system:
 
 ```csharp
@@ -10707,8 +10776,9 @@ builder.Services.AddSingleton<IRedirectSource, LegacyArticles>();
 ```
 
 `ConfigureRedirects` on the builder sets the options: `Enabled` (off, no request is redirected),
-`Capture` (off, a page that moves leaves no redirect) and `MaxHops` (how many redirects may follow
-each other, 8).
+`Capture` (off, a page that moves leaves no redirect), `AutoAddressesAvoid` (off, an address made
+from a name may take a redirect's address) and `MaxHops` (how many redirects may follow each other,
+8).
 
 ## 41. Answering a request
 

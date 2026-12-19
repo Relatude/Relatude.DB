@@ -79,6 +79,9 @@ internal sealed class RedirectKeyPlugin : NodeTransactionPlugin<IRedirect> {
 /// addresses readers find it at are read before the write and after it, and where they differ the old one is
 /// redirected to the node (<see cref="Redirects.Moved"/>), which covers the pages below it too. A page that takes an
 /// address has the site's own redirects from that address taken away, and a node deleted takes the redirects to it.
+/// An address the store made from the page's name is first moved off one a redirect is at
+/// (<see cref="RedirectOptions.AutoAddressesAvoid"/>, <see cref="Redirects.StepPast"/>): after the write, and before
+/// a version is published.
 /// </summary>
 internal sealed class RedirectCapturePlugin : INodeTransactionPlugin {
     public NodeStore Database { get; set; } = null!;
@@ -91,7 +94,9 @@ internal sealed class RedirectCapturePlugin : INodeTransactionPlugin {
     HashSet<Guid> types => _types ??= Database.Datamodel.NodeTypesByFullName.TryGetValue(typeof(IPage).FullName!, out var page) ? [.. page.ThisAndDescendingTypes.Keys] : [];
     Guid tree => _tree ??= Database.Mapper.GetRelationId<RTree>();
 
-    bool on => !Redirects.Writing && Redirects.Of(Database) is { Options: { Capture: true } options } && options.CaptureWhen?.Invoke(Database) != false;
+    bool captures => Redirects.Of(Database) is { Options: { Capture: true } options } && options.CaptureWhen?.Invoke(Database) != false;
+    bool avoids => Redirects.Of(Database) is { Options: { Enabled: true, AutoAddressesAvoid: true } };
+    bool on => !Redirects.Writing && (captures || avoids);
     static bool touchesAddress(NodePropertyAction p) => p.PropertyIds.Any(addressProperties.Contains);
     static bool changesWhere(NodeAction n) => n.Operation is not (NodeOperation.InsertOrFail or NodeOperation.InsertIfNotExists or NodeOperation.ReIndex);
 
@@ -137,6 +142,9 @@ internal sealed class RedirectCapturePlugin : INodeTransactionPlugin {
         try {
             var node = guidOf(id);
             if (node == Guid.Empty) return;
+            // a draft about to be published may sit at an address a redirect was given since: it steps past it first
+            if (action is NodeRevisionAction) Redirects.Of(Database)?.StepPast(node);
+            if (!captures) return;
             var urls = Redirects.PageUrls(Database, new NodeKey(node));
             if (urls.Count == 0) return; // readers find it nowhere: nothing to redirect from
             var site = SiteRoots.Registered(Database)?.SiteOfNode(Database, node) ?? Guid.Empty;
@@ -163,10 +171,14 @@ internal sealed class RedirectCapturePlugin : INodeTransactionPlugin {
                 }
             }
             if (node == Guid.Empty) return;
+            var capturing = captures;
             if (resultingOperation == ResultingOperation.DeleteNode) {
-                redirects.Gone(node);
+                if (capturing) redirects.Gone(node);
                 return;
             }
+            // first, so an address made from the name is off a redirect's before the site's own redirects there are taken away
+            redirects.StepPast(node);
+            if (!capturing) return;
             var after = Redirects.PageUrls(Database, new NodeKey(node));
             foreach (var was in before?.Urls ?? []) {
                 if (after.FirstOrDefault(a => a.CultureId == was.CultureId) is { } now && !same(now.Url, was.Url)) redirects.Moved(node, before!.Site, was.CultureId, was.Url);

@@ -222,7 +222,7 @@ public class Brand : IName {
 |---|---|---|---|
 | Identity | none — owned by parent | target is an independent node | both sides independent |
 | Direction | n/a | one-way | bidirectional, automatic |
-| Reverse lookup | n/a | no | **yes, indexed** |
+| Reverse lookup | n/a | by the link index (`db.Links.To`, `WhereLinksTo`), published versions | **yes, indexed** |
 | Traversable (`Traverse`, `ShortestPath`) | no | no | **yes** |
 | Filter by target | no | yes, with `Indexed = true` | yes, `WhereRelates` |
 | Order preserved | yes | `References<T>`: yes | **yes, per side** — reorder with the `MoveRelation…` family |
@@ -282,6 +282,24 @@ For a many-to-many relation **each side is ordered independently** — reorderin
 ### The reference enumeration trap
 
 `Reference<T>` and `References<T>` both implement `IEnumerable<T>`, but **`foreach` only yields preloaded data**. Without `.Preload(...)` in the query, the loop silently yields nothing. Use `.Get()` / `.TryGet(out …)` for lazy access, and `foreach` only after a preload. This is deliberate: it makes accidental N+1 loads impossible. (A relation's `Many` side *does* load lazily in `foreach` — the trap is references only.)
+
+### What links to a node: the link index
+
+A reference has no reverse end, and a link in a text has none either. The database keeps a **link index** for
+both: for every published version, the nodes it points at by `Reference`/`References` properties and by the links,
+pictures and players of its HTML and Markdown (inner nodes' too), and the addresses it links to.
+
+```csharp
+db.Query<IArticle>().WhereLinksTo(pageId).Execute();                 // who links to a node
+db.Query<IArticle>().WhereLinksToUrl("https://example.com/a").Execute(); // who links to an address
+Guid[] sources = db.Links.To(pageId);       // ids alone, of any type
+NodeLink[] links = db.Links.From(articleId); // what a node links to: Kind, Node or Url, PropertyId, Path
+```
+
+Published versions only, like the search index (`db.Links.From(id, revisionId)` reads a draft itself); made by the
+text indexing task, so a moment behind a write (`db.Links.Status.Queued`); read access holds; relations are not in
+it. In the query language: `WhereLinksTo("<id>")`, `WhereLinksToUrl("<address>")`. The setting `EnableLinkIndex`
+(on by default) turns it off.
 
 ## Writing data
 

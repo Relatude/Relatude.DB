@@ -8,8 +8,9 @@ import { Loading } from "./Loading";
 type Edits = Partial<Record<MetaKey, string | boolean | null>>;
 
 /**
- * The meta of one node: not what it says, but who may see it, when it is live, and which revision
- * and culture it is. Same form as the properties, same rule - only what was touched is written.
+ * The meta of one node, or of the revision the form has open: not what it says, but who may see it,
+ * when it is live, and which revision and culture it is. Same form as the properties, same rule -
+ * only what was touched is written.
  *
  * The access values are groups. Most nodes leave them unspecified and inherit: from the type's
  * default, then from the database's, and that is what the filter applies when a query runs. So
@@ -17,10 +18,10 @@ type Edits = Partial<Record<MetaKey, string | boolean | null>>;
  * inherited "Everyone" and an explicit one look the same to a query but not to the person who has
  * to decide whether to change it.
  *
- * Culture and revision key identify the revision rather than describe it and are not editable here;
- * neither are the two audit guids, which are the application's to write.
+ * Culture and revision type are changed in the revision bar above the tabs, not here; the two audit
+ * guids are the application's to write.
  */
-export function NodeMetaTab({ storeId, nodeId, onSaved }: { storeId: string; nodeId: string; onSaved?: () => void }) {
+export function NodeMetaTab({ storeId, nodeId, revisionId, onSaved }: { storeId: string; nodeId: string; revisionId?: string | null; onSaved?: () => void }) {
   const [meta, setMeta] = useState<NodeMetaView | null>(null);
   const [edits, setEdits] = useState<Edits>({});
   const [error, setError] = useState<string | null>(null);
@@ -28,14 +29,14 @@ export function NodeMetaTab({ storeId, nodeId, onSaved }: { storeId: string; nod
   const [saved, setSaved] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    fetchNodeMeta(storeId, nodeId)
+    fetchNodeMeta(storeId, nodeId, revisionId)
       .then((m) => {
         setMeta(m);
         setEdits({});
         setError(null);
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  }, [storeId, nodeId]);
+  }, [storeId, nodeId, revisionId]);
   useEffect(load, [load]);
 
   const dirty = Object.keys(edits).length;
@@ -56,7 +57,7 @@ export function NodeMetaTab({ storeId, nodeId, onSaved }: { storeId: string; nod
     if (!meta || dirty === 0) return;
     setSaving(true);
     try {
-      const result = await saveNodeMeta(storeId, nodeId, edits);
+      const result = await saveNodeMeta(storeId, nodeId, edits, revisionId);
       setSaved(result.changed === 0 ? "Nothing changed." : `Saved ${formatCount(result.changed)} ${result.changed === 1 ? "value" : "values"}.`);
       load();
       onSaved?.();

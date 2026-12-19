@@ -16,14 +16,24 @@ public sealed partial class DataStoreLocal : IDataStore {
             List<TextExtract> extracts = [];
             foreach (var node in nodes) {
                 if (node is NodeData nd) {
-                    extracts.Add(new(nd.__Id, getExtract(nd, indexType), null));
+                    add(nd, null);
                 } else if (node is NodeDataRevisions nr) {
                     foreach (var revision in nr.Revisions) {
-                        if (revision.RevisionType == RevisionType.Published) {
-                            extracts.Add(new(nr.__Id, getExtract(revision, indexType), revision.RevisionId)); // the container has no values
-                        }
+                        if (revision.RevisionType == RevisionType.Published) add(revision, revision.RevisionId); // the container has no values
                     }
                 }
+            }
+            // the search text of a text indexed type, and with it the version's links where they changed: a version
+            // with nothing to write gives no extract
+            void add(INodeData version, Guid? revisionId) {
+                if (indexType != TextIndexType.PlainTextSearch) {
+                    extracts.Add(new(version.__Id, getExtract(version, indexType), revisionId));
+                    return;
+                }
+                var text = _definition.Datamodel.NodeTypes[version.NodeType].TextIndex == true ? getExtract(version, indexType) : null;
+                linksToWrite(version, out var linkNodes, out var linkUrls);
+                if (text == null && linkNodes == null && linkUrls == null) return;
+                extracts.Add(new(version.__Id, text, revisionId) { LinkNodes = linkNodes, LinkUrls = linkUrls });
             }
             return extracts.ToArray();
         } finally {

@@ -22,10 +22,18 @@ public class TextIndexTaskRunner(IDataStore db) : TaskRunner<TextIndexTask> {
         var ids = batch.Tasks.Select(t => t.NodeId).ToArray();
         var extracts = db.GetTextExtract(ids, TextIndexType.PlainTextSearch);
         var t = new TransactionData { SystemWrite = true };
+        // one write a version, of what the extract holds: its text, and its links where they changed
         foreach (var extract in extracts) {
-            t.ForceUpdateProperty(extract.NodeId, NodeConstants.SystemTextIndexPropertyId, extract.RevisionId, extract.Text);
+            List<Guid> written = [];
+            List<object> values = [];
+            if (extract.Text != null) { written.Add(NodeConstants.SystemTextIndexPropertyId); values.Add(extract.Text); }
+            if (extract.LinkNodes != null) { written.Add(NodeConstants.SystemLinkNodesPropertyId); values.Add(extract.LinkNodes); }
+            if (extract.LinkUrls != null) { written.Add(NodeConstants.SystemLinkUrlsPropertyId); values.Add(extract.LinkUrls); }
+            if (written.Count == 0) continue;
+            t.Add(new NodePropertyAction(NodePropertyOperation.ForceUpdate, null, null, [extract.NodeId],
+                extract.RevisionId is { } revision ? [revision] : null, [.. written], [.. values]));
         }
-        db.Execute(t);
+        if (t.Actions.Count > 0) db.Execute(t);
     }
     public override bool DeleteOnSuccess => true;
     public override TimeSpan GetMaximumAgeInQueueAfterExecution() => TimeSpan.FromHours(1);

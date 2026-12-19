@@ -468,6 +468,16 @@ internal sealed class QueryStringBuilder {
         _sb.Append(include.ToStringLiteral());
         _sb.Append(')');
     }
+    internal void WhereLinksTo(Guid nodeId) {
+        _sb.Append(".WhereLinksTo(");
+        _sb.Append(nodeId.ToStringLiteral());
+        _sb.Append(')');
+    }
+    internal void WhereLinksToUrl(string url) {
+        _sb.Append(".WhereLinksToUrl(");
+        _sb.Append(url.ToStringLiteral());
+        _sb.Append(')');
+    }
     internal void WherePublishedIn(string? cultureCode, bool has) {
         _sb.Append(".WherePublishedIn(");
         _sb.Append(cultureCode == null ? "null" : cultureCode.ToStringLiteral());

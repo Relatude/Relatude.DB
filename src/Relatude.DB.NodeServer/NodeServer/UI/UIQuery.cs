@@ -32,7 +32,7 @@ namespace Relatude.DB.NodeServer.UI;
 /// database whose model exists only as json has no compiled classes to map to, and this page has to
 /// work there too.
 /// </summary>
-sealed class UIQuery {
+sealed partial class UIQuery {
     // what a facet rail can show before it becomes a scroll of its own; "show all" raises it per facet
     const int maxFacetValues = 24;
     const int maxFacetValuesExpanded = 500;
@@ -93,6 +93,9 @@ sealed class UIQuery {
         commands.Register("query.fileCommit", async ctx => await fileCommit(ctx.Payload<FileCommitPayload>()));
         commands.Register("query.fileClear", async ctx => await fileClear(ctx.Payload<FileClearPayload>()));
         commands.Register("query.restoreVersion", async ctx => await restoreVersion(ctx.Payload<RestoreVersionPayload>()));
+        commands.Register("query.revisions", ctx => revisions(ctx.Payload<RevisionsPayload>()));
+        commands.Register("query.revisionAction", async ctx => await revisionAction(ctx.Payload<RevisionActionPayload>()));
+        commands.Register("query.addCulture", ctx => addCulture(ctx.Payload<AddCulturePayload>()));
     }
 
     // Reading and writing as an administrator: hidden and unpublished nodes are part of what this
@@ -558,13 +561,14 @@ sealed class UIQuery {
     async Task<object> restoreVersion(RestoreVersionPayload p) {
         var s = store(p.StoreId);
         var dm = s.Datastore.Datamodel;
-        if (!s.Datastore.TryGet(p.Id, out var current, adminContext)) throw new Exception("Node not found. ");
+        var ctx = contextOf(s, p.Id, p.RevisionId);
+        if (!s.Datastore.TryGet(p.Id, out var current, ctx)) throw new Exception("Node not found. ");
         if (!dm.NodeTypes.TryGetValue(current.NodeType, out var type)) throw new Exception("The node has a type that is not in the current data model. ");
         if (!long.TryParse(p.Timestamp, CultureInfo.InvariantCulture, out var timestamp)) throw new Exception("Not a version timestamp. ");
-        var version = findVersion(s, p.Id, timestamp, p.MaxCount);
+        var version = findVersion(s, p.Id, timestamp, p.MaxCount, ctx);
         var old = version.Node;
         if (old.NodeType != current.NodeType) throw new Exception("That version is of another node type and cannot be restored onto this node. ");
-        var transaction = s.CreateTransaction();
+        var transaction = writerOf(s, ctx).CreateTransaction();
         var changed = 0;
         foreach (var property in type.AllProperties.Values) {
             if (property.Internal || property is RelationPropertyModel) continue;
@@ -590,7 +594,7 @@ sealed class UIQuery {
         restoreMeta(nameof(IInnerNodeMeta.ReleaseUtc), meta.ReleaseUtc, currentMeta.ReleaseUtc);
         restoreMeta(nameof(IInnerNodeMeta.ExpireUtc), meta.ExpireUtc, currentMeta.ExpireUtc);
         if (metaValues.Count > 0) {
-            if (current is NodeDataRevision rev) transaction.UpdateMeta(p.Id, rev.RevisionId, [.. metaValues]);
+            if (current is NodeDataRevision rev && rev.RevisionId != Guid.Empty) transaction.UpdateMeta(p.Id, rev.RevisionId, [.. metaValues]);
             else transaction.UpdateMeta(p.Id, [.. metaValues]);
             changed += metaValues.Count;
         }
@@ -604,8 +608,8 @@ sealed class UIQuery {
     /// history walks it, so a version the form is showing can always be found again; one that has
     /// fallen off the end of the chain since (a log rewrite) cannot, and says so.
     /// </summary>
-    static NodeVersionData findVersion(NodeStore s, Guid nodeId, long timestamp, int maxCount) {
-        var versions = s.Datastore.FindOlderVersions(nodeId, Math.Clamp(maxCount, 1, 500), adminContext);
+    static NodeVersionData findVersion(NodeStore s, Guid nodeId, long timestamp, int maxCount, QueryContext? ctx = null) {
+        var versions = s.Datastore.FindOlderVersions(nodeId, Math.Clamp(maxCount, 1, 500), ctx ?? adminContext);
         foreach (var version in versions) {
             if (version.Timestamp == timestamp) return version;
         }
@@ -617,12 +621,12 @@ sealed class UIQuery {
     /// in the store, so this is usually still there; one that was removed, or swept up as redundant,
     /// is not, and answers 404 rather than a broken file.
     /// </summary>
-    internal async Task<IResult> WriteVersionFile(HttpContext http, Guid storeId, Guid id, long timestamp, Guid propertyId, int maxCount) {
+    internal async Task<IResult> WriteVersionFile(HttpContext http, Guid storeId, Guid id, long timestamp, Guid propertyId, int maxCount, Guid? revisionId = null) {
         var s = store(storeId);
         if (!s.Datastore.Datamodel.Properties.TryGetValue(propertyId, out var property) || property is not FilePropertyModel) {
             return Results.Json(new { error = "That property is not a file. " }, RelatudeDBJsonOptions.Default, statusCode: 400);
         }
-        var version = findVersion(s, id, timestamp, maxCount);
+        var version = findVersion(s, id, timestamp, maxCount, contextOf(s, id, revisionId));
         if (!version.Node.TryGetValue(propertyId, out var value) || value is not FileValue file || file.IsEmpty) {
             return Results.Json(new { error = "That version held no file on this property. " }, RelatudeDBJsonOptions.Default, statusCode: 404);
         }
@@ -867,8 +871,9 @@ sealed class UIQuery {
     object node(NodePayload p) {
         var s = store(p.StoreId);
         var dm = s.Datastore.Datamodel;
-        if (!s.Datastore.TryGet(p.Id, out var n, adminContext)) throw new Exception("Node not found. ");
+        if (!s.Datastore.TryGet(p.Id, out var n, contextOf(s, p.Id, p.RevisionId))) throw new Exception("Node not found. ");
         if (!dm.NodeTypes.TryGetValue(n.NodeType, out var type)) throw new Exception("The node has a type that is not in the current data model. ");
+        var revision = n as NodeDataRevision;
         var properties = type.AllProperties.Values
             .Where(property => !property.Internal)
             .OrderBy(property => property is RelationPropertyModel ? 1 : 0) // relations last: they are lists, not fields
@@ -885,6 +890,11 @@ sealed class UIQuery {
             n.Address,
             CreatedUtc = n.CreatedUtc,
             ChangedUtc = n.ChangedUtc,
+            RevisionId = revision != null && revision.RevisionId != Guid.Empty ? revision.RevisionId.ToString() : null,
+            RevisionType = revision != null && revision.RevisionId != Guid.Empty ? revision.RevisionType.ToString() : null,
+            CultureCode = n.Meta?.CultureId is Guid culture && culture != Guid.Empty
+                ? (s.Datastore.TryGet(culture, out var c, adminContext) && c.TryGetValue(NodeConstants.NativeCulturePropertyCultureCode, out var code) ? code as string : null) ?? culture.ToString()
+                : null,
             Properties = properties,
         };
     }
@@ -929,7 +939,7 @@ sealed class UIQuery {
     object nodeMeta(NodePayload p) {
         var s = store(p.StoreId);
         var dm = s.Datastore.Datamodel;
-        if (!s.Datastore.TryGet(p.Id, out var n, adminContext)) throw new Exception("Node not found. ");
+        if (!s.Datastore.TryGet(p.Id, out var n, contextOf(s, p.Id, p.RevisionId))) throw new Exception("Node not found. ");
         dm.NodeTypes.TryGetValue(n.NodeType, out var type);
         var meta = n.Meta ?? IInnerNodeMeta.Empty;
         var settings = _server.Containers.TryGetValue(p.StoreId, out var c) ? c.Settings.LocalSettings : null;
@@ -945,8 +955,8 @@ sealed class UIQuery {
             n.ChangedUtc,
             // an empty meta is not stored at all - the most common case, and worth saying
             Stored = n.Meta != null,
-            HasRevisions = n is NodeDataRevision,
-            RevisionId = n is NodeDataRevision rev ? rev.RevisionId.ToString() : null,
+            HasRevisions = n is NodeDataRevision { RevisionId: var revisionId } && revisionId != Guid.Empty,
+            RevisionId = n is NodeDataRevision rev && rev.RevisionId != Guid.Empty ? rev.RevisionId.ToString() : null,
             RevisionType = n.RevisionType.ToString(),
             n.RevisionKey,
             Culture = idView(s, meta.CultureId),
@@ -1007,7 +1017,7 @@ sealed class UIQuery {
     /// </summary>
     object saveMeta(SaveMetaPayload p) {
         var s = store(p.StoreId);
-        if (!s.Datastore.TryGet(p.Id, out var n, adminContext)) throw new Exception("Node not found. ");
+        if (!s.Datastore.TryGet(p.Id, out var n, contextOf(s, p.Id, p.RevisionId))) throw new Exception("Node not found. ");
         var values = new List<KeyValuePair<string, object>>();
         foreach (var (key, json) in p.Values ?? []) {
             object value = key switch {
@@ -1020,7 +1030,7 @@ sealed class UIQuery {
             values.Add(new(key, value));
         }
         if (values.Count == 0) return new { Changed = 0 };
-        if (n is NodeDataRevision rev) s.UpdateMeta(p.Id, rev.RevisionId, [.. values]);
+        if (n is NodeDataRevision rev && rev.RevisionId != Guid.Empty) s.UpdateMeta(p.Id, rev.RevisionId, [.. values]);
         else s.UpdateMeta(p.Id, [.. values]);
         return new { Changed = values.Count };
     }
@@ -1052,9 +1062,10 @@ sealed class UIQuery {
     object nodeVersions(VersionsPayload p) {
         var s = store(p.StoreId);
         var dm = s.Datastore.Datamodel;
-        if (!s.Datastore.TryGet(p.Id, out var current, adminContext)) throw new Exception("Node not found. ");
+        var ctx = contextOf(s, p.Id, p.RevisionId);
+        if (!s.Datastore.TryGet(p.Id, out var current, ctx)) throw new Exception("Node not found. ");
         var maxCount = Math.Clamp(p.MaxCount, 1, 500);
-        var versions = s.Datastore.FindOlderVersions(p.Id, maxCount, adminContext);
+        var versions = s.Datastore.FindOlderVersions(p.Id, maxCount, ctx);
         var rows = new List<object> { versionRow(dm, current, versions.Length > 0 ? versions[0].Node : null, null) };
         for (var i = 0; i < versions.Length; i++) {
             rows.Add(versionRow(dm, versions[i].Node, i + 1 < versions.Length ? versions[i + 1].Node : null, versions[i]));
@@ -1546,7 +1557,8 @@ sealed class UIQuery {
             throw new Exception("Property is not a file. ");
         }
         if (property.Internal) throw new Exception("Property " + property.CodeName + " is maintained by the database. ");
-        if (!s.Datastore.TryGet(p.Id, out var n, adminContext)) throw new Exception("Node not found. ");
+        var ctx = contextOf(s, p.Id, p.RevisionId);
+        if (!s.Datastore.TryGet(p.Id, out var n, ctx)) throw new Exception("Node not found. ");
         if (!dm.NodeTypes.TryGetValue(n.NodeType, out var type) || !type.AllProperties.ContainsKey(p.PropertyId)) {
             throw new Exception("The node has no property with id " + p.PropertyId + ". ");
         }
@@ -1555,7 +1567,7 @@ sealed class UIQuery {
         try {
             var staged = io.GetFileSizeOrZeroIfUnknown(temp);
             if (staged != p.Size) throw new Exception($"The upload holds {staged.To1000N()} bytes, {p.Size.To1000N()} were expected. ");
-            var fileValue = await s.FileUploadAsync(p.Id, p.PropertyId, io, temp, fileNameOf(p.FileName));
+            var fileValue = await writerOf(s, ctx).FileUploadAsync(p.Id, p.PropertyId, io, temp, fileNameOf(p.FileName));
             return fileView(fileValue, new PropertyPath(p.Id, p.PropertyId));
         } finally {
             try { io.DeleteFileIfItExists(temp); } catch { } // the bytes are in the store by now
@@ -1576,11 +1588,12 @@ sealed class UIQuery {
             throw new Exception("Property is not a file. ");
         }
         if (property.Internal) throw new Exception("Property " + property.CodeName + " is maintained by the database. ");
-        if (!s.Datastore.TryGet(p.Id, out var n, adminContext)) throw new Exception("Node not found. ");
+        var ctx = contextOf(s, p.Id, p.RevisionId);
+        if (!s.Datastore.TryGet(p.Id, out var n, ctx)) throw new Exception("Node not found. ");
         if (!dm.NodeTypes.TryGetValue(n.NodeType, out var type) || !type.AllProperties.ContainsKey(p.PropertyId)) {
             throw new Exception("The node has no property with id " + p.PropertyId + ". ");
         }
-        await s.FileDeleteAsync(p.Id, p.PropertyId);
+        await writerOf(s, ctx).FileDeleteAsync(p.Id, p.PropertyId);
         return new { Cleared = true };
     }
 
@@ -1602,7 +1615,7 @@ sealed class UIQuery {
 
     // ---- saving the form ----
 
-    async Task<object> save(SavePayload p) => await saveNodes(p.StoreId, [p.Id], p.Values, p.Relations);
+    async Task<object> save(SavePayload p) => await saveNodes(p.StoreId, [p.Id], p.Values, p.Relations, p.RevisionId);
 
     /// <summary>
     /// The same fields written to several nodes at once: what the form does when it has a selection
@@ -1618,13 +1631,15 @@ sealed class UIQuery {
         return await saveNodes(p.StoreId, (p.Ids ?? []).Distinct().ToArray(), p.Values, p.Relations);
     }
 
-    async Task<object> saveNodes(Guid storeId, Guid[] ids, Dictionary<string, JsonElement>? values, Dictionary<string, Guid[]>? relations) {
+    async Task<object> saveNodes(Guid storeId, Guid[] ids, Dictionary<string, JsonElement>? values, Dictionary<string, Guid[]>? relations, Guid? revisionId = null) {
         var s = store(storeId);
         var dm = s.Datastore.Datamodel;
-        var transaction = s.CreateTransaction();
+        // a revision is one node's: the form names one only with a single node open
+        var ctx = ids.Length == 1 ? contextOf(s, ids[0], revisionId) : adminContext;
+        var transaction = writerOf(s, ctx).CreateTransaction();
         var changed = 0;
         foreach (var id in ids) {
-            if (!s.Datastore.TryGet(id, out var n, adminContext)) throw new Exception("Node not found. ");
+            if (!s.Datastore.TryGet(id, out var n, ctx)) throw new Exception("Node not found. ");
             if (!dm.NodeTypes.TryGetValue(n.NodeType, out var type)) throw new Exception("The node has a type that is not in the current data model. ");
             foreach (var pair in values ?? []) {
                 var property = editableProperty(type, pair.Key);
@@ -1771,7 +1786,8 @@ sealed class UIQuery {
     async Task<object> saveEmbedded(SaveEmbeddedPayload p) {
         var s = store(p.StoreId);
         var dm = s.Datastore.Datamodel;
-        if (!s.Datastore.TryGet(p.Id, out var n, adminContext)) throw new Exception("Node not found. ");
+        var ctx = contextOf(s, p.Id, p.RevisionId);
+        if (!s.Datastore.TryGet(p.Id, out var n, ctx)) throw new Exception("Node not found. ");
         if (!dm.NodeTypes.TryGetValue(n.NodeType, out var type)) throw new Exception("The node has a type that is not in the current data model. ");
         if (editableProperty(type, p.PropertyId.ToString()) is not EmbeddedPropertyModel embedded)
             throw new Exception("Property " + p.PropertyId + " is not an embedded property. ");
@@ -1797,7 +1813,7 @@ sealed class UIQuery {
         }
         var map = embedded.CreateInnerNodeDataMap(new PropertyPath(p.Id, embedded.Id), nodes);
         map.ValidateUniqueKeys();
-        var transaction = s.CreateTransaction();
+        var transaction = writerOf(s, ctx).CreateTransaction();
         transaction.UpdateProperty(p.Id, embedded.Id, map);
         await transaction.ExecuteAsync();
         return new { Count = nodes.Count };
@@ -3168,7 +3184,7 @@ sealed class UIQuery {
     sealed class PictureUnavailable : Exception { }
 
     sealed record StorePayload(Guid StoreId);
-    sealed record NodePayload(Guid StoreId, Guid Id);
+    sealed record NodePayload(Guid StoreId, Guid Id, Guid? RevisionId = null);
     /// <summary>
     /// A set of nodes, by guid or - for a selection made in one of the pictures, which knows nodes by
     /// the id the store addresses them with - as int32 little-endian bytes. Whichever is given.
@@ -3229,7 +3245,7 @@ sealed class UIQuery {
         // "type": the selected type's own properties; anything else: its subtypes' too
         string? PropertyScope = null);
     internal sealed record ColumnsPayload(Guid StoreId, Guid? TypeId);
-    sealed record SavePayload(Guid StoreId, Guid Id, Dictionary<string, JsonElement>? Values, Dictionary<string, Guid[]>? Relations);
+    sealed record SavePayload(Guid StoreId, Guid Id, Dictionary<string, JsonElement>? Values, Dictionary<string, Guid[]>? Relations, Guid? RevisionId = null);
     sealed record SaveManyPayload(Guid StoreId, Guid[]? Ids, Dictionary<string, JsonElement>? Values, Dictionary<string, Guid[]>? Relations, byte[]? IntIds = null);
     /// <summary>
     /// The nodes to work out what is held in common by (see common): a list of ids in either shape,
@@ -3241,18 +3257,18 @@ sealed class UIQuery {
     sealed record SaveAllPayload(Guid StoreId, SearchPayload? Search, Dictionary<string, JsonElement>? Values, Dictionary<string, Guid[]>? Relations);
     sealed record CreatePayload(Guid StoreId, Guid TypeId);
     sealed record InnerNodePayload(Guid? Id, Guid TypeId, Dictionary<string, JsonElement>? Values);
-    sealed record SaveEmbeddedPayload(Guid StoreId, Guid Id, Guid PropertyId, InnerNodePayload[]? Nodes);
-    sealed record SaveMetaPayload(Guid StoreId, Guid Id, Dictionary<string, JsonElement>? Values);
-    sealed record VersionsPayload(Guid StoreId, Guid Id, int MaxCount = 50);
+    sealed record SaveEmbeddedPayload(Guid StoreId, Guid Id, Guid PropertyId, InnerNodePayload[]? Nodes, Guid? RevisionId = null);
+    sealed record SaveMetaPayload(Guid StoreId, Guid Id, Dictionary<string, JsonElement>? Values, Guid? RevisionId = null);
+    sealed record VersionsPayload(Guid StoreId, Guid Id, int MaxCount = 50, Guid? RevisionId = null);
     sealed record LookupPayload(Guid StoreId, Guid[]? TypeIds, string? Text, int Take = 20);
     sealed record FileTargetPayload(Guid StoreId, Guid PropertyId);
     /// <summary>UploadId names the staged temp file; Size is what the client believes it sent.</summary>
-    sealed record FileCommitPayload(Guid StoreId, Guid Id, Guid PropertyId, Guid UploadId, string? FileName, long Size);
-    sealed record FileClearPayload(Guid StoreId, Guid Id, Guid PropertyId);
+    sealed record FileCommitPayload(Guid StoreId, Guid Id, Guid PropertyId, Guid UploadId, string? FileName, long Size, Guid? RevisionId = null);
+    sealed record FileClearPayload(Guid StoreId, Guid Id, Guid PropertyId, Guid? RevisionId = null);
     /// <summary>
     /// Timestamp names the version in the log; MaxCount is how far the form has walked the chain.
     /// The timestamp travels as TEXT: it is UTC ticks, far past what a javascript number holds
     /// exactly, and the history sends it as text for the same reason.
     /// </summary>
-    sealed record RestoreVersionPayload(Guid StoreId, Guid Id, string? Timestamp, int MaxCount = 50);
+    sealed record RestoreVersionPayload(Guid StoreId, Guid Id, string? Timestamp, int MaxCount = 50, Guid? RevisionId = null);
 }

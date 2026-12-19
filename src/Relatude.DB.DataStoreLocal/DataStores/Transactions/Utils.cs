@@ -58,6 +58,12 @@ internal static class Utils {
             foreach (var prop in allProps.Values) {
                 if (prop.PropertyType != PropertyType.Relation && prop.Id != NodeConstants.SystemTextIndexPropertyId && prop.Id != NodeConstants.SystemVectorIndexPropertyId
                     && !NodeConstants.IsNodeDateProperty(prop.Id)) { // the node's own dates are on the record, never among its values
+                    if (NodeConstants.IsLinkIndexProperty(prop.Id)) {
+                        // the links indexed are kept until the indexing task has read the node again, which then writes
+                        // them only if they changed; never a default, so a node without links stores nothing
+                        if (!node.Contains(prop.Id) && oldNode.TryGetValue(prop.Id, out var links)) node.Add(prop.Id, links);
+                        continue;
+                    }
                     if (!node.Contains(prop.Id)) {
                         // a property being reset is not copied: it gets the default, as one the node never held
                         if ((reset == null || !reset.Contains(prop.Id)) && oldNode.TryGetValue(prop.Id, out var oldValue)) {
@@ -80,37 +86,38 @@ internal static class Utils {
         var grows = oldNode == null || !oldNode.TryGetValue(prop.Id, out var oldValue) || count > limited.CountOf(oldValue);
         if (grows) throw ConstraintMessages.TooMany(prop, count, limited.MaxCount);
     }
-    static void evalIndexing(DataStoreLocal db, Guid[]? omit, Guid nodeTypeId, out bool textIndex, out bool vectorIndex, out bool instantTextIndexing) {
-        var isUpdateOfAnyIndexProp = omit != null && (omit.Contains(NodeConstants.SystemTextIndexPropertyId) ||
-            omit.Contains(NodeConstants.SystemVectorIndexPropertyId));
+    // linkIndex: the node's links are indexed, by the text indexing task or, where the text is made at commit, with it
+    static void evalIndexing(DataStoreLocal db, Guid[]? omit, Guid nodeTypeId, out bool textIndex, out bool vectorIndex, out bool instantTextIndexing, out bool linkIndex) {
+        var isUpdateOfAnyIndexProp = omit != null && omit.Any(NodeConstants.IsIndexProperty);
         if (isUpdateOfAnyIndexProp) {
             instantTextIndexing = false;
             textIndex = false;
             vectorIndex = false;
+            linkIndex = false;
             return; // no indexing needed, as we are updating the index properties
         }
         var nodeType = db._definition.Datamodel.NodeTypes[nodeTypeId];
         textIndex = nodeType.TextIndex!.Value;
         vectorIndex = db._ai != null && nodeType.SemanticIndex!.Value;
         instantTextIndexing = textIndex && nodeType.InstantTextIndexing!.Value && !vectorIndex; // allow instant text indexing only if no vector indexing is enabled
+        linkIndex = db.IndexesLinksOf(nodeTypeId);
     }
     public static void EnsureOrQueueIndex(DataStoreLocal db, INodeData node, Guid[]? omit, List<KeyValuePair<TaskData, string?>> newTasks) {
-        evalIndexing(db, omit, node.NodeType, out var textIndex, out var vectorIndex, out var instantTextIndexing);
-        if (!textIndex && !vectorIndex) return; // no indexing needed
-        if (textIndex) {
-            if (instantTextIndexing) {
-                var text = UtilsText.GetTextExtract(db, node);
-                node.AddOrUpdate(NodeConstants.SystemTextIndexPropertyId, text);
-            } else {
-                newTasks.Add(new(new TextIndexTask(node.__Id), null));
-            }
+        evalIndexing(db, omit, node.NodeType, out var textIndex, out var vectorIndex, out var instantTextIndexing, out var linkIndex);
+        if (!textIndex && !vectorIndex && !linkIndex) return; // no indexing needed
+        if (instantTextIndexing) {
+            var text = UtilsText.GetTextExtract(db, node);
+            node.AddOrUpdate(NodeConstants.SystemTextIndexPropertyId, text);
+            if (linkIndex) db.SetLinksAtCommit(node);
+        } else if (textIndex || linkIndex) {
+            newTasks.Add(new(new TextIndexTask(node.__Id), null)); // one task makes both
         }
         if (vectorIndex) newTasks.Add(new(new SemanticIndexTask(node.__Id), null));
     }
     public static void QueueIndexing(DataStoreLocal db, int nodeId, Guid nodeTypeId, Guid[]? omit, List<KeyValuePair<TaskData, string?>> newTasks) {
-        evalIndexing(db, omit, nodeTypeId, out var textIndex, out var vectorIndex, out _);
-        if (!textIndex && !vectorIndex) return; // no indexing needed
-        if (textIndex) newTasks.Add(new(new TextIndexTask(nodeId), null));
+        evalIndexing(db, omit, nodeTypeId, out var textIndex, out var vectorIndex, out _, out var linkIndex);
+        if (!textIndex && !vectorIndex && !linkIndex) return; // no indexing needed
+        if (textIndex || linkIndex) newTasks.Add(new(new TextIndexTask(nodeId), null));
         if (vectorIndex) newTasks.Add(new(new SemanticIndexTask(nodeId), null));
     }
     public static bool AreDifferentIgnoringGeneratedPropsAndMeta(INodeData node1, INodeData node2, Definition dm) {
@@ -121,21 +128,22 @@ internal static class Utils {
         //var count1 = node1.Contains(NodeConstants.SystemTextIndexPropertyId) ? node1.ValueCount - 1 : node1.ValueCount;
         //var count2 = node2.Contains(NodeConstants.SystemTextIndexPropertyId) ? node2.ValueCount - 1 : node2.ValueCount;
         var count1 = node1.ValueCount;
-        if (node1.Contains(NodeConstants.SystemTextIndexPropertyId)) count1--;
-        if (node1.Contains(NodeConstants.SystemVectorIndexPropertyId)) count1--;
         var count2 = node2.ValueCount;
-        if (node2.Contains(NodeConstants.SystemTextIndexPropertyId)) count2--;
-        if (node2.Contains(NodeConstants.SystemVectorIndexPropertyId)) count2--;
+        foreach (var generated in _generated) {
+            if (node1.Contains(generated)) count1--;
+            if (node2.Contains(generated)) count2--;
+        }
         if (count1 != count2) return true; // different number of properties, so different node
         foreach (var kv in node1.Values) {
-            if (kv.PropertyId == NodeConstants.SystemTextIndexPropertyId) continue; // ignore text index, it is always different
-            if (kv.PropertyId == NodeConstants.SystemVectorIndexPropertyId) continue; // ignore vector index, it is always different
+            if (NodeConstants.IsIndexProperty(kv.PropertyId)) continue; // made of the other values: the text, the vector and the links indexed
             if (!node2.TryGetValue(kv.PropertyId, out var oldValue)) return true; // property missing
             var propDef = dm.Properties[kv.PropertyId];
             if (!propDef.AreValuesEqual(kv.Value, oldValue)) return true; // value different            
         }
         return false;
     }
+    static readonly Guid[] _generated = [NodeConstants.SystemTextIndexPropertyId, NodeConstants.SystemVectorIndexPropertyId,
+        NodeConstants.SystemLinkNodesPropertyId, NodeConstants.SystemLinkUrlsPropertyId];
     internal static NodeDataRevisions CreateNewRevisionsNodeWithUpdatedValues(NodeDataRevisions orginialMainNode, NodeDataRevision newRev, NodeType typeDef, bool transformValues, Guid[]? reset = null) {
 
         // find old revision

@@ -20,4 +20,15 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         var ids = has ? _def.Sets.Difference(_ids, without) : without;
         return new NodeCollectionData(_db, _ctx, _metrics, ids, _nodeType, _includeBranches) { _ordered = _ordered };
     }
+    /// <summary>The nodes of the collection that link to the node, or to the URL, in any language: from the link index, in the collection's order.</summary>
+    public IStoreNodeDataCollection WhereLinksTo(Guid? nodeId, string? url) {
+        var sources = nodeId is { } id
+            ? _db.sourcesOf<DataStores.Indexes.IGuidArrayIndex, Guid>(NodeConstants.SystemLinkNodesPropertyId, id, _ids)
+            : Common.LinkUrl.Normalize(url) is { } normalized
+                ? _db.sourcesOf<DataStores.Indexes.IStringArrayIndex, string>(NodeConstants.SystemLinkUrlsPropertyId, normalized, _ids)
+                : DataStores.Sets.IdSet.Empty;
+        // as in WherePublishedIn: two differences keep the collection's order
+        var ids = _def.Sets.Difference(_ids, _def.Sets.Difference(_ids, sources));
+        return new NodeCollectionData(_db, _ctx, _metrics, ids, _nodeType, _includeBranches) { _ordered = _ordered };
+    }
 }

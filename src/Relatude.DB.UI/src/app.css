@@ -10830,6 +10830,49 @@ body.pg-resizing {
   border-bottom: 1px solid var(--border);
 }
 
+/* which version of one node the form has open: the cultures it is in, its versions, and what can be done with them */
+.node-revisions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.node-revisions .select {
+  width: auto;
+  max-width: 280px;
+}
+.node-revisions .node-revisions-status {
+  max-width: 120px;
+}
+
+.node-revisions.stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.node-revisions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.node-revisions-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+
+.setting-badge.live {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
 .node-editor-note {
   padding: 8px 12px;
   font-size: 12px;

@@ -21,13 +21,17 @@ import {
   deleteNodes,
   fetchAllIds,
   fetchCommon,
+  fetchNode,
   fetchNodes,
+  fetchRevisions,
   fileUploadTarget,
   lookupNodes,
   saveEmbedded,
   saveAll,
+  saveNode,
   saveNodes,
   type CommonSurvey,
+  type RevisionsView,
   type EditorKind,
   type GeoValue,
   type PasswordChange,
@@ -52,6 +56,7 @@ import { formatBytes, formatCount, formatTime } from "../format";
 import { FilePreview } from "./MediaPreview";
 import { NodeMetaTab } from "./NodeMetaTab";
 import { NodeHistoryTab } from "./NodeHistoryTab";
+import { NodeRevisionBar, revisionLabel } from "./NodeRevisionBar";
 import { Loading } from "./Loading";
 
 type EditorTab = "properties" | "meta" | "history";
@@ -180,6 +185,10 @@ export function NodeEditor({
    * always did.
    */
   const [combined, setCombined] = useState(false);
+  /** the revision of a single node the form reads, by its RevisionId; null reads the one the store picks */
+  const revisionRef = useRef<string | null>(null);
+  const [revisions, setRevisions] = useState<RevisionsView | null>(null);
+  const [revisionPass, setRevisionPass] = useState(0);
 
   /** how many nodes are selected: the ids there are, or what the query said it matched */
   const count = selectionCount(selection);
@@ -221,7 +230,9 @@ export function NodeEditor({
     // a selection sitting on its summary reads nothing at all (see combined), and a query selection
     // reads nothing until the sample of it has arrived
     if (!showFormRef.current || readRef.current === null) return;
-    fetchNodes(storeId, readRef.current)
+    const guid = guidRef.current;
+    const reading = revisionRef.current && guid && countRef.current === 1 ? fetchNode(storeId, guid, revisionRef.current).then((n) => [n]) : fetchNodes(storeId, readRef.current);
+    reading
       .then((list) => {
         if (list.length === 0) throw new Error(countRef.current === 1 ? "Node not found." : "None of the selected nodes could be read.");
         setNodes(list);
@@ -238,6 +249,30 @@ export function NodeEditor({
   readRef.current = read;
   const countRef = useRef(count);
   countRef.current = count;
+  // the guid of the one node open, which a read of one of its revisions is by
+  const guidRef = useRef<string | null>(null);
+  guidRef.current = !multi && nodes?.length === 1 ? nodes[0].id : null;
+
+  const singleId = !multi && nodes?.length === 1 ? nodes[0].id : null;
+  useEffect(() => {
+    if (!singleId) {
+      setRevisions(null);
+      return;
+    }
+    let live = true;
+    fetchRevisions(storeId, singleId)
+      .then((view) => live && setRevisions(view))
+      .catch(() => live && setRevisions(null));
+    return () => {
+      live = false;
+    };
+  }, [storeId, singleId, revisionPass]);
+
+  function openRevision(id: string | null) {
+    revisionRef.current = id;
+    setSaved(null);
+    reload();
+  }
 
   // the sample has arrived (or the ids changed under an open form): read what it names
   useEffect(() => {
@@ -277,6 +312,7 @@ export function NodeEditor({
     setValues({});
     setTargets({});
     setPass((n) => n + 1); // what the selection agrees on is a question about values that just changed
+    setRevisionPass((n) => n + 1);
     load();
   }
 
@@ -287,6 +323,9 @@ export function NodeEditor({
   useEffect(() => {
     const before = previous.current;
     previous.current = idsKey;
+    if (selection.kind === "query" || before !== idsKey) {
+      revisionRef.current = null;
+    }
     if (selection.kind === "query") {
       // the whole result: a fresh decision about what to do with it, and nothing read yet
       setValues({});
@@ -403,7 +442,9 @@ export function NodeEditor({
           ? request
             ? await saveAll(storeId, request, editedValues, relations)
             : { changed: 0 }
-          : await saveNodes(storeId, selection.ids, editedValues, relations);
+          : !multi && nodes[0].revisionId
+            ? await saveNode(storeId, nodes[0].id, editedValues, relations, nodes[0].revisionId)
+            : await saveNodes(storeId, selection.ids, editedValues, relations);
       setSaved(
         result.changed === 0
           ? "Nothing changed."
@@ -589,6 +630,12 @@ export function NodeEditor({
               · id {node.id} · #{node.intId}
               {node.address ? " · " + node.address : ""}
             </span>
+            {(node.revisionType || node.cultureCode) && (
+              <span className="muted">
+                {node.revisionType ? revisionLabel(node.revisionType).toLowerCase() + " version" : "one version"}
+                {node.cultureCode ? " · " + node.cultureCode : ""}
+              </span>
+            )}
             <span className="muted">
               created {formatTime(node.createdUtc)} · changed {formatTime(node.changedUtc)}
             </span>
@@ -635,6 +682,20 @@ export function NodeEditor({
           {count > maxChips && <span className="muted">and {formatCount(count - maxChips)} more</span>}
         </div>
       )}
+      {!multi && revisions && (
+        <NodeRevisionBar
+          storeId={storeId}
+          nodeId={node.id}
+          current={node.revisionId}
+          view={revisions}
+          dirty={dirty}
+          onOpen={openRevision}
+          onChanged={(id) => {
+            openRevision(id);
+            onSaved?.();
+          }}
+        />
+      )}
       <div className="tabs" role="tablist">
         <button className={"tab" + (tab === "properties" ? " active" : "")} role="tab" onClick={() => setTab("properties")}>
           Properties
@@ -655,6 +716,7 @@ export function NodeEditor({
         <NodeMetaTab
           storeId={storeId}
           nodeId={node.id}
+          revisionId={node.revisionId}
           onSaved={() => {
             reload(); // a meta write is a new version of the node: the head's timestamps move
             onSaved?.();
@@ -665,6 +727,7 @@ export function NodeEditor({
         <NodeHistoryTab
           storeId={storeId}
           nodeId={node.id}
+          revisionId={node.revisionId}
           onRestored={() => {
             reload(); // the restore is the current version now, so the form and its head are stale
             onSaved?.();
@@ -684,6 +747,7 @@ export function NodeEditor({
               key={property.id}
               storeId={storeId}
               nodeId={node.id}
+              revisionId={multi ? null : node.revisionId}
               intId={multi ? null : node.intId}
               multi={multi}
               onSaved={() => {
@@ -766,6 +830,7 @@ function prune<T>(record: Record<string, T>, keep: Set<string>): Record<string, 
 function Field({
   storeId,
   nodeId,
+  revisionId,
   intId,
   multi,
   property,
@@ -781,6 +846,7 @@ function Field({
 }: {
   storeId: string;
   nodeId: string;
+  revisionId: string | null;
   /** the node's int id: the file field announces a new picture by it (see nodeMedia.ts); null while a selection is open */
   intId: number | null;
   /** whether the form has several nodes open, which the editors that write on their own step aside for */
@@ -840,6 +906,7 @@ function Field({
         <Editor
           storeId={storeId}
           nodeId={nodeId}
+          revisionId={revisionId}
           intId={intId}
           multi={multi}
           mixed={mixed}
@@ -858,6 +925,7 @@ function Field({
 function Editor({
   storeId,
   nodeId,
+  revisionId = null,
   intId,
   multi = false,
   mixed = false,
@@ -870,6 +938,8 @@ function Editor({
 }: {
   storeId: string;
   nodeId: string;
+  /** the revision the editors that write on their own (files, inner nodes) write to */
+  revisionId?: string | null;
   /** the node's int id, or null for an inner node - which has no file editor, see innerFields */
   intId: number | null;
   /** several nodes are open: a file or an inner node list, which are written one node at a time, is shown but not edited */
@@ -1091,7 +1161,7 @@ function Editor({
           </div>
         );
       }
-      return <FileField storeId={storeId} nodeId={nodeId} intId={intId} property={property} file={file} />;
+      return <FileField storeId={storeId} nodeId={nodeId} revisionId={revisionId} intId={intId} property={property} file={file} />;
     }
     case "password":
       return <PasswordField property={property} value={value} multi={multi} onChange={onChange} />;
@@ -1118,7 +1188,7 @@ function Editor({
           </div>
         );
       }
-      return <EmbeddedEditor storeId={storeId} nodeId={nodeId} property={property} inner={inner} onSaved={onSaved} />;
+      return <EmbeddedEditor storeId={storeId} nodeId={nodeId} revisionId={revisionId} property={property} inner={inner} onSaved={onSaved} />;
     }
     default:
       return <span className="muted">{property.info ?? "Not editable here."}</span>;
@@ -1253,12 +1323,14 @@ function PasswordField({
 function FileField({
   storeId,
   nodeId,
+  revisionId,
   intId,
   property,
   file,
 }: {
   storeId: string;
   nodeId: string;
+  revisionId: string | null;
   /** the node's int id, which is what the card views know it by; null leaves the field read-only */
   intId: number | null;
   property: PropertyView;
@@ -1297,7 +1369,7 @@ function FileField({
       if (live.current) setResumable(where.resumable);
       target = { ioId: where.ioId, uploadId: newUploadId() };
       await uploadStaged(where.ioId, target.uploadId, chosen, (bytes, total) => live.current && setSent({ bytes, total }), controller.signal);
-      const stored = await commitNodeFile(storeId, nodeId, property.id, target.uploadId, chosen.name, chosen.size);
+      const stored = await commitNodeFile(storeId, nodeId, property.id, target.uploadId, chosen.name, chosen.size, revisionId);
       // said whether this field is still on screen or not: what is holding the old picture is not
       if (intId !== null) notifyNodePicture(storeId, intId);
       if (!live.current) return;
@@ -1330,7 +1402,7 @@ function FileField({
     if (!confirmed.ok) return;
     setClearing(true);
     try {
-      await clearNodeFile(storeId, nodeId, property.id);
+      await clearNodeFile(storeId, nodeId, property.id, revisionId);
       if (intId !== null) notifyNodePicture(storeId, intId);
       if (!live.current) return;
       setShown(null);
@@ -1423,12 +1495,14 @@ function ListEditor({ values, onChange, placeholder, mono }: { values: string[];
 function EmbeddedEditor({
   storeId,
   nodeId,
+  revisionId,
   property,
   inner,
   onSaved,
 }: {
   storeId: string;
   nodeId: string;
+  revisionId: string | null;
   property: PropertyView;
   inner: InnerNodeView[];
   onSaved: () => void;
@@ -1496,6 +1570,7 @@ function EmbeddedEditor({
           // the server takes the whole row, so an untouched field sends what it already had
           values: Object.fromEntries(r.fields.map((f) => [f.id, f.id in r.values ? r.values[f.id] : f.value])),
         })),
+        revisionId,
       );
       setDirty(false);
       onSaved();

@@ -819,6 +819,11 @@ public class NodeStore : IDisposable {
     /// administrator's for anything but the status.
     /// </summary>
     public NodeStoreHistory History => new(this);
+    /// <summary>
+    /// What links where: the links a node holds in its references and in its HTML and Markdown, and the nodes whose
+    /// published versions link to a node or a URL (the link index, on by default in the database settings).
+    /// </summary>
+    public NodeStoreLinks Links => new(this);
     /// <summary>Moves a revision to another state, which is how content is published, archived or binned.</summary>
     public TransactionResult ChangeRevisionType(Guid id, Guid revisionId, RevisionType newRevisionType, bool flushToDisk = false) => Execute(new Transaction(this).ChangeRevisionType(id, revisionId, newRevisionType), flushToDisk);
     /// <summary>Moves a revision of the node with this internal id to another state.</summary>

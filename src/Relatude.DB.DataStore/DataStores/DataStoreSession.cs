@@ -215,6 +215,15 @@ public class DataStoreSession : IDataStore {
 
     public TextExtract[] GetTextExtract(IEnumerable<int> ids, TextIndexType indexType)
         => _datastore.GetTextExtract(ids, indexType);
+    public bool IsOwnUrl(string url) => _datastore.IsOwnUrl(url);
+    public NodeLink[] GetLinksFrom(Guid nodeId, QueryContext? ctx = null, Guid? revisionId = null) => _datastore.GetLinksFrom(nodeId, ctx ?? QueryContext, revisionId);
+    public Guid[] GetLinkSources(Guid targetNodeId, QueryContext? ctx = null) => _datastore.GetLinkSources(targetNodeId, ctx ?? QueryContext);
+    public Guid[] GetLinkSources(string url, QueryContext? ctx = null) => _datastore.GetLinkSources(url, ctx ?? QueryContext);
+    public LinkedUrl[] GetLinkedUrls(string? prefix = null, int skip = 0, int take = 100) => _datastore.GetLinkedUrls(prefix, skip, take);
+    public Guid[] GetLinkedNodeIds() => _datastore.GetLinkedNodeIds();
+    public LinkIndexStatus GetLinkIndexStatus() => _datastore.GetLinkIndexStatus();
+    public int ReIndexLinks(IEnumerable<Guid>? nodeTypeIds = null) => _datastore.ReIndexLinks(nodeTypeIds);
+    public int ClearIndexedLinks() => _datastore.ClearIndexedLinks();
     public int ReIndexAllText() => _datastore.ReIndexAllText();
     public int ReIndexText(IEnumerable<Guid> nodeTypeIds) => _datastore.ReIndexText(nodeTypeIds);
     public int ClearIndexedText(IEnumerable<Guid> nodeTypeIds) => _datastore.ClearIndexedText(nodeTypeIds);

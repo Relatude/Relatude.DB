@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Relatude.DB.Common;
 using Relatude.DB.Datamodels;
 using Relatude.DB.Nodes;
+using Relatude.DB.Transactions;
 using Relatude.DB.Web.Models;
 
 namespace Relatude.DB.Web;
@@ -19,6 +20,11 @@ public sealed class RedirectOptions {
     /// system whose own settings say, per database.
     /// </summary>
     public Func<NodeStore, bool>? CaptureWhen { get; set; }
+    /// <summary>
+    /// Whether an address the store makes from a page's name steps past one a redirect is at ("news-2"), so the
+    /// redirect stays in use. An address given by hand is kept as given.
+    /// </summary>
+    public bool AutoAddressesAvoid { get; set; } = true;
     /// <summary>How many redirects may follow each other before it counts as a loop.</summary>
     public int MaxHops { get; set; } = 8;
 }
@@ -690,6 +696,164 @@ public sealed class Redirects {
         }
         if (gone.Count > 0) write(() => admin.Delete(gone));
         return gone.Count;
+    }
+
+    // addresses made from names ///////////////////////////////////////////////////////////////////
+
+    /// <summary>
+    /// The redirect in force at an address by the address itself, one that does not lead to the node: what a page
+    /// there would take the place of. Not a redirect of an address above it, a pattern or a source. Null for none.
+    /// </summary>
+    public RedirectEntry? HeldAt(string path, Guid site, Guid exceptNode = default) {
+        ensureFilter();
+        if (_filter is { Count: 0 }) return null;
+        var at = RedirectKeys.Path(path);
+        if (at == "/") return null;
+        var host = site != Guid.Empty ? HostOf(site) : null;
+        foreach (var scope in new[] { host != null ? RedirectKeys.HostScope(host.ToLowerInvariant()) : null, site != Guid.Empty ? RedirectKeys.SiteScope(site) : null, RedirectKeys.AnySite }) {
+            if (scope == null) continue;
+            if (At(RedirectKeys.Key(scope, at)).FirstOrDefault(e => exceptNode == Guid.Empty || e.ToNode != exceptNode) is { } entry) return entry;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// An address of a page that a redirect holds: the address, the URL it gives the page, the redirect there, and,
+    /// where asked for, the next address free of pages and redirects.
+    /// </summary>
+    public sealed record HeldAddress(Guid CultureId, Guid? RevisionId, string Address, string Url, RedirectEntry Redirect, string? Free);
+
+    /// <summary>Whether an address made from a name steps past a redirect's (<see cref="RedirectOptions.AutoAddressesAvoid"/>).</summary>
+    public bool Avoids => _options.Enabled && _options.AutoAddressesAvoid;
+
+    const int triesForFree = 200;
+
+    sealed record UrlVersion(Guid Culture, Guid? Revision, string? Address, bool Auto, string? Name);
+
+    /// <summary>The version each language's URL is made of (RevisionUtil.UrlRevision): the published one, else the draft.</summary>
+    List<UrlVersion> urlVersions(Guid node) {
+        var versions = new List<UrlVersion>();
+        var data = admin.Datastore;
+        if (!data.TryGetNodeMeta(new NodeKey(node), out var any, anyVersion) || any.Deleted) return versions;
+        NodeDataRevision[] revisions;
+        try {
+            revisions = data.GetRevisions(node, QueryContext.MasterAdmin);
+        } catch {
+            return versions;
+        }
+        foreach (var culture in revisions.Select(r => r.CultureId).Distinct()) {
+            if (RevisionUtil.UrlRevision(revisions, culture) is not { } r) continue;
+            // a node without revisions is read as one, with no id
+            versions.Add(new(culture, r.RevisionId == Guid.Empty ? null : r.RevisionId, r.Address, r.AutoAddress,
+                r.TryGetValue(NodeConstants.NamePropertyId, out var name) ? name as string : null));
+        }
+        return versions;
+    }
+
+    /// <summary>
+    /// What is before a node's own part of its URL, as an editor reads it in a language ("/news/" for "/news/story").
+    /// Null for a root, whose address is in no URL, and a node with no page address.
+    /// </summary>
+    string? aboveOf(Guid node, Guid culture) {
+        string url;
+        try {
+            url = admin.Datastore.GetUrl(new NodeKey(node), false, culture == Guid.Empty ? anyVersion : anyVersion.Culture(culture));
+        } catch {
+            return null;
+        }
+        var path = UrlUtil.GetPath(url);
+        var isAsset = roots.Manager is { } manager ? manager.TryGetAssetToken(url) != null : path.StartsWith(UrlManagerBase.DefaultAssetUrlRoot, StringComparison.Ordinal);
+        if (isAsset) return null;
+        path = path.TrimEnd('/');
+        var cut = path.LastIndexOf('/');
+        return cut < 0 ? null : path[..(cut + 1)];
+    }
+
+    /// <summary>The first of "address-2", "address-3"… that neither a redirect nor another page has; null when none is found.</summary>
+    string? freeFrom(Guid node, Guid culture, Guid site, string above, string address, string? name) {
+        var slug = UrlUtil.ToSlug(name);
+        // the store's own number is left off, so "news-2" at a redirect tries "news-3", not "news-2-2"
+        var from = slug.Length > 0 && address.StartsWith(slug + "-", StringComparison.Ordinal) && address[(slug.Length + 1)..].All(char.IsAsciiDigit) ? slug : address;
+        var data = admin.Datastore;
+        for (var n = 2; n < triesForFree; n++) {
+            var candidate = from + "-" + n;
+            if (candidate == address || HeldAt(above + candidate, site, node) != null) continue;
+            if (data.WillAddressResultInUniqueUrl(new NodeKey(node), culture, candidate)) return candidate;
+        }
+        return null;
+    }
+
+    Guid siteOfNode(Guid node) => roots is { Supported: true } r ? r.SiteOfNode(admin, node) : Guid.Empty;
+
+    /// <summary>
+    /// The redirect at the URL an address would give a node, where it is in the page tree: what the page would take
+    /// the place of. Null when no redirect is there, or the one there leads to the node itself.
+    /// </summary>
+    /// <param name="free">Also finds the next address that is free (<see cref="HeldAddress.Free"/>).</param>
+    public HeldAddress? HeldFor(Guid node, string address, bool free = false) {
+        if (!isOpen || string.IsNullOrWhiteSpace(address)) return null;
+        ensureFilter();
+        if (_filter is { Count: 0 }) return null;
+        address = address.Trim().Trim('/');
+        var site = siteOfNode(node);
+        foreach (var v in urlVersions(node)) {
+            if (aboveOf(node, v.Culture) is not { } above || HeldAt(above + address, site, node) is not { } held) continue;
+            return new(v.Culture, v.Revision, address, above + address, held, free ? freeFrom(node, v.Culture, site, above, address, v.Name) : null);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The versions of a node whose address follows its name (AutoAddress) and is at a URL a redirect holds, each with
+    /// the next address that is free. Only the version a language's URL is made of counts. Nothing is written.
+    /// </summary>
+    public List<HeldAddress> AvoidFor(Guid node) {
+        var found = new List<HeldAddress>();
+        if (!Avoids || !isOpen) return found;
+        ensureFilter();
+        if (_filter is { Count: 0 }) return found;
+        Guid? site = null;
+        foreach (var v in urlVersions(node)) {
+            if (!v.Auto || v.Address is not { Length: > 0 } address || aboveOf(node, v.Culture) is not { } above) continue;
+            if (HeldAt(above + address, site ??= siteOfNode(node), node) is not { } held) continue;
+            if (freeFrom(node, v.Culture, site.Value, above, address, v.Name) is { } free) found.Add(new(v.Culture, v.Revision, address, above + address, held, free));
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The redirect a node's address stepped past: its address follows its name, has a number the name does not give
+    /// ("news-2" for "News"), and a redirect is at the URL the name alone would give. <see cref="HeldAddress.Address"/>
+    /// is the address the name gives, <see cref="HeldAddress.Free"/> the one the node has. Null for none.
+    /// </summary>
+    public HeldAddress? AvoidedBy(Guid node) {
+        if (!Avoids || !isOpen) return null;
+        ensureFilter();
+        if (_filter is { Count: 0 }) return null;
+        foreach (var v in urlVersions(node)) {
+            if (!v.Auto || v.Address is not { Length: > 0 } address) continue;
+            var slug = UrlUtil.ToSlug(v.Name);
+            if (slug.Length == 0 || !address.StartsWith(slug + "-", StringComparison.Ordinal) || !address[(slug.Length + 1)..].All(char.IsAsciiDigit)) continue;
+            if (aboveOf(node, v.Culture) is { } above && HeldAt(above + slug, siteOfNode(node), node) is { } held) return new(v.Culture, v.Revision, slug, above + slug, held, address);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Moves an address that follows the node's name off a URL a redirect holds, to the next free one, so the redirect
+    /// stays in use and the page gets an address of its own. The address goes on following the name. Answers how
+    /// many versions were moved.
+    /// </summary>
+    public int StepPast(Guid node) {
+        var moved = 0;
+        foreach (var a in AvoidFor(node)) {
+            var td = new TransactionData();
+            td.Add(new NodePropertyAction(NodePropertyOperation.UpdateIfDifferent, null, [node], null, a.RevisionId is { } r ? [r] : null,
+                NodeConstants.SystemAddressPropertyId, a.Free));
+            write(() => admin.Execute(td));
+            moved++;
+        }
+        return moved;
     }
 
     /// <summary>A node is deleted for good: the redirects to it go with it.</summary>

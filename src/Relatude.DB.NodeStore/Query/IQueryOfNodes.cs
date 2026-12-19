@@ -62,6 +62,14 @@ public interface IQueryOfNodes<TNode, TInclude> : IQueryCollection<ResultSet<TNo
     /// content in none. Answered from the meta index's cached id sets: no node is read.
     /// </summary>
     [Pure] IQueryOfNodes<TNode, TInclude> WherePublishedIn(string? cultureCode, bool has = true);
+    /// <summary>
+    /// The nodes with a published version, in any language, that links to the node: by a Reference or References
+    /// property, or by a link in HTML or Markdown to it, to an inner node of it or to a file of it. Answered from the
+    /// link index, which follows the writes a few seconds behind: no node is read.
+    /// </summary>
+    [Pure] IQueryOfNodes<TNode, TInclude> WhereLinksTo(Guid nodeId);
+    /// <summary>The nodes with a published version, in any language, that links to the URL, written as the link is.</summary>
+    [Pure] IQueryOfNodes<TNode, TInclude> WhereLinksToUrl(string url);
 
 
     [Pure] QueryOfSearch<TNode, TInclude> Search(string text, double? semanticRatio = null, float? minimumVectorSimilarity = null, bool? orSearch = null, int? maxWordsEvaluated = null, int? maxHitsEvaluated = null);

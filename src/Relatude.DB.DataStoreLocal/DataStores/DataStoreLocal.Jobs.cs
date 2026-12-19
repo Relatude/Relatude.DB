@@ -110,6 +110,26 @@ public sealed partial class DataStoreLocal : IDataStore {
         },
         "Queues every node of the text-indexed types for text indexing again, and every stored file that file analysis (AI image analysis, file text indexing) has not covered yet. The work itself happens in the task queue afterwards, one task per node or file.");
 
+        _jobs.AddBuiltIn("reindex-links", ctx => {
+            arguments(ctx);
+            if (!_settings.EnableLinkIndex) {
+                ctx.Report("The link index is off: nothing to index.");
+                return Task.CompletedTask;
+            }
+            var count = ReIndexLinks();
+            ctx.Report("Queued " + count.To1000N() + " node" + (count == 1 ? "" : "s") + " to have their links read again.");
+            return Task.CompletedTask;
+        },
+        "Queues every node of a type that can hold a link (a reference, HTML or Markdown) to have its links read again. The work itself happens in the task queue afterwards, and writes only the nodes whose links are not what the index holds.");
+
+        _jobs.AddBuiltIn("clear-links", ctx => {
+            arguments(ctx);
+            var count = ClearIndexedLinks();
+            ctx.Report("Emptied the indexed links of " + count.To1000N() + " version" + (count == 1 ? "" : "s") + ".");
+            return Task.CompletedTask;
+        },
+        "Empties the link index: the links every version holds are taken out. For after the link index is turned off; while it is on, reindex-links fills it again.");
+
         _jobs.AddBuiltIn("rebuild-history-index", ctx => {
             arguments(ctx);
             if (!(_settings.History?.Enabled ?? false)) {

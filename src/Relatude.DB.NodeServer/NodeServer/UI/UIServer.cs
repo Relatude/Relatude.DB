@@ -201,9 +201,9 @@ public sealed class UIServer {
         });
         // the file an older version of a node held, as a download, for the history tab of the node
         // form: "t" is the version's log timestamp and "p" the file property on it
-        app.MapGet(path + "version-file", async (HttpContext ctx, Guid storeId, Guid id, long t, Guid p, int? max) => {
+        app.MapGet(path + "version-file", async (HttpContext ctx, Guid storeId, Guid id, long t, Guid p, int? max, Guid? r) => {
             try {
-                return await _query.WriteVersionFile(ctx, storeId, id, t, p, max ?? 50);
+                return await _query.WriteVersionFile(ctx, storeId, id, t, p, max ?? 50, r);
             } catch (Exception error) when (!ctx.Response.HasStarted) {
                 return Results.Json(new { error = error.Message }, RelatudeDBJsonOptions.Default, statusCode: 500);
             }

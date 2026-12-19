@@ -470,6 +470,26 @@ public partial class Datamodel {
             Internal = true,
         };
         props.Add(vectorIndex);
+        // culture-sensitive whatever the settings say: an index that is not holds one version of a node, and a page's
+        // other languages would then be in no index of what links where
+        props.Add(new GuidArrayPropertyModel() {
+            Id = NodeConstants.SystemLinkNodesPropertyId,
+            CodeName = NodeConstants.SystemLinkNodesPropertyName,
+            ExcludeFromTextIndex = true,
+            Indexed = true,
+            NotFacet = true,
+            CultureSensitive = true,
+            Internal = true,
+        });
+        props.Add(new StringArrayPropertyModel() {
+            Id = NodeConstants.SystemLinkUrlsPropertyId,
+            CodeName = NodeConstants.SystemLinkUrlsPropertyName,
+            ExcludeFromTextIndex = true,
+            Indexed = true,
+            NotFacet = true,
+            CultureSensitive = true,
+            Internal = true,
+        });
         var address = new StringPropertyModel() {
             Id = NodeConstants.SystemAddressPropertyId,
             DefaultValue = null,

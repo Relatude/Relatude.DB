@@ -134,6 +134,13 @@ public class SettingsLocal {
     /// of no culture reads. The semantic index stays one. Changing it makes the search indexes again at the next open.
     /// </summary>
     public bool CultureSensitiveTextIndex { get; set; } = false;
+    /// <summary>
+    /// Indexes what each published version links to, in its references and in its HTML and Markdown: the nodes and
+    /// the URLs, which answers what links to a node or an address. Made by the text indexing task, off the write
+    /// path. A change applies at once: turned on, every node that can hold a link is queued; turned off, nothing
+    /// more is read, and what is indexed stays until cleared (the job clear-links).
+    /// </summary>
+    public bool EnableLinkIndex { get; set; } = true;
 
     public bool AutoDequeTasks { get; set; } = true;
     /// <summary>

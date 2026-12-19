@@ -35,6 +35,11 @@ public interface IStoreNodeDataCollection : ICollectionData, IIncludeBranches {
     /// culture read as its own, without falling back to another. In the collection's order.
     /// </summary>
     IStoreNodeDataCollection WherePublishedIn(string? culture, bool has);
+    /// <summary>
+    /// The nodes with a published version, in any language, that links to the node (<paramref name="nodeId"/>) or to the
+    /// URL: from the link index, no node is read. In the collection's order.
+    /// </summary>
+    IStoreNodeDataCollection WhereLinksTo(Guid? nodeId, string? url);
     IEnumerable<INodeDataExternal> NodeValues { get; }
     IEnumerable<int> NodeIds { get; }
     IEnumerable<Guid> NodeGuids { get; }

@@ -619,6 +619,23 @@ sealed class WherePublishedInMethodDef : MethodDef {
     }
 }
 
+/// <summary>WhereLinksTo(nodeId) and WhereLinksToUrl(url): the nodes whose published versions link to the node or the URL.</summary>
+sealed class WhereLinksToMethodDef(bool url) : MethodDef {
+    public override string[] Names => [url ? "wherelinkstourl" : "wherelinksto"];
+    public override int MinArgs => 1;
+    public override MethodParamDef[] Params => [MethodParamDef.Required(MethodParamKind.Constant)];
+    protected override IExpression Create(MethodCallToken e, Datamodel dm) {
+        var value = e.Arguments[0] is ValueConstantToken c ? c.DirectValue : null;
+        if (url) return new WhereLinksToMethod(BuildSource(e, dm), null, value?.ToString() ?? throw new Exception("WhereLinksToUrl takes a URL. "));
+        var id = value switch {
+            Guid g => g,
+            string s when Guid.TryParse(s, out var g) => g,
+            _ => throw new Exception("WhereLinksTo takes the id of a node. "),
+        };
+        return new WhereLinksToMethod(BuildSource(e, dm), id, null);
+    }
+}
+
 sealed class WhereHiddenMethodDef : MethodDef {
     public override string[] Names => ["wherehidden"];
     public override int MinArgs => 1;
@@ -886,6 +903,7 @@ internal class BuildMethod {
         new IncludeMethodDef(), new InRangeMethodDef(), new ContainsMethodDef(), new StartsWithMethodDef(),
         new MatchesSearchMethodDef(), new IsWithinMethodDef(), new DistanceToMethodDef(),
         new WhereCultureMethodDef(), new WhereCultureFallbackMethodDef(), new WhereHiddenMethodDef(), new WherePublishedInMethodDef(),
+        new WhereLinksToMethodDef(false), new WhereLinksToMethodDef(true),
         new PivotMethodDef(), new GroupByMethodDef(),
         new PivotGroupMethodDef("addrow", true, null), new PivotGroupMethodDef("addrowvalues", true, false), new PivotGroupMethodDef("addrowranges", true, true), new PivotRangeMethodDef("addrowrange", true),
         new PivotGroupMethodDef("addcolumn", false, null), new PivotGroupMethodDef("addcolumnvalues", false, false), new PivotGroupMethodDef("addcolumnranges", false, true), new PivotRangeMethodDef("addcolumnrange", false),

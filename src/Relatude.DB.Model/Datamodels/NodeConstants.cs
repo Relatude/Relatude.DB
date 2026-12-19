@@ -5,6 +5,13 @@ public static class NodeConstants {
     public static readonly Guid BaseNodeTypeId = new("ac6515ae-3ca5-43fa-8045-7a5a1bb11830");
     public static readonly Guid SystemTextIndexPropertyId = new("b835577e-84a2-4fa3-a850-44ab2112e6cf");
     public static readonly Guid SystemVectorIndexPropertyId = new("1e282f9f-3bd2-4230-abcb-f9e840145159");
+    // The link index: the nodes and the URLs a version links to, in its references and in its HTML and Markdown,
+    // made of the version's values by the text indexing task as its search text is
+    public static readonly Guid SystemLinkNodesPropertyId = new("1195732d-a8b1-4ea5-bc0b-d7951e499c40");
+    public static readonly Guid SystemLinkUrlsPropertyId = new("deb85ea2-b7db-4bf9-b694-f23b645de0dc");
+    public static bool IsLinkIndexProperty(Guid propertyId) => propertyId == SystemLinkNodesPropertyId || propertyId == SystemLinkUrlsPropertyId;
+    /// <summary>The properties the indexing tasks write, made of the node's other values: its search text, its vector and its links.</summary>
+    public static bool IsIndexProperty(Guid propertyId) => propertyId == SystemTextIndexPropertyId || propertyId == SystemVectorIndexPropertyId || IsLinkIndexProperty(propertyId);
 
     public static readonly Guid SystemAddressPropertyId = new("57c752bf-e364-43e1-9163-d8ffea004bad");
     public static readonly Guid SystemAutoAddressPropertyId = new("cf885adf-1121-41d8-85e6-70c553345dd0");
@@ -35,6 +42,8 @@ public static class NodeConstants {
 
     public static readonly string SystemTextIndexPropertyName = "_textIndex";
     public static readonly string SystemVectorIndexPropertyName = "_vectorIndex";
+    public static readonly string SystemLinkNodesPropertyName = "_linkNodes";
+    public static readonly string SystemLinkUrlsPropertyName = "_linkUrls";
     public static readonly string SystemAddressPropertyName = "_address";
     public static readonly string SystemAutoAddressPropertyName = "_autoAddress";
     public const string SystemCreatedUtcPropertyName = "_createdUtc";

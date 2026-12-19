@@ -1,4 +1,5 @@
 using Relatude.DB.Datamodels;
+using Relatude.DB.DataStores.Stores;
 using Relatude.DB.Serialization;
 
 namespace Relatude.DB.DataStores;
@@ -38,6 +39,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                     }
                 }
             }
+            if (selectedRevision(id, nodeId, ctx) is { } picked) return versionsOfRevision(picked, ordered, maxCount);
             return ordered.Take(maxCount).Select(r => new NodeVersionData {
                 Source = r.Source,
                 Timestamp = r.Timestamp,
@@ -46,5 +48,48 @@ public sealed partial class DataStoreLocal : IDataStore {
         } finally {
             _lock.ExitReadLock();
         }
+    }
+
+    NodeDataRevision? selectedRevision(int id, Guid nodeId, QueryContext? ctx) {
+        if (ctx?.SelectedRevisions is not { } selected) return null;
+        if (!_nodes.TryGet(id, out var current, out _) || current is not NodeDataRevisions revs) return null;
+        foreach (var s in selected) {
+            if (s.NodeId != nodeId) continue;
+            var r = revs.Revisions.FirstOrDefault(r => r.RevisionKey == s.RevisionId);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    // a revision's key changes with its type, so its older versions are found by its id; the node's versions from
+    // before revisions were enabled are the first revision's, and a write of another revision alone is not a version
+    NodeVersionData[] versionsOfRevision(NodeDataRevision current, List<NodeVersionRecord> ordered, int maxCount) {
+        var revisionId = current.RevisionId;
+        var first = ordered.Select(r => r.Node).LastOrDefault(n => n is NodeDataRevisions) as NodeDataRevisions;
+        var plainIsIt = first is { Revisions.Length: 1 } && first.Revisions[0].RevisionId == revisionId;
+        byte[] bytesOf(INodeDataExternal node) {
+            var ms = new MemoryStream();
+            ToBytes.NodeData(node is NodeDataRevision rev ? new NodeDataRevisions(rev.Id, rev.__Id, rev.NodeType, [rev]) : (INodeData)node, Datamodel, ms);
+            return ms.ToArray();
+        }
+        var newer = bytesOf(current);
+        var result = new List<(NodeVersionRecord record, INodeDataExternal node, byte[] bytes)>();
+        foreach (var r in ordered) {
+            INodeDataExternal? node = r.Node switch {
+                NodeDataRevisions revs => revs.Revisions.FirstOrDefault(x => x.RevisionId == revisionId),
+                NodeData plain when plainIsIt => plain,
+                _ => null,
+            };
+            if (node == null) continue;
+            var bytes = bytesOf(node);
+            if (result.Count == 0 && bytes.AsSpan().SequenceEqual(newer)) continue;
+            if (result.Count > 0 && result[^1].bytes.AsSpan().SequenceEqual(bytes)) result[^1] = (r, node, bytes);
+            else result.Add((r, node, bytes));
+        }
+        return result.Take(maxCount).Select(v => new NodeVersionData {
+            Source = v.record.Source,
+            Timestamp = v.record.Timestamp,
+            Node = v.node,
+        }).ToArray();
     }
 }

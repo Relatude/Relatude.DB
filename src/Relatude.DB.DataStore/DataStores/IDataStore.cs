@@ -418,6 +418,38 @@ public interface IDataStore : IDisposable {
     /// <summary>Throws the history index away and builds it again from the log, in the background. Administrators only.</summary>
     void RebuildLogHistory(QueryContext? ctx = null) => throw new NotSupportedException("This store keeps no change history. ");
     TextExtract[] GetTextExtract(IEnumerable<int> ids, TextIndexType indexType);
+
+    // ---- the link index: what each published version links to, in its references and in its HTML and Markdown ----
+
+    /// <summary>
+    /// The links of a node, read from its values: of the version the context reads, or of the revision named, a draft
+    /// too. Each says where it is and what it points at, a node or a URL; whether the target exists it does not say.
+    /// Needs no index. Empty for a node the reader may not read.
+    /// </summary>
+    /// <summary>Whether a URL is one of this site's, as its URL manager says: a path from the root, or an address at one of its hosts.</summary>
+    bool IsOwnUrl(string url) => Web.UrlUtil.IsRootRelative(url);
+    NodeLink[] GetLinksFrom(Guid nodeId, QueryContext? ctx = null, Guid? revisionId = null) => throw new NotSupportedException("This store keeps no link index. ");
+    /// <summary>
+    /// The nodes with a published version, in any language, that links to the node: by a reference, or by a stored link
+    /// to it, to an inner node of it or to a file of it. Those the context reads. From the link index, which the
+    /// indexing task keeps a few seconds behind the writes (<see cref="GetLinkIndexStatus"/>).
+    /// </summary>
+    Guid[] GetLinkSources(Guid targetNodeId, QueryContext? ctx = null) => throw new NotSupportedException("This store keeps no link index. ");
+    /// <summary>The same for a URL, compared as the index holds it (<see cref="LinkUrl.Normalize"/>).</summary>
+    Guid[] GetLinkSources(string url, QueryContext? ctx = null) => throw new NotSupportedException("This store keeps no link index. ");
+    /// <summary>The URLs published versions link to, in order, with how many nodes link to each; those starting with <paramref name="prefix"/>, in any case.</summary>
+    LinkedUrl[] GetLinkedUrls(string? prefix = null, int skip = 0, int take = 100) => throw new NotSupportedException("This store keeps no link index. ");
+    /// <summary>Every node some published version links to, whether or not it still exists.</summary>
+    Guid[] GetLinkedNodeIds() => throw new NotSupportedException("This store keeps no link index. ");
+    /// <summary>Whether links are indexed, and how much indexing is waiting. Anyone may ask.</summary>
+    LinkIndexStatus GetLinkIndexStatus() => LinkIndexStatus.NotSupported;
+    /// <summary>
+    /// Queues the nodes of the types that can hold a link (the types given, each exactly; all when none are) to have
+    /// their links read again, and answers how many. Nothing is queued while the link index is off.
+    /// </summary>
+    int ReIndexLinks(IEnumerable<Guid>? nodeTypeIds = null) => throw new NotSupportedException("This store keeps no link index. ");
+    /// <summary>Empties the links every version holds, and so the link index. Answers how many versions held any.</summary>
+    int ClearIndexedLinks() => throw new NotSupportedException("This store keeps no link index. ");
     /// <summary>
     /// What the store has been doing, cheaply enough to ask every few seconds - see
     /// <see cref="StoreCounters"/> for what the numbers count and what resets them.

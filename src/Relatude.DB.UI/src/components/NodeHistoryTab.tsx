@@ -27,7 +27,18 @@ const firstPage = 50;
  * version (restore), and the file a version held, which is usually still in the store because
  * replacing a file leaves the old one behind (the download beside a file value).
  */
-export function NodeHistoryTab({ storeId, nodeId, onRestored }: { storeId: string; nodeId: string; onRestored?: () => void }) {
+export function NodeHistoryTab({
+  storeId,
+  nodeId,
+  revisionId,
+  onRestored,
+}: {
+  storeId: string;
+  nodeId: string;
+  /** the revision whose history is shown, and which a restore writes to; null for the one a read picks */
+  revisionId?: string | null;
+  onRestored?: () => void;
+}) {
   const [history, setHistory] = useState<NodeHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [max, setMax] = useState(firstPage);
@@ -41,7 +52,7 @@ export function NodeHistoryTab({ storeId, nodeId, onRestored }: { storeId: strin
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchNodeVersions(storeId, nodeId, max)
+    fetchNodeVersions(storeId, nodeId, max, revisionId)
       .then((h) => {
         if (cancelled) return;
         setHistory(h);
@@ -52,7 +63,7 @@ export function NodeHistoryTab({ storeId, nodeId, onRestored }: { storeId: strin
     return () => {
       cancelled = true;
     };
-  }, [storeId, nodeId, max, reloads]);
+  }, [storeId, nodeId, max, reloads, revisionId]);
 
   function toggle(key: string) {
     setOpen((prev) => {
@@ -80,7 +91,7 @@ export function NodeHistoryTab({ storeId, nodeId, onRestored }: { storeId: strin
     if (!confirmed.ok) return;
     setRestoring(row.timestamp);
     try {
-      const result = await restoreNodeVersion(storeId, nodeId, row.timestamp, max);
+      const result = await restoreNodeVersion(storeId, nodeId, row.timestamp, max, revisionId);
       setReloads((n) => n + 1);
       onRestored?.();
       await showInfo(
@@ -136,6 +147,7 @@ export function NodeHistoryTab({ storeId, nodeId, onRestored }: { storeId: strin
             key={key}
             storeId={storeId}
             nodeId={nodeId}
+            revisionId={revisionId ?? null}
             max={max}
             row={row}
             expanded={expanded}
@@ -156,6 +168,7 @@ export function NodeHistoryTab({ storeId, nodeId, onRestored }: { storeId: strin
 function Row({
   storeId,
   nodeId,
+  revisionId,
   max,
   row,
   expanded,
@@ -167,6 +180,7 @@ function Row({
 }: {
   storeId: string;
   nodeId: string;
+  revisionId: string | null;
   /** how far the form has walked the chain: the server walks the same way to find the version again */
   max: number;
   row: VersionRow;
@@ -257,7 +271,7 @@ function Row({
                 {v.file && v.propertyId && row.timestamp && (
                   <a
                     className="icon-button history-file"
-                    href={versionFileUrl(storeId, nodeId, row.timestamp, v.propertyId, max)}
+                    href={versionFileUrl(storeId, nodeId, row.timestamp, v.propertyId, max, revisionId)}
                     title={`Download ${v.file.name} (${formatBytes(v.file.size)}) as this version held it`}
                     download={v.file.name}
                   >
