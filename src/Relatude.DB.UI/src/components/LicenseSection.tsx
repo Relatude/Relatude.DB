@@ -152,6 +152,7 @@ async function signInLoss(): Promise<{ signsOutThisUser: boolean; lockedOut: boo
 /** What the heartbeat carries while usage is shared: the server's UsageMeter and the CMS's part of it. */
 const USAGE_SHARED = [
   "• Requests by HTTP method and by response status, how long they took (average, median, 95th percentile, longest), bytes sent, unhandled errors, and page views (not the admin UI or the CMS)",
+  "• Requests that look like attacks, counted by kind (probes for other software, requests for secret files, injection in the address), and how often a secret file was served",
   "• How long the process has run, the .NET version and the operating system (family, version and architecture, never the machine's name)",
   "• CPU and memory use",
   "• Node count, transactions, queries and queued tasks, redundant log actions and the log file's size",

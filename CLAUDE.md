@@ -399,6 +399,14 @@ that shape the code:
   the pending ones in memory and persisted, and uptime, `RuntimeInformation.FrameworkDescription` and the operating
   system (family, version, architecture, `container`; never the machine's name) readings of now. The admin UI's
   *What is shared* list says it all. Tests: `UsageMeterTests` in the CMS repository's `Relatude.DB.Tests`.
+- **Suspect requests** (`SuspectRequests`, 19 Dec 2026): each request is told by its address alone, after it is answered:
+  a secret (rules by kind: `env`, `git`, `vcs`, `keys`, `config`, `dump`, `data`, the last the database's own folders),
+  injection (traversal, SQL, script, `${jndi:` and the like in the raw request line, decoded twice at most, as the
+  server takes dot segments out of the path), or a probe for software no site here runs (WordPress, phpMyAdmin, `.php`
+  and the like). Counted by kind in `Suspect`; a secret answered 2xx with a body that is no HTML page is a leak
+  (`IsLeak`: a single page app answers every address with its page), counted as `leak` and by kind in `Leaks`, and
+  written once an hour a kind to the default database's critical error log and the server's log
+  (`RelatudeDBServer.WriteCriticalNote`). Nothing is refused, and no address is kept. Tests: `UsageMeterTests`.
 - **Libraries add parts** with `UsageMeter.AddSource(name, take)`: the CMS adds `cms` (its `Api/CmsUsage.cs`).
 - **The license server's side** is Relatude.DB.Services' `Licensing/LicensingContracts.cs` (`UsageReport`,
   `CmsUsageReport`): change both together. It keeps each beat as an entry of its license log `license-usage`,

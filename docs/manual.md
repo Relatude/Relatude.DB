@@ -9369,7 +9369,8 @@ license or an unreachable license server never stops a database. To stop the rep
 **Anonymous usage data**, under Cloud sign-in on the Account page, is on unless turned off (the setting
 `DoNotShareUsageCounts`). While on, the report carries anonymous figures and is sent every minute: requests by HTTP method
 and by response status, how long they took (the average, median, 95th percentile and longest, and how many took a second
-or more), the bytes sent, requests that ended in an exception, page views (GET requests answered with an HTML page, not
+or more), the bytes sent, requests that ended in an exception, requests that look like attacks (probes for other software,
+requests for secret files, injection in the address) and how often a secret file was served, page views (GET requests answered with an HTML page, not
 the admin UI's), CPU and memory use, how long the process has run, the .NET version and the operating system (its family,
 version and architecture), the number of nodes, the transactions and queries since the last report, the tasks queued,
 redundant actions in the log and the log file's size, and sign-ins to the admin UI that worked and failed. Relatude.CMS adds its sign-ins, how many use it and are active, the blades
@@ -9379,6 +9380,11 @@ name the software itself gives (an HTTP method, a status code, a blade's or a bu
 operating system versions: no other text, no site
 content, no user names or addresses, nothing that names a person or a site. The counts are since the
 last report. *What is shared* on the page lists it.
+
+Whether shared or not, a request for a secret file (`.env`, `.git/`, `appsettings*.json`, `web.config`, keys,
+database dumps, the database's own folders) that the site answers with content, other than an HTML page, writes an
+entry to the critical error log, once an hour for each kind of secret. Such a file should be taken out of what the site
+serves, and every password, key and connection string it held changed.
 
 A library adds its own part with `UsageMeter.AddSource(name, take)`, where `take` answers the part
 and starts its counts again, and keeps its own pages out of the page views with

@@ -397,6 +397,18 @@ public partial class RelatudeDBServer {
         }
     }
 
+    /// <summary>An entry in the default database's critical error log for what is no database's error but needs its
+    /// administrator, as a secret file the site served (<see cref="Usage.SuspectRequests"/>), and a line in the server's log.</summary>
+    internal void WriteCriticalNote(string description, string? details) {
+        Log(description);
+        if (DefaultContainer is not { } container || !tryGetLogIO(container, out var io)) return;
+        try {
+            CriticalErrorLogFile.Append(io, DateTime.UtcNow, description, details);
+        } catch (Exception err) {
+            Log("Could not write to the critical error log: " + err.Message);
+        }
+    }
+
     string stepDetails(DateTime startedUtc, TimeSpan duration, Guid[] ids, string? stepError) {
         var sb = new StringBuilder();
         sb.AppendLine("Started:  " + startedUtc.ToString("o", CultureInfo.InvariantCulture));

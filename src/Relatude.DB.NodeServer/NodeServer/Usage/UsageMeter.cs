@@ -19,6 +19,11 @@ public static class UsageMeter {
     static long _pageViews, _adminLoginsOk, _adminLoginsFailed, _exceptions, _bytesSent;
     static readonly ConcurrentDictionary<string, long> _requests = new(StringComparer.Ordinal);
     static readonly ConcurrentDictionary<int, long> _statuses = new();
+    static readonly ConcurrentDictionary<string, long> _suspect = new(StringComparer.Ordinal);
+    static readonly ConcurrentDictionary<string, long> _leaks = new(StringComparer.Ordinal);
+    // when each kind of secret was last noted as served, so a scanner asking a thousand times writes one entry an hour
+    static readonly ConcurrentDictionary<string, DateTime> _leakNoted = new(StringComparer.Ordinal);
+    static readonly TimeSpan _noteLeakEvery = TimeSpan.FromHours(1);
     static RequestTimings _timings = new();
     // each database's query and transaction counts at the last take, to send what was added since
     static readonly ConditionalWeakTable<object, long[]> _lastCounts = new();
@@ -66,6 +71,9 @@ public static class UsageMeter {
             // an exception handler further in answers it, leaving the feature saying what it caught
             if (threw || context.Features.Get<IExceptionHandlerFeature>() is not null) Interlocked.Increment(ref _exceptions);
             if (status is >= 100 and <= 599) _statuses.AddOrUpdate(status, 1, (_, n) => n + 1);
+            try {
+                suspect(context, status, body?.Bytes ?? 0);
+            } catch { } // counting never fails a request
             // an event stream lasts as long as its reader stays
             lasting |= context.Response.ContentType?.StartsWith("text/event-stream", StringComparison.OrdinalIgnoreCase) == true;
             if (!lasting) Volatile.Read(ref _timings).Add(Stopwatch.GetTimestamp() - started);
@@ -80,6 +88,31 @@ public static class UsageMeter {
         }
         Interlocked.Increment(ref _pageViews);
     }
+
+    static void suspect(HttpContext context, int status, long bytes) {
+        var rawTarget = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
+        var (kind, secret) = SuspectRequests.Classify(context.Request.Path.Value, rawTarget, context.Request.QueryString.Value);
+        if (kind is null) return;
+        if (!SuspectRequests.IsLeak(kind, status, bytes, context.Response.ContentType)) {
+            _suspect.AddOrUpdate(kind, 1, (_, n) => n + 1);
+            return;
+        }
+        _suspect.AddOrUpdate(Leak, 1, (_, n) => n + 1);
+        _leaks.AddOrUpdate(secret!, 1, (_, n) => n + 1);
+        var now = DateTime.UtcNow;
+        if (_leakNoted.TryGetValue(secret!, out var last) && now - last < _noteLeakEvery) return;
+        _leakNoted[secret!] = now;
+        if (!RelatudeDBRuntime.IsInitialized) return;
+        var server = RelatudeDBRuntime.Server;
+        var path = context.Request.Path.Value ?? "";
+        var details = $"{context.Request.Method} {(path.Length > 300 ? path[..300] : path)} was answered {status} with {bytes} bytes of {context.Response.ContentType ?? "content of no type"}.\n"
+            + "The site serves a file that looks like a secret (" + secret + "). Take it out of what the site serves, then change every password, key and connection string it held.";
+        // the critical log is on the database's storage: not on the request's thread
+        _ = Task.Run(() => server.WriteCriticalNote("The site served a secret file: " + path, details));
+    }
+
+    /// <summary>The kind <see cref="UsageReport.Suspect"/> counts a request for a secret under when it was answered with content.</summary>
+    public const string Leak = "leak";
 
     static bool isAdminUI(HttpContext context) {
         if (!RelatudeDBRuntime.IsInitialized) return false;
@@ -109,7 +142,7 @@ public static class UsageMeter {
             if (_requests.TryRemove(key, out var n) && n > 0) requests[key] = n;
         }
 
-        var (statuses, exceptions, bytesSent, timings) = TakeResponses();
+        var (statuses, exceptions, bytesSent, timings, suspect, leaks) = TakeResponses();
 
         long nodes = 0, redundant = 0, logBytes = 0, transactions = 0, queries = 0, queued = 0;
         int databases = 0;
@@ -167,16 +200,27 @@ public static class UsageMeter {
             OperatingSystem: operatingSystem(),
             Transactions: transactions,
             Queries: queries,
-            QueuedTasks: queued);
+            QueuedTasks: queued,
+            Suspect: suspect,
+            Leaks: leaks);
     }
 
     /// <summary>What was counted of the responses since the last take, started again.</summary>
-    internal static (Dictionary<string, long> Statuses, long Exceptions, long BytesSent, RequestTimings Timings) TakeResponses() {
+    internal static (Dictionary<string, long> Statuses, long Exceptions, long BytesSent, RequestTimings Timings, Dictionary<string, long> Suspect, Dictionary<string, long> Leaks) TakeResponses() {
         var statuses = new Dictionary<string, long>(StringComparer.Ordinal);
         foreach (var code in _statuses.Keys) {
             if (_statuses.TryRemove(code, out var n) && n > 0) statuses[code.ToString(System.Globalization.CultureInfo.InvariantCulture)] = n;
         }
-        return (statuses, Interlocked.Exchange(ref _exceptions, 0), Interlocked.Exchange(ref _bytesSent, 0), Interlocked.Exchange(ref _timings, new RequestTimings()));
+        return (statuses, Interlocked.Exchange(ref _exceptions, 0), Interlocked.Exchange(ref _bytesSent, 0), Interlocked.Exchange(ref _timings, new RequestTimings()),
+            drain(_suspect), drain(_leaks));
+    }
+
+    static Dictionary<string, long> drain(ConcurrentDictionary<string, long> counts) {
+        var taken = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var key in counts.Keys) {
+            if (counts.TryRemove(key, out var n) && n > 0) taken[key] = n;
+        }
+        return taken;
     }
 
     static long uptimeSeconds(DateTime nowUtc) {
@@ -201,6 +245,8 @@ public static class UsageMeter {
 /// <summary>
 /// One beat's usage: <see cref="Seconds"/> since the last one, the counts made in them, and readings of now. The
 /// license server's side is Relatude.DB.Services' Licensing/LicensingContracts.cs: change both together.
+/// <see cref="Suspect"/> counts requests that look like attacks by kind (<see cref="SuspectRequests"/>: probe, secret,
+/// injection, and leak for a secret answered with content), <see cref="Leaks"/> the leaks by the kind of secret.
 /// </summary>
 public sealed record UsageReport(
     int Seconds,
@@ -231,7 +277,9 @@ public sealed record UsageReport(
     string? OperatingSystem = null,
     long Transactions = 0,
     long Queries = 0,
-    long QueuedTasks = 0);
+    long QueuedTasks = 0,
+    Dictionary<string, long>? Suspect = null,
+    Dictionary<string, long>? Leaks = null);
 
 sealed class UsageStartupFilter : IStartupFilter {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app => {
