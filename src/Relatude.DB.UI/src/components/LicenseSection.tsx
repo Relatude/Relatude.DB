@@ -160,7 +160,7 @@ const USAGE_SHARED = [
   "• With the CMS: its sign-ins, how many use it, the blades opened, skins, modes and how many messages Rela is sent",
 ];
 const USAGE_NOTE =
-  "Sent every minute with the heartbeat. Only counts and readings are shared, with the .NET and operating system versions: no other text, no site content, no user names or addresses, nothing that names a person or a site.";
+  "Sent every minute with the heartbeat, once the site has served a request from outside this machine: nothing is sent while it is used from localhost alone. Only counts and readings are shared, with the .NET and operating system versions: no other text, no site content, no user names or addresses, nothing that names a person or a site.";
 
 /**
  * The account at a glance: the Relatude wordmark, where the installation stands, the license's name,

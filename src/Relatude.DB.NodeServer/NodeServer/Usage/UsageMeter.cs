@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -47,7 +47,14 @@ public static class UsageMeter {
     /// <summary>A sign-in to the admin UI, with the master login or Relatude Services.</summary>
     public static void AdminLogin(bool ok) => Interlocked.Increment(ref ok ? ref _adminLoginsOk : ref _adminLoginsFailed);
 
+    static volatile bool _servedElsewhere;
+    /// <summary>Whether a request from outside this machine (<see cref="LocalRequest.IsLocalhost"/>) has been served since
+    /// the process started. Until one has, the heartbeat carries no usage: a server used from its own machine alone is a
+    /// developer's.</summary>
+    internal static bool ServedElsewhere => _servedElsewhere;
+
     internal static async Task Middleware(HttpContext context, Func<Task> next) {
+        if (!_servedElsewhere && !LocalRequest.IsLocalhost(context)) _servedElsewhere = true;
         var method = context.Request.Method.ToUpperInvariant();
         _requests.AddOrUpdate(_methods.Contains(method) ? method : "OTHER", 1, (_, n) => n + 1);
         var started = Stopwatch.GetTimestamp();

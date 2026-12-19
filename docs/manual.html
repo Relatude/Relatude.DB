@@ -12034,7 +12034,9 @@ to Rela, its AI agent, and of conversations begun. Only counts and readings are 
 name the software itself gives (an HTTP method, a status code, a blade's or a built-in skin's key), with the .NET and
 operating system versions: no other text, no site
 content, no user names or addresses, nothing that names a person or a site. The counts are since the
-last report. <em>What is shared</em> on the page lists it.</p>
+last report. <em>What is shared</em> on the page lists it. Nothing is shared until the site has served a request from
+outside its own machine, so a site run on a developer's computer and opened at <code>localhost</code> sends no usage at all, and its
+report goes every ten minutes as with the setting off. A request through a reverse proxy counts as from outside.</p>
 <p>Whether shared or not, a request for a secret file (<code>.env</code>, <code>.git/</code>, <code>appsettings*.json</code>, <code>web.config</code>, keys,
 database dumps, the database's own folders) that the site answers with content, other than an HTML page, writes an
 entry to the critical error log, once an hour for each kind of secret. Such a file should be taken out of what the site

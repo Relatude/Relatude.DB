@@ -380,6 +380,10 @@ sign-in, with a dialog listing what is sent) adds a `UsageReport` to the heartbe
 (`LicenseLogin.tickAsync`: a one-minute timer, beating when ten minutes, or one while sharing, have passed). Facts
 that shape the code:
 
+- **Not from localhost.** Usage goes with a beat only once the process has served a request that is not
+  `LocalRequest.IsLocalhost` (`UsageMeter.ServedElsewhere`, set by the middleware, never set back): a server used from
+  its own machine alone beats every ten minutes with no usage, as with sharing off. A request through a proxy counts
+  as from elsewhere, as `IsLocalhost` refuses one.
 - **Counted always, sent only while on.** `UsageStartupFilter` (added by `AddRelatudeDB()`, first in the pipeline)
   counts every request by method (known methods, else OTHER) and as a page view a GET answered 2xx with `text/html`
   outside the admin UI's path and the paths libraries name (`NotAPageView`). Every beat calls `UsageMeter.Take`,
