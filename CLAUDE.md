@@ -371,10 +371,23 @@ that shape the code:
   processor time since the last take over the wall time and cores; memory the working set and GC heap; nodes,
   redundant log actions (`DataStoreInfo.LogTruncatableActions`) and log file size summed over the open databases;
   admin UI sign-ins counted at the master login and Relatude Services' callback (`UsageMeter.AdminLogin`).
+- **Responses** (19 Dec 2026): the same middleware counts every response by status code (100 to 599; an exception out
+  of the pipeline as 500 when nothing was sent), exceptions (thrown out, or caught by an exception handler further in,
+  told by `IExceptionHandlerFeature`), bytes sent (`CountingResponseBody`, put in place of the response body feature
+  for the request and put back: the stream, the pipe writer and `SendFileAsync`; compressed bytes where compression is
+  inside) and how long requests took (`RequestTimings`, swapped out whole at each take: count, total, longest, those of a
+  second or more, and a histogram of buckets 15% apart from which the median and 95th percentile are read, within 7%;
+  WebSockets and `text/event-stream` answers are not timed, as they last while open). `TakeResponses` is the part a
+  test calls. Transactions and queries are each database's `CountTransactionsSinceClearCache`/`CountQueriesSinceClearCache`
+  less what the last take read (kept by the store in a `ConditionalWeakTable`; a lower count started again), queued tasks
+  the pending ones in memory and persisted, and uptime, `RuntimeInformation.FrameworkDescription` and the operating
+  system (family, version, architecture, `container`; never the machine's name) readings of now. The admin UI's
+  *What is shared* list says it all. Tests: `UsageMeterTests` in the CMS repository's `Relatude.DB.Tests`.
 - **Libraries add parts** with `UsageMeter.AddSource(name, take)`: the CMS adds `cms` (its `Api/CmsUsage.cs`).
 - **The license server's side** is Relatude.DB.Services' `Licensing/LicensingContracts.cs` (`UsageReport`,
   `CmsUsageReport`): change both together. It keeps each beat as an entry of its license log `license-usage`,
-  which the backoffice's Usage page reads.
+  which the backoffice's Usage page reads. A column added later goes in its `UsageColumnsAddedLater` too, which
+  `LicenseLog.AddLaterColumns` adds to a log made before it, as its service logs are otherwise only created when missing.
 
 ## Stop words and search replacements (`SearchWords`)
 

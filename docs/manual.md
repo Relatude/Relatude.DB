@@ -9318,13 +9318,16 @@ license or an unreachable license server never stops a database. To stop the rep
 #### Sharing usage data
 
 **Anonymous usage data**, under Cloud sign-in on the Account page, is on unless turned off (the setting
-`DoNotShareUsageCounts`). While on, the report carries anonymous figures and is sent every minute: requests by HTTP method,
-page views (GET requests answered with an HTML page, not the admin UI's), CPU and memory use, the
-number of nodes, redundant actions in the log and the log file's size, and sign-ins to the admin UI
-that worked and failed. Relatude.CMS adds its sign-ins, how many use it and are active, the blades
+`DoNotShareUsageCounts`). While on, the report carries anonymous figures and is sent every minute: requests by HTTP method
+and by response status, how long they took (the average, median, 95th percentile and longest, and how many took a second
+or more), the bytes sent, requests that ended in an exception, page views (GET requests answered with an HTML page, not
+the admin UI's), CPU and memory use, how long the process has run, the .NET version and the operating system (its family,
+version and architecture), the number of nodes, the transactions and queries since the last report, the tasks queued,
+redundant actions in the log and the log file's size, and sign-ins to the admin UI that worked and failed. Relatude.CMS adds its sign-ins, how many use it and are active, the blades
 opened, the skins (custom ones not named), the time in each of its modes and the number of messages sent
-to Rela, its AI agent, and of conversations begun. Only whole-number counts are shared, each under a
-name the software itself gives (an HTTP method, a blade's or a built-in skin's key): no text, no site
+to Rela, its AI agent, and of conversations begun. Only counts and readings are shared, each under a
+name the software itself gives (an HTTP method, a status code, a blade's or a built-in skin's key), with the .NET and
+operating system versions: no other text, no site
 content, no user names or addresses, nothing that names a person or a site. The counts are since the
 last report. *What is shared* on the page lists it.
 

@@ -1,5 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace Relatude.DB.NodeServer.Usage;
 
@@ -12,8 +16,12 @@ namespace Relatude.DB.NodeServer.Usage;
 /// their own pages out of the page views with <see cref="NotAPageView"/>.</para>
 /// </summary>
 public static class UsageMeter {
-    static long _pageViews, _adminLoginsOk, _adminLoginsFailed;
+    static long _pageViews, _adminLoginsOk, _adminLoginsFailed, _exceptions, _bytesSent;
     static readonly ConcurrentDictionary<string, long> _requests = new(StringComparer.Ordinal);
+    static readonly ConcurrentDictionary<int, long> _statuses = new();
+    static RequestTimings _timings = new();
+    // each database's query and transaction counts at the last take, to send what was added since
+    static readonly ConditionalWeakTable<object, long[]> _lastCounts = new();
     static readonly ConcurrentDictionary<string, Func<object?>> _sources = new(StringComparer.Ordinal);
     static Func<HttpContext, bool>[] _notPageViews = [];
     static readonly object _lock = new();
@@ -37,10 +45,34 @@ public static class UsageMeter {
     internal static async Task Middleware(HttpContext context, Func<Task> next) {
         var method = context.Request.Method.ToUpperInvariant();
         _requests.AddOrUpdate(_methods.Contains(method) ? method : "OTHER", 1, (_, n) => n + 1);
-        await next();
+        var started = Stopwatch.GetTimestamp();
+        // a WebSocket's frames are no response body, and its time is the connection's
+        var lasting = context.WebSockets.IsWebSocketRequest;
+        var inner = lasting ? null : context.Features.Get<IHttpResponseBodyFeature>();
+        var body = inner is null ? null : new CountingResponseBody(inner);
+        if (body is not null) context.Features.Set<IHttpResponseBodyFeature>(body);
+        var threw = false;
+        try {
+            await next();
+        } catch {
+            threw = true;
+            throw;
+        } finally {
+            if (body is not null) {
+                context.Features.Set(inner);
+                Interlocked.Add(ref _bytesSent, body.Bytes);
+            }
+            var status = threw && !context.Response.HasStarted ? 500 : context.Response.StatusCode;
+            // an exception handler further in answers it, leaving the feature saying what it caught
+            if (threw || context.Features.Get<IExceptionHandlerFeature>() is not null) Interlocked.Increment(ref _exceptions);
+            if (status is >= 100 and <= 599) _statuses.AddOrUpdate(status, 1, (_, n) => n + 1);
+            // an event stream lasts as long as its reader stays
+            lasting |= context.Response.ContentType?.StartsWith("text/event-stream", StringComparison.OrdinalIgnoreCase) == true;
+            if (!lasting) Volatile.Read(ref _timings).Add(Stopwatch.GetTimestamp() - started);
+        }
         if (method != "GET") return;
-        var status = context.Response.StatusCode;
-        if (status < 200 || status >= 300) return;
+        var code = context.Response.StatusCode;
+        if (code < 200 || code >= 300) return;
         if (context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) != true) return;
         if (isAdminUI(context)) return;
         foreach (var test in _notPageViews) {
@@ -77,7 +109,9 @@ public static class UsageMeter {
             if (_requests.TryRemove(key, out var n) && n > 0) requests[key] = n;
         }
 
-        long nodes = 0, redundant = 0, logBytes = 0;
+        var (statuses, exceptions, bytesSent, timings) = TakeResponses();
+
+        long nodes = 0, redundant = 0, logBytes = 0, transactions = 0, queries = 0, queued = 0;
         int databases = 0;
         foreach (var container in server.GetContainers()) {
             try {
@@ -86,6 +120,13 @@ public static class UsageMeter {
                 nodes += store.Count();
                 redundant += info.LogTruncatableActions;
                 logBytes += info.LogFileSize;
+                queued += info.QueuedTasksPending + info.QueuedTasksPendingPersisted;
+                // counted since the store opened or its cache was last cleared: a count lower than last time started again
+                var counts = new[] { info.CountTransactionsSinceClearCache, info.CountQueriesSinceClearCache };
+                var last = _lastCounts.TryGetValue(store.Datastore, out var l) ? l : null;
+                transactions += last is null || counts[0] < last[0] ? counts[0] : counts[0] - last[0];
+                queries += last is null || counts[1] < last[1] ? counts[1] : counts[1] - last[1];
+                _lastCounts.AddOrUpdate(store.Datastore, counts);
                 databases++;
             } catch { } // a database that is not open has nothing to read
         }
@@ -111,7 +152,49 @@ public static class UsageMeter {
             LogFileBytes: logBytes,
             AdminLoginsOk: Interlocked.Exchange(ref _adminLoginsOk, 0),
             AdminLoginsFailed: Interlocked.Exchange(ref _adminLoginsFailed, 0),
-            Sections: sections);
+            Sections: sections,
+            Statuses: statuses,
+            Exceptions: exceptions,
+            TimedRequests: timings.Count,
+            RequestMsTotal: Math.Round(timings.TotalMs, 1),
+            RequestMsMax: Math.Round(timings.MaxMs, 1),
+            RequestMsMedian: Math.Round(timings.Percentile(0.5), 2),
+            RequestMsP95: Math.Round(timings.Percentile(0.95), 2),
+            SlowRequests: timings.Slow,
+            BytesSent: bytesSent,
+            UptimeSeconds: uptimeSeconds(now),
+            Runtime: RuntimeInformation.FrameworkDescription,
+            OperatingSystem: operatingSystem(),
+            Transactions: transactions,
+            Queries: queries,
+            QueuedTasks: queued);
+    }
+
+    /// <summary>What was counted of the responses since the last take, started again.</summary>
+    internal static (Dictionary<string, long> Statuses, long Exceptions, long BytesSent, RequestTimings Timings) TakeResponses() {
+        var statuses = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var code in _statuses.Keys) {
+            if (_statuses.TryRemove(code, out var n) && n > 0) statuses[code.ToString(System.Globalization.CultureInfo.InvariantCulture)] = n;
+        }
+        return (statuses, Interlocked.Exchange(ref _exceptions, 0), Interlocked.Exchange(ref _bytesSent, 0), Interlocked.Exchange(ref _timings, new RequestTimings()));
+    }
+
+    static long uptimeSeconds(DateTime nowUtc) {
+        try { using var p = Process.GetCurrentProcess(); return Math.Max(0, (long)(nowUtc - p.StartTime.ToUniversalTime()).TotalSeconds); } catch { return 0; }
+    }
+
+    static string? _os;
+    // the family, version and architecture, never the machine's name: "Windows 10.0.26300 x64", "Linux 5.15 Arm64 container"
+    static string operatingSystem() => _os ??= osOf();
+    static string osOf() {
+        var v = Environment.OSVersion.Version;
+        var (family, version) =
+            OperatingSystem.IsWindows() ? ("Windows", $"{v.Major}.{v.Minor}.{v.Build}") :
+            OperatingSystem.IsLinux() ? ("Linux", $"{v.Major}.{v.Minor}") :
+            OperatingSystem.IsMacOS() ? ("macOS", $"{v.Major}.{v.Minor}") :
+            (RuntimeInformation.OSDescription.Split(' ', 2)[0], $"{v.Major}.{v.Minor}");
+        var container = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true" ? " container" : "";
+        return $"{family} {version} {RuntimeInformation.OSArchitecture}{container}";
     }
 }
 
@@ -133,7 +216,22 @@ public sealed record UsageReport(
     long LogFileBytes,
     long AdminLoginsOk,
     long AdminLoginsFailed,
-    Dictionary<string, object?>? Sections);
+    Dictionary<string, object?>? Sections,
+    Dictionary<string, long>? Statuses = null,
+    long Exceptions = 0,
+    long TimedRequests = 0,
+    double RequestMsTotal = 0,
+    double RequestMsMax = 0,
+    double RequestMsMedian = 0,
+    double RequestMsP95 = 0,
+    long SlowRequests = 0,
+    long BytesSent = 0,
+    long UptimeSeconds = 0,
+    string? Runtime = null,
+    string? OperatingSystem = null,
+    long Transactions = 0,
+    long Queries = 0,
+    long QueuedTasks = 0);
 
 sealed class UsageStartupFilter : IStartupFilter {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app => {

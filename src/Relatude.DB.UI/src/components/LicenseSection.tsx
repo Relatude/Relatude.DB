@@ -151,14 +151,15 @@ async function signInLoss(): Promise<{ signsOutThisUser: boolean; lockedOut: boo
 
 /** What the heartbeat carries while usage is shared: the server's UsageMeter and the CMS's part of it. */
 const USAGE_SHARED = [
-  "• Requests by HTTP method, and page views (not the admin UI or the CMS)",
+  "• Requests by HTTP method and by response status, how long they took (average, median, 95th percentile, longest), bytes sent, unhandled errors, and page views (not the admin UI or the CMS)",
+  "• How long the process has run, the .NET version and the operating system (family, version and architecture, never the machine's name)",
   "• CPU and memory use",
-  "• Node count, redundant log actions and the log file's size",
+  "• Node count, transactions, queries and queued tasks, redundant log actions and the log file's size",
   "• Sign-ins to this admin UI that worked and failed",
   "• With the CMS: its sign-ins, how many use it, the blades opened, skins, modes and how many messages Rela is sent",
 ];
 const USAGE_NOTE =
-  "Sent every minute with the heartbeat. Only whole-number counts are shared: no text, no site content, no user names or addresses, nothing that names a person or a site.";
+  "Sent every minute with the heartbeat. Only counts and readings are shared, with the .NET and operating system versions: no other text, no site content, no user names or addresses, nothing that names a person or a site.";
 
 /**
  * The account at a glance: the Relatude wordmark, where the installation stands, the license's name,

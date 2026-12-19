@@ -12,6 +12,7 @@
 		<Version>1.8.26.67</Version>
 	</PropertyGroup>
 	<ItemGroup>
+		<InternalsVisibleTo Include="Relatude.DB.Tests" />
 	  <Compile Remove="NodeServer\EventHub\**" />
 	  <Compile Remove="NodeServer\EventTriggers\**" />
 	  <Content Remove="NodeServer\EventHub\**" />
