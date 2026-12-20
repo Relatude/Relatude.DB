@@ -1,6 +1,6 @@
 ---
 name: relatude-web
-description: Build websites on Relatude.DB with Relatude.DB.Web, the web layer in the Relatude.DB.Server package - the page model (IItem, IPage, ISite, the page tree RTree, ITemplate and its kinds, IWebUser and IWebUserGroup), URLs from the page tree below the sites (SiteUrls.Manager, SiteRoots), domains and start pages (IDomain, ISite.StartPage, IInstallation, StartPages), RelatudeRequest and its stores (VisitorDB, AdminDB, FileDB), sign-in with RelatudePrincipal and read access by group, rendering pages by type or template (AddRelatudeWeb, AddMvcRendering, AddRazorPagesRendering, AddRendering, RenderRazorView, RenderMvcController, RenderRazorPage, RenderResult, Select, TemplateKind, MapRelatudeWeb, UseRelatudeWeb, AddWebModel), field marks (relatude-for, RelatudeField), the HTML utilities (HtmlReader, HtmlRewriter) and the request timer. Use when writing or changing a site on Relatude.DB.Web, a site made by "relatude new --projecttype csharp_web_mvc", or moving such a site to Relatude.CMS. The relatude-db skill covers the database itself.
+description: Build websites on Relatude.DB with Relatude.DB.Web, the web layer in the Relatude.DB.Server package - the page model (IItem, IPage, ISite, the page tree RTree, ITemplate and its kinds, IWebUser and IWebUserGroup), URLs from the page tree below the sites (SiteUrls.Manager, SiteRoots), domains and start pages (IDomain, ISite.StartPage, IInstallation, StartPages), RelatudeRequest and its stores (VisitorDB, AdminDB, FileDB), sign-in with RelatudePrincipal and read access by group, rendering pages by type or template (AddRelatudeWeb, AddMvcRendering, AddRazorPagesRendering, AddRendering, RenderRazorView, RenderMvcController, RenderRazorPage, RenderResult, Select, TemplateKind, MapRelatudeWeb, UseRelatudeWeb, AddWebModel), field marks (relatude-for, RelatudeField), how a site is found by search engines and AI (ISiteMeta, SiteMeta, SiteIndexing, robots.txt, the sitemap, llms.txt, Markdown pages, icons, head tags with <relatude-head />, ConfigureSiteMeta), the HTML utilities (HtmlReader, HtmlRewriter) and the request timer. Use when writing or changing a site on Relatude.DB.Web, a site made by "relatude new --projecttype csharp_web_mvc", or moving such a site to Relatude.CMS. The relatude-db skill covers the database itself.
 ---
 
 # Relatude.DB.Web
@@ -15,7 +15,8 @@ A site on Relatude.DB.Web takes [Relatude.CMS](https://cms.relatude.com), the ed
 changing a few calls (see [Adding Relatude.CMS](#adding-relatudecms)). The full manual is at
 <https://db.relatude.com/manual.html#part-vii-websites>.
 
-The `relatude-db` skill covers the database itself: modelling, writing and querying.
+> **Using an AI coding agent?** The Claude Code skill `relatude-web` has the same guidance as below. The `relatude-db`
+> skill covers the database itself: modelling, writing and querying.
 
 ## Start a site
 
@@ -354,6 +355,70 @@ public sealed class LegacyIds : IRedirectSource {
 `RelatudeRequest.Redirect` is the redirect the request will be answered with, and `RedirectAsked` what was found for it
 when it has been asked, for whoever records requests. Relatude.CMS lists, tests, checks and imports redirects in its
 interface, and records the ones followed and the addresses not found.
+
+## Search engines and AI (Meta)
+
+Each site has one settings node, `ISiteMeta` (made the first time it is asked for; no page, language or versions),
+and Relatude.DB.Web serves from it what search engines and AI read. Nothing to configure for a site to get it.
+
+| Address | What it is |
+| --- | --- |
+| `/robots.txt` | The admin UI's and Web's own paths disallowed, the AI crawlers the settings block, an optional `Content-Signal` line, lines of the site's own, and the sitemap. `Disallow: /` for a site that is not indexed. |
+| `/sitemap.xml`, `/sitemap-{n}.xml` | A sitemap index and its files, each page with its language versions as `hreflang`. |
+| `/llms.txt` | The site's name, its summary for AI and its menu's pages with their children, 500 links at most. |
+| `{page}.md`, `/index.md` | A page as Markdown, made of its fields; also for a request to the page's own address that asks for `text/markdown`. |
+| `/favicon.ico`, `/icon.svg`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`, `/manifest.webmanifest` | The site's icon in the sizes asked for (a PNG at `/favicon.ico` too), and the manifest. |
+| `/.well-known/security.txt` | The site's security.txt, when it has one. |
+
+They are answered only once an address has turned out to be no page, file or redirect, so a file in `wwwroot` or a
+route of the host's always wins.
+
+**Whether a site is indexed** is one rule (`SiteIndexing.Of(http)`): only in the Production environment, with the
+site's `AllowIndexing` on, for a request that previews nothing, at the site's primary domain (a site with no domain:
+at any host). Staging, localhost, Azure's own host name and secondary domains are never indexed, and say so in an
+`X-Robots-Tag: noindex, nofollow` header, a robots meta tag and robots.txt. A site's code can have the last word:
+
+```csharp
+builder.AddRelatudeWeb().ConfigureSiteMeta(o => o.Indexable = (http, verdict) => verdict.Indexed && !http.Request.Host.Host.EndsWith(".test"));
+```
+
+**Head tags.** For a page the content resolver rendered, the tags its head lacks are added before `</head>` as the
+page is written: title (the page's `MetaTitle`, else its name, through the site's title template), description (the
+page's `MetaDescription`, else its first text, else the site's), canonical address, robots, `hreflang` for its
+languages, Open Graph, `twitter:card`, structured data (WebSite and Organization on the start page; WebPage and
+BreadcrumbList elsewhere), the icons, the theme colours and a link to its Markdown. A tag the page has already wins.
+A layout can place them itself, and then nothing is added:
+
+```cshtml
+<head>
+    <meta charset="utf-8">
+    <relatude-head />
+</head>
+```
+
+(`@addTagHelper *, Relatude.DB.Web` in `_ViewImports.cshtml`; `RelatudeHead.For(Context)` from code.) A page has two
+fields of its own for this: `SharingImage` (a picture to share it with; else its first picture, else the site's) and
+`HideFromSearch` (noindex, and out of the sitemap, llms.txt and the Markdown pages).
+
+**The sitemap on a large site** is kept as files in the database's storage, a file for each 10,000 internal ids, so a
+page never changes file. A write of a page marks its file stale, a page whose address changed marks the files of the
+pages below it, and a loop writes one stale file again every few seconds; a sweep of page ids every few minutes catches
+pages a release or an expiry shows or hides. Nothing is kept or runs until the sitemap is first asked for. On a
+database of 390,000 pages a file of 10,000 is made in under a second, and served from storage in a few milliseconds.
+
+**Turning it off.** Each part has a switch on the site's settings (robots.txt, sitemap, the noindex header, head tags,
+icons, llms.txt, Markdown pages), `Enabled` turns all of it off for a site, and code turns parts off for every site:
+
+```csharp
+builder.AddRelatudeWeb().ConfigureSiteMeta(o => {
+    o.LlmsTxt = false;   // this part, for every site
+    // o.Enabled = false; // all of it: no address answered, no page touched, nothing in the background
+});
+```
+
+The settings also hold HTML of the site's own for the head and the start and end of the body, security.txt, and
+IndexNow (pages published, changed or taken down are told to IndexNow, off until switched on). The code fields can only
+be written by an administrator. A site of its own making answers a page's Markdown with an `IPageMarkdown` service.
 
 ## Videos
 

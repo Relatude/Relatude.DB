@@ -20,6 +20,12 @@ public interface IPage : IItem {
     RTree.Parent Parent { get; }
     RTree.Children Children { get; }
     Embedded<EmbeddedFile> PageFiles { get; }
+    /// <summary>The picture the page is shared with; none: its first picture, else the site's (<see cref="ISiteMeta.SharingImage"/>).</summary>
+    [FileProperty(Title = "Sharing image", ExcludeFromTextIndex = true, ImageCropModeAnalysis = BoolValue.False, FileTextIndexing = BoolValue.False)]
+    FileValue SharingImage { get; set; }
+    /// <summary>Kept out of search engines and AI: noindex, and out of the sitemap, llms.txt and the Markdown pages.</summary>
+    [BooleanProperty(Title = "Hide from search engines and AI", Indexed = true)]
+    bool HideFromSearch { get; set; }
     // What a page made below this one starts with: the group for each right, in its own meta. Guid.Empty gives none,
     // so the new page's type decides. Kept here only; whoever makes the page applies them (the CMS does).
     [GuidProperty(GuidType = GuidValueType.UserGroup, Title = "New children: read access")]

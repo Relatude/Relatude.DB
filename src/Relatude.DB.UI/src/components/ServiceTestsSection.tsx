@@ -71,6 +71,7 @@ import {
   type TranslationTestText,
   type ImagingAnswerResult,
   type ImagingBoolResult,
+  type ImagingSvgResult,
   type ImagingImageResult,
   type ImagingLeftAsIsResult,
   type ImagingMetaResult,
@@ -1259,6 +1260,8 @@ interface ImagingOp {
   factor?: boolean;
   margins?: boolean;
   language?: boolean;
+  /** vectorize: how detailed, how many shapes and colours, and gradients */
+  vector?: boolean;
 }
 
 const imagingOps: ImagingOp[] = [
@@ -1305,6 +1308,14 @@ const imagingOps: ImagingOp[] = [
     about: "Makes the image 2 or 4 times larger, adding detail rather than blur.",
     image: true,
     factor: true,
+  },
+  {
+    key: "vectorize",
+    label: "Vectorize",
+    group: "Make",
+    about: "Draws the image again as vector shapes: an SVG, sharp at any size.",
+    image: true,
+    vector: true,
   },
   {
     key: "expand-image",
@@ -1362,7 +1373,7 @@ type ImagingStage = "image" | "mask" | "answer";
 /** What an operation answered, with what was sent for it. */
 interface ImagingResult {
   op: ImagingOp;
-  answer: ImagingImageResult | ImagingMetaResult | ImagingLeftAsIsResult | ImagingAnswerResult | ImagingBoolResult;
+  answer: ImagingImageResult | ImagingMetaResult | ImagingLeftAsIsResult | ImagingAnswerResult | ImagingBoolResult | ImagingSvgResult;
   input: File | null;
   inset: ImageInset | null;
   question: string;
@@ -1401,12 +1412,13 @@ function ImagingTest({ credit, configuredUrl, allowed }: { credit: ReactNode; co
   const [factor, setFactor] = useState("2");
   const [margins, setMargins] = useState({ top: "", right: "", bottom: "", left: "" });
   const [language, setLanguage] = useState("en");
+  const [vector, setVector] = useState({ detail: "auto", shapes: "", colours: "", gradients: true });
   const [fresh, setFresh] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ImagingResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stage, setStage] = useState<ImagingStage>("image");
-  const answerUrl = useObjectUrl(result?.answer.kind === "image" ? result.answer.png : null);
+  const answerUrl = useObjectUrl(result?.answer.kind === "image" ? result.answer.png : result?.answer.kind === "svg" ? result.answer.blob : null);
   const inputUrl = useObjectUrl(result?.input ?? null);
   const charged = useContext(Charged);
 
@@ -1441,6 +1453,12 @@ function ImagingTest({ credit, configuredUrl, allowed }: { credit: ReactNode; co
       if (op.factor) form.set("factor", factor);
       if (op.margins) for (const side of marginSides) if (Number(margins[side]) > 0) form.set(side, String(Number(margins[side])));
       if (op.language && language.trim()) form.set("language", language.trim());
+      if (op.vector) {
+        form.set("detail", vector.detail);
+        if (Number(vector.shapes) > 0) form.set("shapes", String(Number(vector.shapes)));
+        if (Number(vector.colours) > 0) form.set("colours", String(Number(vector.colours)));
+        if (!vector.gradients) form.set("gradients", "false");
+      }
       // where the image sent lies on an expanded or shrunk answer: in by the margins, or out by them
       const sign = op.key === "expand-image" ? 1 : op.key === "shrink-image" ? -1 : 0;
       const inset = sign === 0 ? null : { top: sign * (Number(margins.top) || 0), right: sign * (Number(margins.right) || 0), bottom: sign * (Number(margins.bottom) || 0), left: sign * (Number(margins.left) || 0) };
@@ -1640,6 +1658,29 @@ function ImagingTest({ credit, configuredUrl, allowed }: { credit: ReactNode; co
                     </div>
                   </div>
                 )}
+                {op.vector && (
+                  <>
+                    <Field label="Detail" locked={false}>
+                      <select className="select" value={vector.detail} disabled={busy} onChange={(e) => setVector({ ...vector, detail: e.target.value })}>
+                        <option value="auto">Auto: as the image needs</option>
+                        <option value="simple">Simple: fewer shapes</option>
+                        <option value="detailed">Detailed: fine detail kept</option>
+                      </select>
+                    </Field>
+                    <div className="license-imaging-row">
+                      <Field label="Shapes, 1 to 16" locked={false}>
+                        <input className="text-input" inputMode="numeric" value={vector.shapes} placeholder="any" disabled={busy} onChange={(e) => setVector({ ...vector, shapes: e.target.value })} />
+                      </Field>
+                      <Field label="Colours, 1 to 8" locked={false}>
+                        <input className="text-input" inputMode="numeric" value={vector.colours} placeholder="any" disabled={busy} onChange={(e) => setVector({ ...vector, colours: e.target.value })} />
+                      </Field>
+                      <label className="license-toggle license-imaging-check" title="Off: every shape one flat colour">
+                        <input type="checkbox" checked={vector.gradients} disabled={busy} onChange={(e) => setVector({ ...vector, gradients: e.target.checked })} />
+                        <span>Gradients</span>
+                      </label>
+                    </div>
+                  </>
+                )}
                 {op.language && (
                   <Field label="Language" hint="A code such as en or nb, for the title, description and keywords." locked={false}>
                     <input className="text-input" value={language} spellCheck={false} disabled={busy} onChange={(e) => setLanguage(e.target.value)} />
@@ -1772,6 +1813,19 @@ function ImagingAnswerStage({ result, lead, answerUrl, inputUrl }: { result: Ima
       />
     );
   }
+  if (a.kind === "svg") {
+    // an img runs nothing in an SVG, so the service's drawing is shown as it came
+    if (!answerUrl) return <StageEmpty lead={lead} caption="" />;
+    return (
+      <ImageViewer
+        src={answerUrl}
+        alt="The image drawn as an SVG"
+        before={inputUrl}
+        lead={lead}
+        above={caption(`Vectorize: an SVG${a.width > 0 ? `, ${a.width} × ${a.height}` : ""}` + (inputUrl ? " · drag the split to compare it with the image sent" : ""))}
+      />
+    );
+  }
   if (!inputUrl) return <StageEmpty lead={lead} caption="" />;
   if (a.kind === "meta") {
     const percent = (part: number, whole: number) => (whole > 0 ? (100 * part) / whole : 0) + "%";
@@ -1827,6 +1881,26 @@ function ImagingAnswerDetails({ result, answerUrl, onUse }: { result: ImagingRes
               <IconArrowBackUp size={14} stroke={1.8} />
               Use as image
             </button>
+          </div>
+        </div>
+      );
+    case "svg":
+      return (
+        <div className="license-answer">
+          <strong>
+            SVG{a.width > 0 ? ` · ${a.width} × ${a.height}` : ""} · {formatBytes(a.blob.size)}
+          </strong>
+          <div className="license-answer-actions">
+            {answerUrl && (
+              <a className="action-button" href={answerUrl} target="_blank" rel="noreferrer" title="Open the SVG in a new tab" aria-label="Open">
+                <IconExternalLink size={14} stroke={1.8} />
+              </a>
+            )}
+            {answerUrl && (
+              <a className="action-button" href={answerUrl} download="vectorize.svg" title="Download the SVG" aria-label="Download">
+                <IconDownload size={14} stroke={1.8} />
+              </a>
+            )}
           </div>
         </div>
       );

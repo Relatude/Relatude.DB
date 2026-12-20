@@ -102,6 +102,47 @@ public class RelatudeServicesImagingProvider : IImagingProvider {
         return imageAsync("manipulate-image", body, fresh, files, cancellationToken);
     }
 
+    public Task<ImagingImage> ManipulateImageAsync(byte[] image, string instruction, ImagingSize size, IReadOnlyList<byte[]>? references = null, byte[]? mask = null,
+        bool fresh = false, CancellationToken cancellationToken = default) {
+        if (string.IsNullOrWhiteSpace(instruction)) throw new ArgumentException("An instruction is required. ", nameof(instruction));
+        if (!size.IsAuto && (size.Width < 1 || size.Height < 1)) throw new ArgumentOutOfRangeException(nameof(size), size, "A size is a width and a height of 1 or more, or Auto. ");
+        var input = ServiceFile.Of(image, nameof(image));
+        var others = list(references, nameof(references));
+        var masked = mask == null ? null : ServiceFile.Of(mask, nameof(mask));
+        var body = write(w => {
+            w.WriteString("instruction", instruction);
+            w.WriteString("image", input.Sha256);
+            writeList(w, "references", others);
+            if (masked != null) w.WriteString("mask", masked.Sha256);
+            if (size.IsAuto) {
+                w.WriteString("size", "auto");
+            } else {
+                w.WriteNumber("width", size.Width);
+                w.WriteNumber("height", size.Height);
+            }
+        });
+        ServiceFile[] files = masked == null ? [input, .. others] : [input, .. others, masked];
+        return imageAsync("manipulate-image", body, fresh, files, cancellationToken);
+    }
+
+    sealed record SizeAnswer(bool Keep, int Width, int Height, string? Shape, int Credits, int CreditsLeft);
+
+    public async Task<ImagingSizeSuggestion> SuggestSizeAsync(byte[] image, string instruction, bool fresh = false, CancellationToken cancellationToken = default) {
+        if (string.IsNullOrWhiteSpace(instruction)) throw new ArgumentException("An instruction is required. ", nameof(instruction));
+        var input = ServiceFile.Of(image, nameof(image));
+        var body = write(w => {
+            w.WriteString("image", input.Sha256);
+            w.WriteString("instruction", instruction);
+        });
+        var (response, _) = await _client.PostAsync("suggest-size", body, fresh, [input], cancellationToken);
+        using (response) {
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            var said = _client.Parse<SizeAnswer>(json, "suggest-size", "a size");
+            if (said.Width < 1 || said.Height < 1) throw new RelatudeServiceException(0, $"The {Name} answered suggest-size with a size of {said.Width}x{said.Height}. ");
+            return new ImagingSizeSuggestion(said.Keep, said.Width, said.Height, said.Shape, said.Credits, said.CreditsLeft, RelatudeServiceClient.WasCached(response));
+        }
+    }
+
     public Task<ImagingImage> RemoveBackgroundAsync(byte[] image, bool fresh = false, CancellationToken cancellationToken = default) {
         var input = ServiceFile.Of(image, nameof(image));
         return imageAsync("remove-background", write(w => w.WriteString("image", input.Sha256)), fresh, [input], cancellationToken);
@@ -214,6 +255,29 @@ public class RelatudeServicesImagingProvider : IImagingProvider {
         using (response) {
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
             return (_client.Parse<T>(json, operation, what), RelatudeServiceClient.WasCached(response));
+        }
+    }
+
+    sealed record SvgAnswer(string? Svg, int Width, int Height, int Credits, int CreditsLeft);
+
+    public async Task<ImagingSvg> VectorizeAsync(byte[] image, ImagingVectorDetail detail = ImagingVectorDetail.Auto, int? shapes = null, int? colours = null,
+        bool gradients = true, bool fresh = false, CancellationToken cancellationToken = default) {
+        if (shapes is < 1 or > 16) throw new ArgumentOutOfRangeException(nameof(shapes), shapes, "Shapes are 1 (fewest) to 16 (most). ");
+        if (colours is < 1 or > 8) throw new ArgumentOutOfRangeException(nameof(colours), colours, "Colours are 1 (fewest) to 8 (most). ");
+        var input = ServiceFile.Of(image, nameof(image));
+        var body = write(w => {
+            w.WriteString("image", input.Sha256);
+            w.WriteString("detail", detail.ToString().ToLowerInvariant());
+            if (shapes is { } s) w.WriteNumber("shapes", s);
+            if (colours is { } c) w.WriteNumber("colours", c);
+            if (!gradients) w.WriteBoolean("gradients", false);
+        });
+        var (response, _) = await _client.PostAsync("vectorize", body, fresh, [input], cancellationToken);
+        using (response) {
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            var answer = _client.Parse<SvgAnswer>(json, "vectorize", "an SVG");
+            if (string.IsNullOrWhiteSpace(answer.Svg)) throw new RelatudeServiceException(0, $"The {Name} answered vectorize without an SVG. ");
+            return new ImagingSvg(answer.Svg, answer.Width, answer.Height, answer.Credits, answer.CreditsLeft, RelatudeServiceClient.WasCached(response));
         }
     }
 

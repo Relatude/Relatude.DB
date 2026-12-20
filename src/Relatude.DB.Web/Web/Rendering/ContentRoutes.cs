@@ -81,7 +81,8 @@ internal sealed class ContentEndpointMatcherPolicy : MatcherPolicy, IEndpointSel
             if (resolver != null) await httpContext.RequestServices.GetRequiredService<RelatudeRequest>().AuthenticateAsync();
             var ours = resolver != null && (startAnswer(httpContext) is { RedirectTo: not null } or { Problem: not null } || redirectOf(httpContext) != null || (resolver.IsDenied(httpContext)
                 ? await canAnswerDenied(httpContext)
-                : resolver.GetFile(httpContext) != null || resolver.GetRender(httpContext)?.Target is ResultTarget || nothingRenders(httpContext, resolver) != null));
+                : resolver.GetFile(httpContext) != null || resolver.GetRender(httpContext)?.Target is ResultTarget || nothingRenders(httpContext, resolver) != null))
+                || resolver != null && resolver.GetContent(httpContext) == null && !resolver.IsDenied(httpContext) && SiteMetaFiles.Claims(httpContext);
             if (!ours) candidates.SetValidity(i, false);
         }
     }
@@ -98,7 +99,7 @@ internal sealed class ContentEndpointMatcherPolicy : MatcherPolicy, IEndpointSel
             : resolver.GetFile(http) is { } file ? await serveFile(http, file)
             : resolver.GetRender(http) is { Target: ResultTarget target } render ? target.Render(http, render.Content)
             : nothingRenders(http, resolver) is { } unrendered ? DevelopmentPages.NothingRenders(http, unrendered)
-            : Results.NotFound();
+            : await SiteMetaFiles.AnswerAsync(http) ?? Results.NotFound();
         await result.ExecuteAsync(http);
     }
 

@@ -160,8 +160,9 @@ sealed class UIServiceTests(RelatudeDBServer server) {
     /// One operation of the Imaging service. The form names the operation and carries its fields as
     /// the service names them: description, instruction, hint, question and language as text; width, height,
     /// factor and the four margins as numbers; transparent and fresh as "true"; and the images as
-    /// files under image, mask, inspiration and references. Every image answer comes back as the PNG,
-    /// with what it cost, its size and its SHA-256 in headers; image-to-meta and the questions as JSON. rotate-if-needed
+    /// files under image, mask, inspiration and references; vectorize takes detail, shapes, colours and gradients ("false" for
+    /// flat colours). Every image answer comes back as the PNG, with what it cost, its size and its SHA-256 in headers;
+    /// image-to-meta, the questions and vectorize (the SVG's text) as JSON. rotate-if-needed
     /// comes back as the image turned, with X-Rotation saying how far, or as JSON with a rotation of 0
     /// when the image was left as it is.
     /// </summary>
@@ -214,6 +215,16 @@ sealed class UIServiceTests(RelatudeDBServer server) {
                 case "ask-about-image-bool":
                     var yesNo = await provider.AskAboutImageBoolAsync(await requiredFileAsync(form, "image", cancellationToken), text(form, "question") ?? "", fresh, cancellationToken);
                     return Results.Json(yesNo, RelatudeDBJsonOptions.Default);
+                case "vectorize":
+                    var detail = text(form, "detail")?.ToLowerInvariant() switch {
+                        null or "auto" => ImagingVectorDetail.Auto,
+                        "simple" => ImagingVectorDetail.Simple,
+                        "detailed" => ImagingVectorDetail.Detailed,
+                        var other => throw new ArgumentException("The detail is auto, simple or detailed, not '" + other + "'. "),
+                    };
+                    var svg = await provider.VectorizeAsync(await requiredFileAsync(form, "image", cancellationToken), detail,
+                        number(form, "shapes"), number(form, "colours"), text(form, "gradients") != "false", fresh, cancellationToken);
+                    return Results.Json(svg, RelatudeDBJsonOptions.Default);
                 default:
                     throw new ArgumentException("There is no operation called '" + operation + "'. ");
             }

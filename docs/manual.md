@@ -84,6 +84,7 @@ each concept builds on the last.
 45. [Reading the content](#45-reading-the-content)
 46. [Field marks](#46-field-marks)
 47. [HTML utilities](#47-html-utilities)
+48. [Search engines and AI](#48-search-engines-and-ai) · [whether a site is indexed](#whether-a-site-is-indexed) · [head tags](#head-tags) · [the sitemap on a large site](#the-sitemap-on-a-large-site) · [turning it off](#turning-it-off)
 
 ---
 ---
@@ -8888,6 +8889,8 @@ await db.FileUploadAsync(venue, v => v.Photo, larger.Png, "venue.png");
 |---|---|
 | `CreateImageAsync(description, inspiration?, width?, height?, transparent?)` | A new image from a description, optionally in the style of other images |
 | `ManipulateImageAsync(image, instruction, references?, mask?)` | The image changed as instructed ("make it winter"); with a mask, only where it is white |
+| `ManipulateImageAsync(image, instruction, size, references?, mask?)` | The same at another size: a width and a height, or `ImagingSize.Auto` for the size the service chooses ([below](#a-change-at-another-size)) |
+| `SuggestSizeAsync(image, instruction)` | The size a change should have, without making it |
 | `RemoveBackgroundAsync(image)` | The subject on a transparent background |
 | `UpscaleAsync(image, factor)` | The image 2 or 4 times larger each way, with added detail |
 | `RemoveObjectAsync(image, mask)` | The image without what the mask covers, filled in to match |
@@ -8897,6 +8900,7 @@ await db.FileUploadAsync(venue, v => v.Photo, larger.Png, "venue.png");
 | `ImageToMetaAsync(image, language?)` | A title, a description and keywords, a focus point, and the objects in the image |
 | `AskAboutImageAsync(image, question)` | An answer in words ([below](#asking-about-an-image)) |
 | `AskAboutImageBoolAsync(image, question)` | Yes or no, with a certainty from 0 to 100 |
+| `VectorizeAsync(image, detail?, shapes?, colours?, gradients?)` | The image drawn again as vector shapes: an SVG ([below](#drawing-an-image-as-an-svg)) |
 | `GetOperationsAsync()` | The operations offered, their price and the largest file allowed. Free |
 
 An image answer is an `ImagingImage`: the `Png`, its `Width`, `Height` and `Sha256`, and the price
@@ -8910,6 +8914,31 @@ fields of [§34.5](#345-prices-answers-kept-and-errors).
 - **Chained calls upload nothing again.** The service keeps each image it receives or makes, by its
   SHA-256, so passing `cutout.Png` on sends only its hash.
 - **Text in an image** is read by `db.Services.FileToText`. `ImageToMetaAsync` leaves the words out.
+
+#### A change at another size
+
+A change keeps the image's size unless it is given another. A photograph of a page made a scan of it
+needs the page's shape, or the page comes back stretched to the photograph's:
+
+```csharp
+var scan = await db.Services.Imaging.ManipulateImageAsync(photo,
+    "a scan of the document: only the sheet, flat and straight, the text sharp", ImagingSize.Auto);
+```
+
+With `ImagingSize.Auto` the service looks at the image and the instruction first and chooses the
+proportions, usually the image's own; a page comes back as a page. The call costs one operation.
+`new ImagingSize(1240, 1754)` gives the size yourself. A change with a mask keeps the image's size.
+
+To show the size before paying for the change, ask for it alone:
+
+```csharp
+var size = await db.Services.Imaging.SuggestSizeAsync(photo, "a scan of the document");
+// size.Keep, size.Width, size.Height, size.Shape: "an A4 page, portrait"
+var scan = await db.Services.Imaging.ManipulateImageAsync(photo, "a scan of the document", size.Size);
+```
+
+The suggestion is in about as many pixels as the image has. The model draws text again, so check
+numbers and names in a scan made this way.
 
 #### Turning an image the right way up
 
@@ -8936,6 +8965,19 @@ bool surelyADog = dog.Answer && dog.Certainty >= 80;
 `AskAboutImageAsync` answers briefly, and says so when the image does not show what you asked about.
 `AskAboutImageBoolAsync` gives `Answer` and `Certainty`, from 0 (a guess) to 100 (plainly shown).
 Decide on both: a `false` at 20 says little, while a `false` at 95 means the image shows it is not so.
+
+#### Drawing an image as an SVG
+
+```csharp
+var logo = await db.Services.Imaging.VectorizeAsync(scan, ImagingVectorDetail.Simple, colours: 3, gradients: false);
+await File.WriteAllTextAsync("logo.svg", logo.Svg);
+```
+
+The answer is an `ImagingSvg`: the SVG's text, its `Width` and `Height` as the SVG gives them, and the price
+fields. `detail` is `Auto`, `Simple` (fewer shapes) or `Detailed` (fine detail kept). `shapes`, 1 to 16, and
+`colours`, 1 to 8, are how many relative to what the service can do; leave them out to let it choose. With
+`gradients: false` every shape is one flat colour. Treat the SVG as any SVG from outside: show it in an `<img>`,
+or remove scripts before you put it in a page. A provider that cannot vectorize throws `NotSupportedException`.
 
 ### 34.3 Files to text
 
@@ -11723,6 +11765,88 @@ app.Use(async (http, next) => {
 ```
 
 ---
+
+## 48. Search engines and AI
+
+Each site has one settings node, `ISiteMeta` (made the first time it is asked for; no page, language or versions),
+and Relatude.DB.Web serves from it what search engines and AI read. Nothing to configure for a site to get it. An editing system, such as Relatude.CMS, edits the
+settings; on Web alone they are a node like any other:
+
+```csharp
+var meta = SiteMeta.Of(db)!;                       // the store's Meta, kept by AddRelatudeWeb()
+var admin = db.Context.Admin().Create();
+var settings = admin.Get<ISiteMeta>(meta.Ensure(siteId).Id);
+settings.BlockAiTraining = true;
+settings.TitleTemplate = "{page} – {site}";
+admin.Update(settings);                            // in force at once
+```
+
+| Address | What it is |
+| --- | --- |
+| `/robots.txt` | The admin UI's and Web's own paths disallowed, the AI crawlers the settings block, an optional `Content-Signal` line, lines of the site's own, and the sitemap. `Disallow: /` for a site that is not indexed. |
+| `/sitemap.xml`, `/sitemap-{n}.xml` | A sitemap index and its files, each page with its language versions as `hreflang`. |
+| `/llms.txt` | The site's name, its summary for AI and its menu's pages with their children, 500 links at most. |
+| `{page}.md`, `/index.md` | A page as Markdown, made of its fields; also for a request to the page's own address that asks for `text/markdown`. |
+| `/favicon.ico`, `/icon.svg`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`, `/manifest.webmanifest` | The site's icon in the sizes asked for (a PNG at `/favicon.ico` too), and the manifest. |
+| `/.well-known/security.txt` | The site's security.txt, when it has one. |
+
+They are answered only once an address has turned out to be no page, file or redirect, so a file in `wwwroot` or a
+route of the host's always wins.
+
+### Whether a site is indexed
+
+It is one rule (`SiteIndexing.Of(http)`): only in the Production environment, with the
+site's `AllowIndexing` on, for a request that previews nothing, at the site's primary domain (a site with no domain:
+at any host). Staging, localhost, Azure's own host name and secondary domains are never indexed, and say so in an
+`X-Robots-Tag: noindex, nofollow` header, a robots meta tag and robots.txt. A site's code can have the last word:
+
+```csharp
+builder.AddRelatudeWeb().ConfigureSiteMeta(o => o.Indexable = (http, verdict) => verdict.Indexed && !http.Request.Host.Host.EndsWith(".test"));
+```
+
+### Head tags
+
+For a page the content resolver rendered, the tags its head lacks are added before `</head>` as the
+page is written: title (the page's `MetaTitle`, else its name, through the site's title template), description (the
+page's `MetaDescription`, else its first text, else the site's), canonical address, robots, `hreflang` for its
+languages, Open Graph, `twitter:card`, structured data (WebSite and Organization on the start page; WebPage and
+BreadcrumbList elsewhere), the icons, the theme colours and a link to its Markdown. A tag the page has already wins.
+A layout can place them itself, and then nothing is added:
+
+```cshtml
+<head>
+    <meta charset="utf-8">
+    <relatude-head />
+</head>
+```
+
+(`@addTagHelper *, Relatude.DB.Web` in `_ViewImports.cshtml`; `RelatudeHead.For(Context)` from code.) A page has two
+fields of its own for this: `SharingImage` (a picture to share it with; else its first picture, else the site's) and
+`HideFromSearch` (noindex, and out of the sitemap, llms.txt and the Markdown pages).
+
+### The sitemap on a large site
+
+It is kept as files in the database's storage, a file for each 10,000 internal ids, so a
+page never changes file. A write of a page marks its file stale, a page whose address changed marks the files of the
+pages below it, and a loop writes one stale file again every few seconds; a sweep of page ids every few minutes catches
+pages a release or an expiry shows or hides. Nothing is kept or runs until the sitemap is first asked for. On a
+database of 390,000 pages a file of 10,000 is made in under a second, and served from storage in a few milliseconds.
+
+### Turning it off
+
+Each part has a switch on the site's settings (robots.txt, sitemap, the noindex header, head tags,
+icons, llms.txt, Markdown pages), `Enabled` turns all of it off for a site, and code turns parts off for every site:
+
+```csharp
+builder.AddRelatudeWeb().ConfigureSiteMeta(o => {
+    o.LlmsTxt = false;   // this part, for every site
+    // o.Enabled = false; // all of it: no address answered, no page touched, nothing in the background
+});
+```
+
+The settings also hold HTML of the site's own for the head and the start and end of the body, security.txt, and
+IndexNow (pages published, changed or taken down are told to IndexNow, off until switched on). The code fields can only
+be written by an administrator. A site of its own making answers a page's Markdown with an `IPageMarkdown` service.
 
 ## Where to look when this manual runs out
 

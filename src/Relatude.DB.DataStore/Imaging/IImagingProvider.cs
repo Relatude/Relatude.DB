@@ -46,6 +46,27 @@ public interface IImagingProvider : IDisposable {
     Task<ImagingImage> ManipulateImageAsync(byte[] image, string instruction, IReadOnlyList<byte[]>? references = null, byte[]? mask = null,
         bool fresh = false, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The image changed the way <paramref name="instruction"/> says, at another size: the one <paramref name="size"/>
+    /// gives, drawn in its proportions, or with <see cref="ImagingSize.Auto"/> the one the provider decides from the image
+    /// and the instruction - a photograph of a page made a scan of it, the page's - which is most often the image's own.
+    /// With a <paramref name="mask"/> the change is laid on the image, so it keeps the image's size: a size that differs
+    /// is refused, and Auto keeps it. A provider that cannot change an image's size throws <see cref="NotSupportedException"/>.
+    /// </summary>
+    Task<ImagingImage> ManipulateImageAsync(byte[] image, string instruction, ImagingSize size, IReadOnlyList<byte[]>? references = null, byte[]? mask = null,
+        bool fresh = false, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException($"{Name} cannot change an image to another size. ");
+
+    /// <summary>
+    /// The size the image should have once changed the way <paramref name="instruction"/> says, without changing it, so a
+    /// person may see or change it before <see cref="ManipulateImageAsync(byte[], string, ImagingSize, IReadOnlyList{byte[]}, byte[], bool, CancellationToken)"/>
+    /// is given it: <see cref="ImagingSizeSuggestion.Keep"/> and the image's own size, or proportions the provider chose in
+    /// about as many pixels as the image has, with what they are in a few words. A provider that cannot throws
+    /// <see cref="NotSupportedException"/>.
+    /// </summary>
+    Task<ImagingSizeSuggestion> SuggestSizeAsync(byte[] image, string instruction, bool fresh = false, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException($"{Name} cannot suggest sizes. ");
+
     /// <summary>The subject of the image on transparency, at the image's size.</summary>
     Task<ImagingImage> RemoveBackgroundAsync(byte[] image, bool fresh = false, CancellationToken cancellationToken = default);
 
@@ -98,11 +119,57 @@ public interface IImagingProvider : IDisposable {
     Task<ImagingBoolAnswer> AskAboutImageBoolAsync(byte[] image, string question, bool fresh = false, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The image drawn again as vector shapes: an SVG. <paramref name="detail"/> says how closely it follows
+    /// the image; <paramref name="shapes"/>, 1 (fewest) to 16 (most), and <paramref name="colours"/>, 1 to 8,
+    /// are how many shapes and colours relative to what the service can do, its own choice when null; and
+    /// <paramref name="gradients"/> whether shapes may be filled with gradients rather than one colour each.
+    /// A provider that cannot vectorize throws <see cref="NotSupportedException"/>.
+    /// </summary>
+    Task<ImagingSvg> VectorizeAsync(byte[] image, ImagingVectorDetail detail = ImagingVectorDetail.Auto, int? shapes = null, int? colours = null,
+        bool gradients = true, bool fresh = false, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException($"{Name} cannot vectorize images. ");
+
+    /// <summary>
     /// Every operation the service has and whether it can be called there, what a call costs, and how
     /// large a file may be. Costs nothing, and needs no license.
     /// </summary>
     Task<ImagingOperations> GetOperationsAsync(CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// The size a changed image is made at (<see cref="IImagingProvider.ManipulateImageAsync(byte[], string, ImagingSize, IReadOnlyList{byte[]}, byte[], bool, CancellationToken)"/>):
+/// a width and a height in pixels, or <see cref="Auto"/>, the provider's choice.
+/// </summary>
+public readonly record struct ImagingSize(int Width, int Height) {
+    /// <summary>The size the provider decides from the image and the instruction.</summary>
+    public static ImagingSize Auto => default;
+
+    /// <summary>Whether this is <see cref="Auto"/> rather than a size.</summary>
+    public bool IsAuto => Width == 0 && Height == 0;
+}
+
+/// <summary>
+/// The size a provider suggests a change should have (<see cref="IImagingProvider.SuggestSizeAsync"/>): <see cref="Keep"/>
+/// for the image's own, given as <see cref="Width"/> and <see cref="Height"/> either way, and <see cref="Shape"/> saying
+/// what another is in a few words of English ("an A4 page, portrait"). <see cref="Credits"/>, <see cref="CreditsLeft"/>
+/// and <see cref="Cached"/> are as for <see cref="ImagingImage"/>.
+/// </summary>
+public sealed record ImagingSizeSuggestion(bool Keep, int Width, int Height, string? Shape, int Credits, int CreditsLeft, bool Cached) {
+    /// <summary>The size to give the change.</summary>
+    [JsonIgnore]
+    public ImagingSize Size => new(Width, Height);
+}
+
+/// <summary>How closely a vectorization follows the image: the service's choice, fewer shapes, or fine detail kept.</summary>
+public enum ImagingVectorDetail { Auto, Simple, Detailed }
+
+/// <summary>
+/// An image drawn as vector shapes (<see cref="IImagingProvider.VectorizeAsync"/>): the SVG's text, and its
+/// size as the SVG gives it, 0 where it gives none. <see cref="Credits"/>, <see cref="CreditsLeft"/> and
+/// <see cref="Cached"/> are as for <see cref="ImagingImage"/>. An SVG from a service is to be treated as
+/// any SVG from outside: shown in an img, or cleaned of scripts before it is put in a page.
+/// </summary>
+public sealed record ImagingSvg(string Svg, int Width, int Height, int Credits, int CreditsLeft, bool Cached);
 
 /// <summary>
 /// An image an operation made, as a PNG. <see cref="Credits"/> is what the call cost and
@@ -179,7 +246,7 @@ public sealed record ImagingOperations(ImagingOperationInfo[] Operations, int Cr
     public bool IsAvailable(string key) => Operations.Any(o => o.Available && string.Equals(o.Key, key, StringComparison.OrdinalIgnoreCase));
 }
 
-/// <summary>One operation: its key (create-image, manipulate-image, remove-background, upscale, remove-object, expand-image, shrink-image, rotate-if-needed, image-to-meta, ask-about-image, ask-about-image-bool), a name for people, and whether it can be called.</summary>
+/// <summary>One operation: its key (create-image, manipulate-image, remove-background, upscale, remove-object, expand-image, shrink-image, rotate-if-needed, image-to-meta, ask-about-image, ask-about-image-bool, vectorize, suggest-size), a name for people, and whether it can be called.</summary>
 public sealed record ImagingOperationInfo(string Key, string Name, bool Available);
 
 /// <summary>
@@ -202,6 +269,6 @@ public class ImagingProviderSettings {
 
     /// <summary>Where the answers are kept on this machine, so the same call is not made, nor paid for, twice:
     /// Native (the default) in a file beside the AI embedding cache, Memory while the process runs, None never.
-    /// Kept: what an image shows, answers to questions about it, and that it stands upright; never an image.</summary>
+    /// Kept: what an image shows, answers to questions about it, the sizes suggested for changes, and that it stands upright; never an image.</summary>
     public Relatude.DB.Common.ServiceCacheType CacheType { get; set; } = Relatude.DB.Common.ServiceCacheType.Native;
 }

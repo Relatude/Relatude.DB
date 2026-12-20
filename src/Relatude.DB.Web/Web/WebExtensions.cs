@@ -32,6 +32,8 @@ public static class RelatudeWebBuilderExtensions {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, RequestTimerStartupFilter>()); // ?rdebug=timer
         RelatudeWebBuilder.Options<VideoPlayerSettings>(services);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, VideoScriptStartupFilter>()); // the video player's script on pages with a player
+        RelatudeWebBuilder.Options<SiteMetaOptions>(services);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, SiteMetaStartupFilter>()); // noindex headers, head tags and the site's own HTML
         // the sites as the URLs' roots, kept as they are written (SiteUrls.Manager)
         var web = new RelatudeWebBuilder(services).AddRendering();
         configure?.Invoke(RelatudeWebBuilder.Options<RelatudeRequestOptions>(services));
@@ -43,6 +45,17 @@ public static class RelatudeWebVideoPlayerExtensions {
     /// <summary>Sets where the video player's script and data are served, the qualities it offers and whether its script is added to pages.</summary>
     public static T ConfigureVideoPlayer<T>(this T web, Action<VideoPlayerSettings> configure) where T : RelatudeWebBuilder {
         configure(RelatudeWebBuilder.Options<VideoPlayerSettings>(web.Services));
+        return web;
+    }
+}
+
+public static class RelatudeWebSiteMetaExtensions {
+    /// <summary>
+    /// Sets what the sites may have of Meta (<see cref="SiteMeta"/>): <c>o.Enabled = false</c> takes all of it out, and
+    /// each part can be turned off for every site; <see cref="SiteMetaOptions.Indexable"/> has the last word on indexing.
+    /// </summary>
+    public static T ConfigureSiteMeta<T>(this T web, Action<SiteMetaOptions> configure) where T : RelatudeWebBuilder {
+        configure(RelatudeWebBuilder.Options<SiteMetaOptions>(web.Services));
         return web;
     }
 }
@@ -84,6 +97,7 @@ public static class RelatudeWebDatamodelExtensions {
         dm.Add<RSiteSecondaryDomains>();
         dm.Add<IInstallation>();
         dm.Add<IRedirect>();
+        dm.Add<ISiteMeta>();
         dm.Add<RTree>();
         dm.Add<ITemplate>();
         dm.Add<IRazorViewTemplate>();

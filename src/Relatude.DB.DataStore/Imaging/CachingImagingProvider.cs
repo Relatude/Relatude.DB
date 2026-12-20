@@ -4,8 +4,8 @@ namespace Relatude.DB.Imaging;
 
 /// <summary>
 /// An imaging provider with its answers in words kept on this machine: what an image shows
-/// (<see cref="ImageToMetaAsync"/>), the answers to questions about it, and that it stands the right way
-/// up already (<see cref="RotateIfNeededAsync"/> leaving it as it is). The same image asked about again
+/// (<see cref="ImageToMetaAsync"/>), the answers to questions about it, the size a change of it should have
+/// (<see cref="SuggestSizeAsync"/>), and that it stands the right way up already (<see cref="RotateIfNeededAsync"/> leaving it as it is). The same image asked about again
 /// - a picture described again on a reindex - is answered here, and not sent, nor paid for, again.
 /// <para>The operations that answer with an image are not kept: a PNG of several megabytes would soon
 /// fill the file, the application keeps the image it asked for anyway, and the service keeps them too.
@@ -31,6 +31,19 @@ public sealed class CachingImagingProvider(IImagingProvider inner, IServiceAnswe
     public async Task<ImagingImage> ManipulateImageAsync(byte[] image, string instruction, IReadOnlyList<byte[]>? references = null, byte[]? mask = null,
         bool fresh = false, CancellationToken cancellationToken = default)
         => seen(await Inner.ManipulateImageAsync(image, instruction, references, mask, fresh, cancellationToken));
+
+    public async Task<ImagingImage> ManipulateImageAsync(byte[] image, string instruction, ImagingSize size, IReadOnlyList<byte[]>? references = null, byte[]? mask = null,
+        bool fresh = false, CancellationToken cancellationToken = default)
+        => seen(await Inner.ManipulateImageAsync(image, instruction, size, references, mask, fresh, cancellationToken));
+
+    /// <summary>Kept, as the answers in words are: the same image and instruction suggest the same size.</summary>
+    public Task<ImagingSizeSuggestion> SuggestSizeAsync(byte[] image, string instruction, bool fresh = false, CancellationToken cancellationToken = default) {
+        ArgumentNullException.ThrowIfNull(image);
+        ArgumentNullException.ThrowIfNull(instruction);
+        var key = "suggest-size|v1|" + ServiceAnswerCacheDefaults.Sha256(image) + "|" + instruction;
+        return keptOrAskedAsync(key, fresh, () => Inner.SuggestSizeAsync(image, instruction, fresh, cancellationToken),
+            a => a.CreditsLeft, a => a with { Credits = 0, CreditsLeft = _credits.Left, Cached = true }, a => a with { Cached = false });
+    }
 
     public async Task<ImagingImage> RemoveBackgroundAsync(byte[] image, bool fresh = false, CancellationToken cancellationToken = default)
         => seen(await Inner.RemoveBackgroundAsync(image, fresh, cancellationToken));
@@ -80,6 +93,14 @@ public sealed class CachingImagingProvider(IImagingProvider inner, IServiceAnswe
         var key = "ask-about-image-bool|v1|" + ServiceAnswerCacheDefaults.Sha256(image) + "|" + question;
         return keptOrAskedAsync(key, fresh, () => Inner.AskAboutImageBoolAsync(image, question, fresh, cancellationToken),
             a => a.CreditsLeft, a => a with { Credits = 0, CreditsLeft = _credits.Left, Cached = true }, a => a with { Cached = false });
+    }
+
+    /// <summary>Not kept here, like the images: an SVG can be megabytes, and the service keeps it.</summary>
+    public async Task<ImagingSvg> VectorizeAsync(byte[] image, ImagingVectorDetail detail = ImagingVectorDetail.Auto, int? shapes = null, int? colours = null,
+        bool gradients = true, bool fresh = false, CancellationToken cancellationToken = default) {
+        var svg = await Inner.VectorizeAsync(image, detail, shapes, colours, gradients, fresh, cancellationToken);
+        _credits.Saw(svg.CreditsLeft);
+        return svg;
     }
 
     /// <summary>Costs nothing, so it is not kept: the list is the service's as it is now.</summary>

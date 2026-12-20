@@ -1,9 +1,8 @@
 @inject RelatudeRequest Current
 @{
-    // the page this request shows, if any: its title and description go into the head
+    // the page this request shows, if any: its head is made from it
     var page = Current.Content?.Content as IPage;
     var title = page is null ? ViewData["Title"] as string : page.MetaTitle is { Length: > 0 } metaTitle ? metaTitle : page.Name;
-    var description = page?.MetaDescription is { Length: > 0 } metaDescription ? metaDescription : null;
     // the menu: the home page's children that are shown in it
     var home = Current.VisitorDB.Query<IHomePage>().Execute().FirstOrDefault();
     var menu = home?.Children.Where(p => p.ShowInMenu).ToList() ?? [];
@@ -13,9 +12,11 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@(title is { Length: > 0 } ? title + " - " : "")__NAME__</title>
-    @if (description != null) {
-        <meta name="description" content="@description" />
+    @* a page of the site: its title, description, canonical address, Open Graph and the rest, from the site's Meta settings *@
+    @if (page is not null) {
+        <relatude-head />
+    } else {
+        <title>@(title is { Length: > 0 } ? title + " - " : "")__NAME__</title>
     }
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>

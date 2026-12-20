@@ -123,6 +123,9 @@ public class ContentResolver(IRelatudeDB db, ContentRenderingOptions options) {
     public ContentRender? GetRender(HttpContext http) =>
         once(ref state(http).Render, () => GetContent(http) is { } content ? select(http, content) : null);
 
+    /// <summary>What <see cref="GetRender"/> answered, when the request has asked it; null when it has not, so nothing is resolved.</summary>
+    public ContentRender? RenderAsked(HttpContext http) => http.Features.Get<RequestState>() is { Render.Done: true } s ? s.Render.Value : null;
+
     /// <summary>The URL's keys when it addresses a stored file, or a variant of one such as a resized image; otherwise null.</summary>
     public UrlKeys? GetFile(HttpContext http) =>
         RequestOf(http).Url is { Target: UrlTarget.Property or UrlTarget.PropertyAdjusted } keys ? keys : null;

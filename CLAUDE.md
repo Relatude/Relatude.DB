@@ -149,7 +149,7 @@ package and changing a few calls. Facts that shape the code:
   site of pages on Web; `csharp_web_react_ts` serves files and its API through Web. `examples/WebApp.Mvc` and
   `examples/WebApp.Empty` are the templates generated, referencing `src/Relatude.DB.Web` by project: keep them in step.
 - **Docs.** `src/Relatude.DB.Web/README.md` and its skill (`.claude/skills/relatude-web/SKILL.md`, the README under
-  front matter) say the same; edit one, edit the other. The manual's Part VII, Websites (chapters 37–47), is the full
+  front matter) say the same; edit one, edit the other. The manual's Part VII, Websites (chapters 37–48), is the full
   guide. Manuals describe the current state only.
 - **Redirects** (`Web/Models/IRedirect.cs`, `Web/Redirects/`: `RedirectKeys.cs`, `Redirects.cs`, `RedirectPlugins.cs`;
   `RedirectTests` in the CMS repository's `Relatude.DB.Web.Tests`; 18 Dec 2026). Nothing in the engine was changed for
@@ -200,6 +200,53 @@ package and changing a few calls. Facts that shape the code:
     `AvoidedBy(node)` are what an editing interface asks. Addresses given by `SetAddresses` to copies are stepped too,
     a node at a time.
   - Measured in memory, Release: a million redirects inserted in 10.6 s; a hit 54 µs, a miss 3.4 µs.
+- **Search engines and AI, Meta** (`Web/Meta/`, `Web/Models/ISiteMeta.cs`, `Web/Html/HtmlMarkdown.cs`; `SiteMetaTests` in
+  the CMS repository's `Relatude.DB.Web.Tests`; 19 Dec 2026, from `plans/meta.md` there; the manual's chapter 48).
+  Facts that shape the code:
+  - **Settings** are one `ISiteMeta` node per site (pinned to its own name's id; `HiddenInCms`, no page, cultures or
+    versions; found by its `Site` Guid, not a relation), made by `SiteMeta.Ensure(site)`. `SiteMeta` (one per
+    datamodel, `SiteMeta.Track(db, options)`, which `SiteMetaInitializer` and so `AddRendering()` call; tracking it
+    tracks `Sitemaps` too) keeps every site's node as a snapshot, read again by `SiteMetaPlugin` after a write of a
+    settings node, a site, a domain or the installation; a request reads no node for Meta. `IsOn(settings, part)` is
+    the code's `SiteMetaOptions` (`ConfigureSiteMeta`), the site's `Enabled` and the part's own switch; with
+    `Enabled` false in code nothing is tracked or put in the pipeline. The code fields (`HeadHtml`, `BodyStartHtml`,
+    `BodyEndHtml`, `SecurityTxt`, `RobotsExtra`) have the administrators' `WriteAccess`. `IPage` has `SharingImage` and
+    `HideFromSearch`, which older nodes hold no value of: nothing queries on `HideFromSearch` (an index has no entry
+    for a value never written, so the query found no page on Website2); it is read as pages are.
+    A file stored in a settings node (an icon, a sharing image) runs no transaction plugin, nor does a revert or a
+    log put in place, so the snapshot is also read again when it is older than `SiteMeta.ReadAgainAfter` (15 s, off
+    the request's thread), and `ReadAgain()` reads it at once; either takes it, and moves `Version`, only when a
+    print of every setting and file differs. `Refresh()` always does. `Ensure` makes a site's node under the
+    refresh lock, after reading again: two requests at once made two nodes for one site before (a scratch database
+    holds such a pair), and of two the one of lowest id is the site's, whatever is written since.
+  - **Indexed** (`SiteIndexing.Of(http)`, once a request): Production, `AllowIndexing`, no preview, the request's
+    host a site's (with sites and no default, none is) and its primary domain when it has one. `Indexable` in the
+    options has the last word.
+  - **Addresses** (`SiteMetaFiles.PartOf`, a fixed set of paths, no store read) are claimed by the content endpoint's
+    matcher policy only once the URL is no page, file, redirect or denied page, and answered by
+    `SiteMetaFiles.AnswerAsync` before its 404. Texts are answered with an ETag and 304.
+  - **The sitemap** (`Sitemaps`): a file per 10,000 internal ids (`FileSize`), kept in the database's storage with a
+    manifest per site (`web/sitemap/{site}/`), files holding paths that the request's origin is put before as they
+    are served. Writes are marked through a queue (`_marked`, `_branches`) that the loop takes, so a writer never
+    waits for the sitemap's lock; `OnBefore` reads a page's address so `OnAfter` can tell a change that moves the
+    pages below it. A file never made is made when asked for, stale ones one a round (`LoopEvery`, `RewriteAfter`),
+    and `SweepEvery` compares a fingerprint of each file's ids as the anonymous visitor reads them. Nothing runs until
+    the sitemap is first asked for (`Started`). Measured on a copy of Website2's 390,000 nodes: the sweep 0.45 s, a
+    file of 10,000 pages made in 0.75 to 0.9 s, served in 7 to 35 ms.
+  - **Head** (`PageHead.For`, `PageHead.Of(http)`, `Html(present)`, `Present(head)`; `PageHead.TitleOf` is the title
+    rule, which the CMS interface mirrors): `SiteMetaMiddleware` (first in
+    the pipeline by `SiteMetaStartupFilter`, from `AddRelatudeWeb()`) sets `X-Robots-Tag` for a site not indexed and
+    `Vary: Accept` on rendered pages, answers a page's own address asked for as `text/markdown`, and wraps GET bodies
+    in `MetaHeadStream`, which decides at the first write: a 200 of uncompressed UTF-8 HTML, rendered by the content
+    resolver (`ContentResolver.RenderAsked`, which resolves nothing) for the head tags, or any such page of a site with
+    body HTML of its own. It holds a page only up to `</head` (64 KB), or whole when body HTML is set.
+    `<relatude-head />` (`RelatudeHeadTagHelper`, `RelatudeHead.For`) places the tags and marks them placed, so the
+    stream adds none; the CMS's Scriban has `meta.head`.
+  - **Markdown** (`SiteMarkdown`, `HtmlMarkdown.Of`, `IPageMarkdown`), **llms.txt** (made again at most a minute after
+    a page write), **icons** (`SiteIcons`: conversions of the icon, or of `IconPng` for an SVG) and **IndexNow**
+    (`IndexNow`, a random key kept in the database's storage, posts gathered and sent at most every five minutes, only
+    with a primary domain) are read as the anonymous visitor. A page with no name is listed by its meta title
+    (`SiteMarkdown.NameOf`).
 - **The video player** (`Web/VideoPlayer.cs`, `Web/VideoScript.cs`, `Web/Video/video.js` embedded as `video/video.js`;
   `VideoPlayerTests` in the CMS repository's `Relatude.DB.Web.Tests`). A page holds `<relatude-video src="file URL" …>`
   with a plain `<video controls preload="none">` inside (`FileValue.GetVideoPlayerHtml(db, VideoPlayerOptions)`,

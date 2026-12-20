@@ -478,6 +478,18 @@ export interface ImagingBoolResult {
   cached: boolean;
 }
 
+/** vectorize's answer: the image drawn as an SVG, its text and the same as a file to show and download, and its size as it gives it (0 where it gives none). */
+export interface ImagingSvgResult {
+  kind: "svg";
+  svg: string;
+  blob: Blob;
+  width: number;
+  height: number;
+  credits: number;
+  creditsLeft: number;
+  cached: boolean;
+}
+
 /** rotate-if-needed leaving the image as it is: upright already, or with no telling which way is up. */
 export interface ImagingLeftAsIsResult {
   kind: "left-as-is";
@@ -536,13 +548,13 @@ function intHeader(response: Response, name: string): number {
 /**
  * Runs one operation of the Imaging service with this installation's API key, charged to the license.
  * The form names the operation and carries the service's own fields, the images as files. An image
- * comes back as the PNG with what it cost in headers; image-to-meta and the questions as JSON, and
- * rotate-if-needed leaving the image as it is as JSON with a rotation of 0.
+ * comes back as the PNG with what it cost in headers; image-to-meta, the questions and vectorize (the SVG's text) as
+ * JSON, and rotate-if-needed leaving the image as it is as JSON with a rotation of 0.
  */
 export async function runImagingTest(
   form: FormData,
   signal?: AbortSignal,
-): Promise<ImagingImageResult | ImagingMetaResult | ImagingLeftAsIsResult | ImagingAnswerResult | ImagingBoolResult> {
+): Promise<ImagingImageResult | ImagingMetaResult | ImagingLeftAsIsResult | ImagingAnswerResult | ImagingBoolResult | ImagingSvgResult> {
   const response = await postTest("imaging-test", form, signal);
   if ((response.headers.get("content-type") ?? "").startsWith("image/")) {
     const rotation = response.headers.get("X-Rotation");
@@ -559,6 +571,10 @@ export async function runImagingTest(
     };
   }
   const answer = await response.json();
+  if (typeof answer?.svg === "string") {
+    const svg = answer as Omit<ImagingSvgResult, "kind" | "blob">;
+    return { ...svg, blob: new Blob([svg.svg], { type: "image/svg+xml" }), kind: "svg" };
+  }
   if (typeof answer?.rotation === "number") return { ...(answer as Omit<ImagingLeftAsIsResult, "kind">), rotation: 0, kind: "left-as-is" };
   if (typeof answer?.certainty === "number") return { ...(answer as Omit<ImagingBoolResult, "kind">), kind: "bool" };
   if (typeof answer?.answer === "string") return { ...(answer as Omit<ImagingAnswerResult, "kind">), kind: "answer" };
