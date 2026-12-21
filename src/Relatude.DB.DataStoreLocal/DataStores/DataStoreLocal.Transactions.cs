@@ -125,6 +125,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             var cultureVersion = _nativeModelStore.CultureVersion;
             execute_inner(transaction, transformValues, out primitiveActionCount, resultingOperations, newTasks, activityId, ctx);
             if (_nativeModelStore.CultureVersion != cultureVersion) syncCultureIndexes(atOpen: false);
+            _nativeModelStore.SettleCollectionAccessIfUnsettled(); // a collection deleted by the transaction's last action
             if (primitiveActionCount == 0) {
                 // it changed nothing (an unchanged upsert, an insert-if-not-exists of a stored node, a delete-if-exists
                 // of a missing one...), so nothing goes to the log and nothing may carry its timestamp. The engines
@@ -143,6 +144,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             // database state is ok, entire transaction is cancelled and any changes have been rolled back
             if (inEngineTransaction) Engines.RollbackTransaction(); // the timestamp check above throws before the engines begin
             giveBackTimestamp(transaction, clockBefore, timestampTakenHere);
+            _nativeModelStore.SettleCollectionAccessIfUnsettled(); // the rollback may have ended by taking a collection away again
             if (err is NodeLockedException) {
                 // LogWarning(err.Message); // no logging as outer call wil log exception
             } else if (err is WriteAccessException) {

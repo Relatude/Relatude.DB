@@ -12,7 +12,8 @@ namespace Relatude.DB.Web.Models;
 /// </summary>
 [Node(Id = "61a62a4a-a080-c34b-f26b-028eab6980b8", HiddenInCms = true, NoPreview = true, NoCultures = true, NoRevisions = true,
     TextIndex = BoolValue.False, SemanticIndex = BoolValue.False, Icon = "lucide:radar",
-    Title = "Meta", Description = "How a site is found by search engines and AI")]
+    Title = "Meta", Description = "How a site is found by search engines and AI",
+    DefaultEditAccess = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")] // an administrator's; a node may name its site's administrators as its own edit group
 public interface ISiteMeta : IItem {
     /// <summary>The site these are the settings of.</summary>
     [GuidProperty(Indexed = true)]

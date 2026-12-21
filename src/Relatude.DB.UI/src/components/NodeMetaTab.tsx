@@ -217,7 +217,7 @@ const wellKnownGroups = [
   { value: "ffffffff-ffff-ffff-ffff-ffffffffffff", label: "Administrators" },
 ];
 
-const sourceLabels = { node: "set on the node", type: "the type's default", database: "the database's default", none: "nothing applies" };
+const sourceLabels = { node: "set on the node", type: "the type's default", collection: "its collection's default", database: "the database's default", none: "nothing applies" };
 
 /**
  * A group, as a choice between the well known ones and any other guid. Next to it, while the value

@@ -14,6 +14,11 @@ public interface ITemplate : IItem {
     /// <summary>The node types the template is for; a type's subtypes are included. Empty: every type, as the last choice.</summary>
     [GuidArrayProperty(GuidType = GuidValueType.NodeType)]
     Guid[] NodeTypes { get; set; }
+    /// <summary>
+    /// The sites the template is for. Empty: every site. Of templates equally close to a page's type, one that names
+    /// the page's site is chosen before one that names none.
+    /// </summary>
+    References<ISite> Sites { get; set; }
 }
 
 /// <summary>Rendered by RelatudeContentController with this view and the page as its model.</summary>

@@ -242,6 +242,14 @@ public interface IDataStore : IDisposable {
     NodeWriteRights? GetWriteRights(Guid nodeId, QueryContext? ctx = null) => null;
     /// <summary>What the context's user may write of nodes of a type, as <see cref="GetWriteRights"/> says of a node.</summary>
     TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, QueryContext? ctx = null) => null;
+    /// <summary>The same for nodes made in a collection, whose groups come before the database's where a type names none.</summary>
+    TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, Guid collectionId, QueryContext? ctx = null) => GetTypeWriteRights(nodeTypeId, ctx);
+    /// <summary>
+    /// The cultures in the order a reader falls back in: the installation's (the cultures' ranks, then the order they
+    /// were made in), or with a collection the order for the nodes in it, its own list first. Empty where the store
+    /// cannot say.
+    /// </summary>
+    Guid[] GetCultureFallbackOrder(Guid collectionId = default) => [];
     /// <summary>Whether the store still holds the file this value names.</summary>
     Task<bool> FileExistsAsync(FileValue value);
     Task<bool> IsFileUploadedAndAvailableAsync(PropertyPath target, QueryContext? ctx = null);

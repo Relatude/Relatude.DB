@@ -155,7 +155,8 @@ public class ContentResolver(IRelatudeDB db, ContentRenderingOptions options) {
             if (!TemplateRules.Fits(dm, typeId, template)) throw new InvalidOperationException(TemplateRules.NotForType(dm, item.Name, typeId, template));
             return new ContentMatch(item, template, cultureId, cultureCode);
         }
-        var choice = TemplateRules.Choose(dm, typeId, item is IPage ? templates ?? TemplateRules.All(store) : [], options);
+        var site = item is IPage ? TemplateRules.SiteFor(store, item.Id, templates) : Guid.Empty;
+        var choice = TemplateRules.Choose(dm, typeId, item is IPage ? templates ?? TemplateRules.All(store) : [], options, site);
         if (choice.Tied) throw new InvalidOperationException(TemplateRules.Ambiguous(dm, typeId, choice));
         if (choice.Template != null) return new ContentMatch(item, choice.Template, cultureId, cultureCode, TemplateByType: true);
         var typeDefault = (choice.Default is { } type ? options.Defaults[type].Render(item) : null)

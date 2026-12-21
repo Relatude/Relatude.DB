@@ -78,7 +78,7 @@ public static class RelatudeWebAppExtensions {
 
 public static class RelatudeWebDatamodelExtensions {
     /// <summary>
-    /// Adds a site's base model to a datamodel: IItem, IPage, IBlocks, ISite with its domains (IDomain) and the installation (IInstallation), the page tree RTree, ITemplate and the
+    /// Adds a site's base model to a datamodel: IItem, IPage, IBlock, ISite with its domains (IDomain) and the installation (IInstallation), the page tree RTree, ITemplate and the
     /// template kinds, and the users and groups (IWebUser, IWebUserGroup), with Relatude.DB's own models they build on
     /// (Relatude.DB.Native.Models: IId, IName and IMeta, the collections ISite is one of, and the engine's users, groups
     /// and cultures).
@@ -90,7 +90,7 @@ public static class RelatudeWebDatamodelExtensions {
         dm.Add<IItem>();
         dm.Add<IPage>();
         dm.Add<EmbeddedFile>();
-        dm.Add<IBlocks>();
+        dm.Add<IBlock>();
         dm.Add<ISite>();
         dm.Add<IDomain>();
         dm.Add<RSitePrimaryDomain>();

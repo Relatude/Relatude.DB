@@ -944,6 +944,9 @@ sealed partial class UIQuery {
         var meta = n.Meta ?? IInnerNodeMeta.Empty;
         var settings = _server.Containers.TryGetValue(p.StoreId, out var c) ? c.Settings.LocalSettings : null;
         var storeDefault = settings?.DefaultReadAccess;
+        // the groups the node's collection names, which come after the type's and before the database's
+        var collection = meta.CollectionId != Guid.Empty && s.Datastore.TryGet(meta.CollectionId, out var inCollection, adminContext) ? inCollection : null;
+        Guid? ofCollection(Guid propertyId) => collection != null && collection.TryGetValue(propertyId, out var named) && named is Guid group ? group : null;
         return new {
             n.Id,
             IntId = n.__Id,
@@ -961,10 +964,10 @@ sealed partial class UIQuery {
             n.RevisionKey,
             Culture = idView(s, meta.CultureId),
             Collection = idView(s, meta.CollectionId),
-            ReadAccess = accessView(s, meta.ReadAccess, type?.DefaultReadAccess, storeDefault),
-            EditViewAccess = accessView(s, meta.EditViewAccess, type?.DefaultEditViewAccess, storeDefault),
-            EditAccess = accessView(s, meta.EditAccess, type?.DefaultEditAccess, settings?.DefaultWriteAccess),
-            PublishAccess = accessView(s, meta.PublishAccess, type?.DefaultPublishAccess, settings?.DefaultWriteAccess),
+            ReadAccess = accessView(s, meta.ReadAccess, type?.DefaultReadAccess, ofCollection(NodeConstants.NativeCollectionPropertyDefaultReadAccess), storeDefault),
+            EditViewAccess = accessView(s, meta.EditViewAccess, type?.DefaultEditViewAccess, ofCollection(NodeConstants.NativeCollectionPropertyDefaultEditViewAccess), storeDefault),
+            EditAccess = accessView(s, meta.EditAccess, type?.DefaultEditAccess, ofCollection(NodeConstants.NativeCollectionPropertyDefaultEditAccess), settings?.DefaultWriteAccess),
+            PublishAccess = accessView(s, meta.PublishAccess, type?.DefaultPublishAccess, ofCollection(NodeConstants.NativeCollectionPropertyDefaultPublishAccess), settings?.DefaultWriteAccess),
             meta.Deleted,
             CreatedBy = idView(s, meta.CreatedBy),
             ChangedBy = idView(s, meta.ChangedBy),
@@ -987,12 +990,13 @@ sealed partial class UIQuery {
         return s.Datastore.TryGet(id, out var n, adminContext) ? NodeName.Of(n) : null;
     }
     static object idView(NodeStore s, Guid id) => new { Value = id == Guid.Empty ? null : id.ToString(), Name = nameOfId(s, id) };
-    // mirrors NodeTypesByIds.findUserGroup: the node's own value, else the type's default, else the database's
-    static object accessView(NodeStore s, Guid fromMeta, Guid? fromType, Native.SystemGroupType? fromSettings) {
+    // mirrors NodeTypesByIds.MayRead: the node's own value, else the type's default, else its collection's, else the database's
+    static object accessView(NodeStore s, Guid fromMeta, Guid? fromType, Guid? fromCollection, Native.SystemGroupType? fromSettings) {
         Guid effective;
         string source;
         if (fromMeta != NodeConstants.UserGroupUnspecified) (effective, source) = (fromMeta, "node");
         else if (fromType is Guid t && t != NodeConstants.UserGroupUnspecified) (effective, source) = (t, "type");
+        else if (fromCollection is Guid col && col != NodeConstants.UserGroupUnspecified) (effective, source) = (col, "collection");
         else if (fromSettings is Native.SystemGroupType g) {
             effective = g switch {
                 Native.SystemGroupType.Member => NodeConstants.UserGroupMember,

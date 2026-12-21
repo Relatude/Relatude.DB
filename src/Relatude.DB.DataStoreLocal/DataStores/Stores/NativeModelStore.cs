@@ -45,6 +45,10 @@ public class NativeModelStore(DataStoreLocal store) {
     public void UpdateNodeActionIfRelevant(PrimitiveNodeAction action) {
         var removed = _removed;
         _removed = null;
+        // a collection removed and not put back by this action was deleted: its groups go
+        if (_collectionAccessUnsettled && !(action.Operation == PrimitiveOperation.Add && removed is { Type: NativeNodeType.Collection } gone && gone.Id == action.Node.__Id)) SettleCollectionAccess();
+        // likewise a collection or culture that had a place in the fallback order
+        if (_cultureOrderUnsettled && !(action.Operation == PrimitiveOperation.Add && removed is { Type: NativeNodeType.Collection or NativeNodeType.SystemCulture } left && left.Id == action.Node.__Id)) SettleCultureOrder();
         var nativeType = getNativeNodeType(action.Node.NodeType);
         if (nativeType == NativeNodeType.NotRelevant) return;
         var id = action.Node.__Id;
@@ -54,7 +58,7 @@ public class NativeModelStore(DataStoreLocal store) {
                 switch (nativeType) {
                     case NativeNodeType.SystemUser: addUser(action.Node, replaced as NativeSystemUser); break;
                     case NativeNodeType.SystemUserGroup: addUserGroup(id, replaced as NativeSystemUserGroup); break;
-                    case NativeNodeType.Collection: addCollection(id, replaced as NativeSystemCollection); break;
+                    case NativeNodeType.Collection: addCollection(action.Node, replaced as NativeSystemCollection); break;
                     case NativeNodeType.SystemCulture: addCulture(action.Node, replaced as NativeSystemCulture); break;
                     default: throw new InvalidOperationException("Node is not of a native type.");
                 }
@@ -81,6 +85,8 @@ public class NativeModelStore(DataStoreLocal store) {
     }
     public void UpdateRelationActionIfRelevant(PrimitiveRelationAction action) {
         _removed = null;
+        if (_collectionAccessUnsettled) SettleCollectionAccess();
+        if (_cultureOrderUnsettled) SettleCultureOrder();
         var nativeType = getNativeRelationType(action.RelationId);
         if (nativeType == NativeRelationType.NotRelevant) return;
         switch (nativeType) {
@@ -206,10 +212,16 @@ public class NativeModelStore(DataStoreLocal store) {
             var cultures = stream.ReadIntArray();
             var collection = new NativeSystemCollection {
                 Id = collectionId,
+                // neither is in the state file: the id registry knows the guid, and the groups are read from the
+                // collections' nodes once the state is loaded (ReadCollectionAccess)
+                Guid = store._guids.TryGetId(collectionId, out var collectionGuid) ? collectionGuid : Guid.Empty,
                 Cultures = cultures,
             };
             _collections.Add(collection.Id, collection);
         }
+        _collectionAccess = null;
+        _collectionAccessUnsettled = false;
+        _cultureOrderUnsettled = false;
         _cultures.Clear();
         var noCultures = stream.ReadVerifiedInt();
         for (var i = 0; i < noCultures; i++) {
@@ -226,6 +238,7 @@ public class NativeModelStore(DataStoreLocal store) {
             _cultures.Add(culture.Id, culture);
         }
         refreshCultureOrder();
+        SettleCultureOrder(); // by the order they were made in, until the ranks are read from the nodes (ReadCollectionAccess)
     }
     public void RegisterActionDuringStateLoad(PrimitiveActionBase action, bool throwOnErrors, Action<string, Exception> log) {
         try {
@@ -338,17 +351,81 @@ public class NativeModelStore(DataStoreLocal store) {
         _userGroups.Add(nodeId, group);
     }
     void deleteCollection(int nodeId) {
-        _collections.Remove(nodeId);
+        // an update removes the node and adds it straight after, so the groups are settled then: a page that is a
+        // site is saved often, and its groups seldom change
+        if (!_collections.Remove(nodeId, out var collection)) return;
+        if (collection.Access != null) _collectionAccessUnsettled = true;
+        if (collection.CultureOrder.Length > 0) _cultureOrderUnsettled = true;
     }
-    void addCollection(int nodeId, NativeSystemCollection? replaced) {
+    void addCollection(INodeData node, NativeSystemCollection? replaced) {
         var collection = new NativeSystemCollection {
-            Id = nodeId,
+            Id = node.__Id,
+            Guid = node.Id,
             Cultures = replaced?.Cultures ?? [],
+            Access = accessOf(node),
+            CultureOrder = cultureOrderOf(node),
         };
-        _collections.Add(nodeId, collection);
+        _collections.Add(collection.Id, collection);
+        if (collection.Access != replaced?.Access) SettleCollectionAccess();
+        else if (replaced != null) _collectionAccessUnsettled = false; // put back as it was
+        if (!collection.CultureOrder.AsSpan().SequenceEqual(replaced?.CultureOrder ?? [])) SettleCultureOrder();
+        else if (replaced != null) _cultureOrderUnsettled = false; // put back as it was
+    }
+    static Guid[] cultureOrderOf(INodeData node) =>
+        node is not NodeDataRevisions && node.TryGetValue(NodeConstants.NativeCollectionPropertyCultureOrder, out var value) && value is Guid[] { Length: > 0 } order ? order : [];
+    static int rankOf(INodeData node) =>
+        node is not NodeDataRevisions && node.TryGetValue(NodeConstants.NativeCulturePropertyRank, out var value) && value is int rank && rank > 0 ? rank : 0;
+    static CollectionAccess? accessOf(INodeData node) {
+        if (node is NodeDataRevisions) return null; // a collection has no versions (ActionConverter.ensureNoVersions)
+        Guid group(Guid propertyId) => node.TryGetValue(propertyId, out var value) && value is Guid id ? id : Guid.Empty;
+        var access = new CollectionAccess(
+            group(NodeConstants.NativeCollectionPropertyDefaultReadAccess),
+            group(NodeConstants.NativeCollectionPropertyDefaultEditViewAccess),
+            group(NodeConstants.NativeCollectionPropertyDefaultEditAccess),
+            group(NodeConstants.NativeCollectionPropertyDefaultPublishAccess));
+        return access.NamesAny ? access : null;
+    }
+    // Read without the store's lock by some readers, so it is replaced whole. Null while no collection names a group,
+    // as in most databases: the access checks then look nothing up.
+    volatile CollectionAccessMap? _collectionAccess;
+    bool _collectionAccessUnsettled;
+    /// <summary>The groups collections name for the nodes in them, or null while none names any.</summary>
+    internal CollectionAccessMap? CollectionAccess => _collectionAccess;
+    internal void SettleCollectionAccessIfUnsettled() {
+        if (_collectionAccessUnsettled) SettleCollectionAccess();
+        if (_cultureOrderUnsettled) SettleCultureOrder();
+    }
+    /// <summary>
+    /// Makes the groups the collections name what the collections now say, and drops the sets of readable nodes the
+    /// contexts keep when that changed them, as those were made with the groups as they were. Under the write lock.
+    /// </summary>
+    internal void SettleCollectionAccess() {
+        _collectionAccessUnsettled = false;
+        Dictionary<Guid, CollectionAccess>? named = null;
+        foreach (var collection in _collections.Values) if (collection.Access != null) (named ??= [])[collection.Guid] = collection.Access;
+        var held = _collectionAccess;
+        if (held == null ? named == null : held.SameAs(named)) return;
+        _collectionAccess = named == null ? null : new(named);
+        store._definition?.NodeTypeIndex.AccessDefaultsChanged();
+    }
+    /// <summary>
+    /// The collections' groups read from their nodes: the state file does not hold them, so an open that reads the
+    /// state file reads them here, once the nodes can be read. A node read for each collection.
+    /// </summary>
+    internal void ReadCollectionAccess() {
+        foreach (var collection in _collections.Values) {
+            var found = store._nodes.TryGet(collection.Id, out var node, out _);
+            collection.Access = found ? accessOf(node!) : null;
+            collection.CultureOrder = found ? cultureOrderOf(node!) : [];
+        }
+        SettleCollectionAccess();
+        // nor does it hold the cultures' ranks
+        foreach (var culture in _cultures.Values) culture.Rank = store._nodes.TryGet(culture.Id, out var node, out _) ? rankOf(node) : 0;
+        SettleCultureOrder();
     }
     void deleteCulture(int nodeId) {
-        _cultures.Remove(nodeId);
+        // an update removes the node and adds it straight after: the fallback order is settled then, and only when it changed
+        if (_cultures.Remove(nodeId)) _cultureOrderUnsettled = true;
         refreshCultureOrder();
     }
     void addCulture(INodeData node, NativeSystemCulture? replaced) {
@@ -357,10 +434,55 @@ public class NativeModelStore(DataStoreLocal store) {
             Guid = node.Id,
             CultureCode = node.TryGetValue(NodeConstants.NativeCulturePropertyCultureCode, out var objCultureCode) ? (string)objCultureCode : string.Empty,
             Collections = replaced?.Collections ?? [],
+            Rank = rankOf(node),
         };
         _cultures.Add(node.__Id, culture);
         refreshCultureOrder();
+        if (replaced == null || replaced.Rank != culture.Rank || replaced.Guid != culture.Guid) SettleCultureOrder();
+        else _cultureOrderUnsettled = false; // put back as it was
     }
+
+    // Where a culture comes when a reader falls back to another one. Not the order the indexes are filled by
+    // (_cultureOrder, the order the cultures were made in, which never changes): this one is set, for the installation
+    // by the cultures' ranks and for a collection by its own list, and decides only which version a reader is given.
+    // Read without the store's lock, so it is replaced whole.
+    volatile CultureFallbackOrder _fallbackOrder = CultureFallbackOrder.None;
+    bool _cultureOrderUnsettled;
+    internal CultureFallbackOrder FallbackOrder => _fallbackOrder;
+    /// <summary>
+    /// Makes the fallback order what the cultures' ranks and the collections' own lists now say, and drops the sets
+    /// of readable nodes the contexts keep when that changed it, as the version a reader falls back to decides
+    /// whether the node is the reader's to read. Under the write lock.
+    /// </summary>
+    internal void SettleCultureOrder() {
+        _cultureOrderUnsettled = false;
+        var installation = new Dictionary<Guid, int>(_cultures.Count);
+        var place = 1;
+        // ranked cultures first, then those given no rank, each in the order they were made in
+        foreach (var c in _cultures.Values.OrderBy(c => c.Rank > 0 ? c.Rank : int.MaxValue).ThenBy(c => c.Id)) installation[c.Guid] = place++;
+        Dictionary<Guid, Dictionary<Guid, int>>? byCollection = null;
+        foreach (var collection in _collections.Values) {
+            if (collection.CultureOrder.Length == 0) continue;
+            var places = new Dictionary<Guid, int>(installation.Count);
+            var at = 1;
+            foreach (var id in collection.CultureOrder) if (installation.ContainsKey(id) && places.TryAdd(id, at)) at++;
+            if (places.Count == 0) continue;
+            // the cultures the collection does not list come after those it does, in the installation's order
+            foreach (var kv in installation.OrderBy(kv => kv.Value)) if (places.TryAdd(kv.Key, at)) at++;
+            var asInstallation = true;
+            foreach (var kv in places) if (installation[kv.Key] != kv.Value) { asInstallation = false; break; }
+            if (!asInstallation) (byCollection ??= [])[collection.Guid] = places;
+        }
+        var order = new CultureFallbackOrder(installation, byCollection);
+        if (order.SameAs(_fallbackOrder)) return;
+        _fallbackOrder = order;
+        store._definition?.NodeTypeIndex.AccessDefaultsChanged();
+    }
+    /// <summary>
+    /// Where a culture comes when a reader of a node in the collection falls back to another culture: the version in
+    /// no culture first, then the collection's own order, else the installation's, and last a culture that is gone.
+    /// </summary>
+    internal int GetFallbackPriority(Guid cultureId, Guid collectionId) => _fallbackOrder.PlaceOf(cultureId, collectionId);
 
     /// <summary>
     /// Every entry made again from the nodes and relations it is derived from. Which nodes are users, groups, collections
@@ -400,6 +522,8 @@ public class NativeModelStore(DataStoreLocal store) {
         relate(NodeConstants.RelationCollectionsToCultures, [.. _collections.Keys]);
         refreshCultureOrder();
         resetEffectiveMembershipsCache();
+        SettleCollectionAccess();
+        SettleCultureOrder();
     }
 
     /// <summary>
@@ -435,11 +559,16 @@ public class NativeModelStore(DataStoreLocal store) {
         });
         entries(NodeConstants.BaseCollectionId, "Collection", _collections, (id, collection, node) => {
             if (!same(collection.Cultures, related(NodeConstants.RelationCollectionsToCultures, id, false))) problems.Add("Collection " + id + " is held with other cultures than its relations say. ");
+            if (collection.Guid != node.Id) problems.Add("Collection " + id + " is held with another guid. ");
+            if (collection.Access != accessOf(node)) problems.Add("Collection " + id + " is held with other default groups than its node names. ");
+            if (!collection.CultureOrder.AsSpan().SequenceEqual(cultureOrderOf(node))) problems.Add("Collection " + id + " is held with another order of its cultures than its node says. ");
+            if (collection.Access != null && !(_collectionAccess?.TryGet(collection.Guid, out var settled) == true && settled == collection.Access)) problems.Add("Collection " + id + " names groups the access checks do not have. ");
         });
         entries(NodeConstants.BaseCultureId, "Culture", _cultures, (id, culture, node) => {
             var code = node.TryGetValue(NodeConstants.NativeCulturePropertyCultureCode, out var c) ? (string)c : string.Empty;
             if (culture.CultureCode != code) problems.Add("Culture " + id + " is held as " + culture.CultureCode + " but is " + code + ". ");
             if (culture.Guid != node.Id) problems.Add("Culture " + id + " is held with another guid. ");
+            if (culture.Rank != rankOf(node)) problems.Add("Culture " + id + " is held with rank " + culture.Rank + " but its node says " + rankOf(node) + ". ");
             if (!same(culture.Collections, related(NodeConstants.RelationCollectionsToCultures, id, true))) problems.Add("Culture " + id + " is held in other collections than its relations say. ");
         });
         return problems;
@@ -462,8 +591,9 @@ public class NativeModelStore(DataStoreLocal store) {
     internal bool IsCulture(Guid cultureId) => _cultureOrder.ContainsKey(cultureId);
     internal bool IsCultureNode(Guid nodeTypeId) => getNativeNodeType(nodeTypeId) == NativeNodeType.SystemCulture;
     /// <summary>
-    /// Where a culture comes when a reader falls back to another one: the neutral version first, then the cultures
-    /// in the order they were made in, and last one that is gone.
+    /// Where a culture comes for the indexes, which hold one version of a node: the neutral version first, then the
+    /// cultures in the order they were made in, and last one that is gone. It never changes for a culture, which the
+    /// indexes rely on. What a reader falls back to goes by <see cref="GetFallbackPriority"/>.
     /// </summary>
     internal int GetCulturePriority(Guid cultureId) =>
         cultureId == Guid.Empty ? 0 : _cultureOrder.TryGetValue(cultureId, out var place) ? place : int.MaxValue;

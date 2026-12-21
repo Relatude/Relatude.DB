@@ -35,7 +35,7 @@ internal sealed class PageTemplatePlugin(ContentRenderingOptions options) : Node
         } else if (!page.Template.IsSet() && operation is not (NodeOperation.InsertOrFail or NodeOperation.InsertIfNotExists)) {
             // not on an insert: CreateAndInsert inserts the empty node and sets the template in an update of the same
             // transaction, which a plugin cannot see coming; the update is checked
-            var choice = TemplateRules.Choose(dm, typeId, TemplateRules.All(Database), options);
+            var choice = TemplateRules.Choose(dm, typeId, TemplateRules.All(Database), options, TemplateRules.SiteFor(Database, page.Id));
             if (choice.Tied) throw new InvalidOperationException(TemplateRules.Ambiguous(dm, typeId, choice));
         }
     }

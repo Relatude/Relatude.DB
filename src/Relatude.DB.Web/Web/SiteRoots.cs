@@ -23,8 +23,8 @@ public sealed class SiteRoots : IUrlRoots {
     static readonly ConditionalWeakTable<Datamodel, SiteRoots> byModel = new();
 
     sealed record Snapshot(bool Loaded, bool Supported, HashSet<Guid> Sites, Dictionary<string, (Guid Site, bool Secondary)> ByHost,
-        Dictionary<Guid, string> PrimaryHost, Dictionary<Guid, Guid> StartPage, Guid DefaultSite) {
-        public static readonly Snapshot Empty = new(false, false, [], [], [], [], Guid.Empty);
+        Dictionary<Guid, string> PrimaryHost, Dictionary<Guid, Guid> StartPage, Guid DefaultSite, Dictionary<Guid, string> DesignFolder) {
+        public static readonly Snapshot Empty = new(false, false, [], [], [], [], Guid.Empty, []);
     }
 
     volatile Snapshot _now = Snapshot.Empty;
@@ -57,6 +57,12 @@ public sealed class SiteRoots : IUrlRoots {
 
     internal static SiteRoots? Registered(NodeStore db) => byModel.TryGetValue(db.Datastore.Datamodel, out var roots) ? roots : null;
 
+    /// <summary>
+    /// The roots the store's URL manager keeps (one made by <see cref="SiteUrls.Manager"/>), or null for a store with
+    /// another manager. Asking them reads nothing, where <see cref="Of"/> reads the sites for a store that keeps none.
+    /// </summary>
+    public static SiteRoots? Kept(NodeStore db) => Registered(db);
+
     // read at the first use once the store is open; the store's lock lets the URL manager read inside it, as it reads metas
     Snapshot now {
         get {
@@ -79,8 +85,10 @@ public sealed class SiteRoots : IUrlRoots {
         var byHost = new Dictionary<string, (Guid, bool)>(StringComparer.OrdinalIgnoreCase);
         var primaryHost = new Dictionary<Guid, string>();
         var startPage = new Dictionary<Guid, Guid>();
+        var designFolder = new Dictionary<Guid, string>();
         foreach (var site in sites) {
             if (site.StartPage.Id != Guid.Empty) startPage[site.Id] = site.StartPage.Id;
+            if (site.DesignFolder?.Trim().Trim('/') is { Length: > 0 } folder) designFolder[site.Id] = folder;
             if (site.PrimaryDomain.TryGet(out var primary) && StartPages.HostOf(primary.Host) is { Length: > 0 } host) {
                 primaryHost[site.Id] = host;
                 byHost.TryAdd(host, (site.Id, false));
@@ -96,7 +104,7 @@ public sealed class SiteRoots : IUrlRoots {
         if (ids.Count > 1 && dm.NodeTypesByFullName.ContainsKey(typeof(IInstallation).FullName!)) {
             defaultSite = db.Query<IInstallation>().Execute().Select(i => i.DefaultSite.Id).FirstOrDefault(ids.Contains);
         }
-        return new Snapshot(true, true, ids, byHost, primaryHost, startPage, defaultSite);
+        return new Snapshot(true, true, ids, byHost, primaryHost, startPage, defaultSite, designFolder);
     }
 
     /// <summary>Whether the store has sites at all: false for a datamodel without them.</summary>
@@ -112,6 +120,14 @@ public sealed class SiteRoots : IUrlRoots {
         var snapshot = now;
         return snapshot.ByHost.TryGetValue(host, out var found) || snapshot.ByHost.TryGetValue(UrlUtil.WithoutPort(host), out found) ? found : null;
     }
+
+    /// <summary>
+    /// The folder of design files that are the site's own (<see cref="ISite.DesignFolder"/>), or null. Asked with a
+    /// node, the site is the one the node is below in the page tree; nothing is looked up while no site names a folder.
+    /// </summary>
+    public string? DesignFolderOf(Guid site) => now.DesignFolder.GetValueOrDefault(site);
+    public string? DesignFolderOfNode(NodeStore db, Guid nodeId) =>
+        now.DesignFolder.Count == 0 ? null : now.DesignFolder.GetValueOrDefault(SiteOfNode(db, nodeId));
 
     /// <summary>The page "/" shows for the site: its start page, else itself.</summary>
     public Guid StartPageOf(Guid site) => now.StartPage.GetValueOrDefault(site, site);

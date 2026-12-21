@@ -458,6 +458,8 @@ public sealed partial class DataStoreLocal : IDataStore {
                 throw new StateFileReadException("Failed making the users, groups, collections and cultures again from their nodes. " + err.Message, err);
             }
             LogInfo("   Users, groups, collections and cultures read again from their nodes, as the datamodel changed. ");
+        } else {
+            _nativeModelStore.ReadCollectionAccess(); // the state file holds the collections without the groups they name
         }
         if (actionCount > 0) LogInfo("   Read " + actionCount.To1000N() + " actions from log file in " + sw.ElapsedMilliseconds.To1000N() + "ms. ", null, false);
         else LogInfo("   No actions read from log file.", null, true);

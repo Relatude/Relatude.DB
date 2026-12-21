@@ -128,6 +128,7 @@ public sealed partial class DataStoreLocal {
         LogInfo("Made " + indexes.Count + " " + what + (indexes.Count == 1 ? "" : "es") + " from " + ids.Count.To1000N() + " nodes in " + sw.ElapsedMilliseconds.To1000N() + "ms: "
             + string.Join(", ", indexes.Select(i => i.FriendlyName)));
     }
+    public Guid[] GetCultureFallbackOrder(Guid collectionId = default) => _nativeModelStore.FallbackOrder.InOrder(collectionId);
     /// <summary>
     /// A culture that nodes or their revisions are in cannot be removed: where a reader of another culture falls
     /// back to would change for them, and with it what they put in the indexes, so they would leave the indexes with

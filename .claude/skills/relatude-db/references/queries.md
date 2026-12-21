@@ -881,6 +881,15 @@ nb.Query<IEvent>().Execute();
 nb.Get<IVenue>(venueId);
 ```
 
+With `CultureFallbacks`, a node with nothing published in the culture is read in another one: the
+neutral version, else the first culture in the fallback order that it is published in. The order is
+the cultures' `Rank` (`ISystemCulture.Rank`, lowest first; cultures with no rank after, in the order
+they were created), and for nodes in a collection that collection's own list first
+(`ISystemCollection.CultureOrder`, culture ids). `db.Datastore.GetCultureFallbackOrder(collectionId)`
+returns it. The order decides the version returned, not the indexes: a property that is not
+`CultureSensitive` is filtered and sorted by the neutral version, else by the version in the culture
+created first.
+
 Which nodes have a version published in a culture, as its readers read it (released, not expired,
 without falling back to another), is a set operation on the same cached sets the context reads
 through, so no node is read. It keeps the query's own context and order:

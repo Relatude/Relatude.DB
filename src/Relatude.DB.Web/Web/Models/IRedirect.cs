@@ -46,7 +46,8 @@ public enum RedirectOrigin {
 /// </summary>
 [Node(Id = "a6c916a5-02e6-251e-c13f-a3684d4f5bd3", HiddenInCms = true, NoPreview = true, NoCultures = true, NoRevisions = true,
     History = BoolValue.False, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False, Icon = "lucide:corner-up-right",
-    Title = "Redirect", Description = "An old address and where a request for it is sent")]
+    Title = "Redirect", Description = "An old address and where a request for it is sent",
+    DefaultEditAccess = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")] // written by the site itself, and by whoever an editing system lets, as the server
 public interface IRedirect : IItem {
     /// <summary>
     /// What a request is looked up by, made from the name, the site and the match when the redirect is written

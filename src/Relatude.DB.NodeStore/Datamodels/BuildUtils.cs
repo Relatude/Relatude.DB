@@ -131,6 +131,10 @@ internal static class BuildUtils {
         c.NoCultures = nodeAttr.NoCultures;
         c.NoRevisions = nodeAttr.NoRevisions;
         c.HiddenInCms = nodeAttr.HiddenInCms;
+        if (groupOf(nodeAttr.DefaultReadAccess, type) is { } read) c.DefaultReadAccess = read;
+        if (groupOf(nodeAttr.DefaultEditViewAccess, type) is { } editView) c.DefaultEditViewAccess = editView;
+        if (groupOf(nodeAttr.DefaultEditAccess, type) is { } edit) c.DefaultEditAccess = edit;
+        if (groupOf(nodeAttr.DefaultPublishAccess, type) is { } publish) c.DefaultPublishAccess = publish;
         if (!string.IsNullOrWhiteSpace(nodeAttr.ReplaceType)) c.ReplaceType = nodeAttr.ReplaceType.Trim();
         if (nodeAttr.InstantTextIndexing != BoolValue.Default) c.InstantTextIndexing = nodeAttr.InstantTextIndexing == BoolValue.True;
         if (nodeAttr.History != BoolValue.Default) c.History = nodeAttr.History == BoolValue.True;
@@ -183,6 +187,12 @@ internal static class BuildUtils {
         return c;
     }
     // [FormerName]: full names the type had, which it still answers to
+    // a group a [Node] attribute names for one of the type's default rights; text that is no id is a mistake in the code
+    static Guid? groupOf(string? text, Type type) {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (Guid.TryParse(text, out var group)) return group;
+        throw new Exception("The [Node] attribute of " + type.FullName + " names a default access group that is no id: \"" + text + "\". ");
+    }
     static void readFormerNames(NodeTypeModel c, Type type) {
         foreach (var a in type.GetCustomAttributes<FormerNameAttribute>(false)) {
             var name = a.Name?.Trim();

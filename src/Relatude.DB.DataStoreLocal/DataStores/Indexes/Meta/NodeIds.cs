@@ -370,34 +370,48 @@ internal class NodeTypesByIds {
     }
     /// <summary>
     /// Whether the reader may read what has this meta: its read group, and in edit view its edit-view group, each the
-    /// meta's own, else the type's default, else the database's. What queries filter by and what a read by id checks.
+    /// meta's own, else the type's default, else its collection's, else the database's. What queries filter by and
+    /// what a read by id checks.
     /// </summary>
     internal bool MayRead(IInnerNodeMeta meta, Guid typeId, QueryContextKey ctx) {
         if (ctx.UserType == SystemUserType.Admin) return true; // in every group: nothing is looked up
         NodeTypeModel? typeDef = null;
+        // the collection is looked up only where some collection names a group, as in most databases none does
+        var collections = _nativeModelStore.CollectionAccess;
+        CollectionAccess? collection = null;
         var readGroup = meta.ReadAccess;
         if (readGroup == NodeConstants.UserGroupUnspecified) {
             // the type is looked up only where some type names a default, as most datamodels have none
             if (_typesNameReadAccess) typeDef = _definition.NodeTypes[typeId].Model;
-            readGroup = FindUserGroup(readGroup, typeDef?.DefaultReadAccess ?? NodeConstants.UserGroupUnspecified, _settings.DefaultReadAccess);
+            var fromType = typeDef?.DefaultReadAccess ?? NodeConstants.UserGroupUnspecified;
+            if (collections != null && fromType == NodeConstants.UserGroupUnspecified && collections.TryGet(meta.CollectionId, out collection)) fromType = collection.Read;
+            readGroup = FindUserGroup(readGroup, fromType, _settings.DefaultReadAccess);
         }
         if (!IsUserAMember(readGroup, ctx.UserType, ctx.MembershipIds)) return false;
         if (!ctx.EditView) return true;
         var editViewGroup = meta.EditViewAccess;
         if (editViewGroup == NodeConstants.UserGroupUnspecified) {
             if (_typesNameEditViewAccess) typeDef ??= _definition.NodeTypes[typeId].Model;
-            editViewGroup = FindUserGroup(editViewGroup, typeDef?.DefaultEditViewAccess ?? NodeConstants.UserGroupUnspecified, _settings.DefaultReadAccess);
+            var fromType = typeDef?.DefaultEditViewAccess ?? NodeConstants.UserGroupUnspecified;
+            if (collections != null && fromType == NodeConstants.UserGroupUnspecified && (collection != null || collections.TryGet(meta.CollectionId, out collection))) fromType = collection.EditView;
+            editViewGroup = FindUserGroup(editViewGroup, fromType, _settings.DefaultReadAccess);
         }
         return IsUserAMember(editViewGroup, ctx.UserType, ctx.MembershipIds);
     }
-    /// <summary>Whether what names no read group is everyone's: no type names a default, and the database's is Everyone.</summary>
-    internal bool OpenByDefault => !_typesNameReadAccess && _settings.DefaultReadAccess == SystemGroupType.Everyone;
+    /// <summary>Whether what names no read group is everyone's: no type and no collection names a default, and the database's is Everyone.</summary>
+    internal bool OpenByDefault => !_typesNameReadAccess && _settings.DefaultReadAccess == SystemGroupType.Everyone && _nativeModelStore.CollectionAccess is not { NamesRead: true };
+    /// <summary>
+    /// The groups a collection names changed: the sets of readable nodes kept by context were made with them as they
+    /// were, so they are made again when next asked for. Under the store's write lock.
+    /// </summary>
+    internal void AccessDefaultsChanged() => _cachedNodeIdsByCtx.ClearAll_NotSize0();
     /// <summary>Whether the reader may read any version of the node, judged by the metas held here, with no read of the node.</summary>
     internal bool MayReadAnyVersion(int nodeId, QueryContextKey ctx) {
         if (ctx.UserType == SystemUserType.Admin) return true;
         return _metaIdsByNodeId.Any(nodeId, metaId => _metaById.TryGetValue(metaId, out var mt) && MayRead(mt.Meta, mt.TypeId, ctx));
     }
-    // the node's own group, else the type's default, else the database's (shared with the write access check)
+    // the node's own group, else the type's default (or, where that names none, the collection's, which the caller
+    // gives in its place), else the database's (shared with the write access check)
     internal static Guid FindUserGroup(Guid fromMeta, Guid fromType, SystemGroupType fromSettings) {
         if (fromMeta != NodeConstants.UserGroupUnspecified) return fromMeta;
         if (fromType != NodeConstants.UserGroupUnspecified) return fromType;
@@ -724,7 +738,7 @@ internal class NodeTypesByIds {
         if (ctxKey.IncludeCultureFallback) {
             var match = ndr.Revisions
                 .Where(r => r.RevisionType == RevisionType.Published && isReleased(nowUtc, r.Meta))
-                .OrderBy(r => _definition.GetCulturePriority(r.CultureId, r.CollectionId))
+                .OrderBy(r => _definition.GetFallbackPriority(r.CultureId, r.CollectionId))
                 .FirstOrDefault();
             if (match != null)
                 return match;
@@ -746,7 +760,7 @@ internal class NodeTypesByIds {
         if (ctxKey.IncludeUnpublished) {
             var match = ndr.Revisions
                 .Where(r => !ctxKey.OnlyWithCulture || r.CultureId != Guid.Empty)
-                .OrderBy(r => _definition.GetCulturePriority(r.CultureId, r.CollectionId))
+                .OrderBy(r => _definition.GetFallbackPriority(r.CultureId, r.CollectionId))
                 .ThenBy(r => unpublishedRank(r.RevisionType))
                 .ThenByDescending(r => r.ChangedUtc)
                 .FirstOrDefault();

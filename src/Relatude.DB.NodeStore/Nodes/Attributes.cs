@@ -105,6 +105,18 @@ public class NodeAttribute : Attribute {
     /// </summary>
     public bool HiddenInCms { get; set; }
     /// <summary>
+    /// The user group, by id (a Guid as text), that reads nodes of the type that name no read group of their own:
+    /// before their collection's and the database's default. <c>NodeConstants.UserGroupAdmins</c>'s id keeps a type
+    /// to administrators. The type's own, not inherited; a database's overrides may say otherwise.
+    /// </summary>
+    public string? DefaultReadAccess { get; set; }
+    /// <summary>As <see cref="DefaultReadAccess"/>, for who reads the nodes in edit view.</summary>
+    public string? DefaultEditViewAccess { get; set; }
+    /// <summary>As <see cref="DefaultReadAccess"/>, for who makes nodes of the type and changes those that name no edit group.</summary>
+    public string? DefaultEditAccess { get; set; }
+    /// <summary>As <see cref="DefaultReadAccess"/>, for who changes what readers see of the nodes.</summary>
+    public string? DefaultPublishAccess { get; set; }
+    /// <summary>
     /// The type this one takes the place of where nodes are made: its id (a Guid as text) or its name, as
     /// <c>nameof(IWebUser)</c> or <c>typeof(IWebUser).FullName</c>. Every new node that would be of that type is of this
     /// one, whoever makes it: <c>Create&lt;T&gt;()</c>, an insert, a change of type, an interface built on the model.

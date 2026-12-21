@@ -28,22 +28,23 @@ public sealed partial class DataStoreLocal {
             if (!_guids.TryGetId(nodeId, out int id) || storedOf(id) is not { } node) return null;
             var writer = writerOf(ctx ?? _defaultQueryCtx);
             if (writer.IsAdmin) return new(true, true);
-            var edit = groupsOf(node, m => m.EditAccess, t => t.DefaultEditAccess).All(writer.IsIn);
-            return new(edit, edit && groupsOf(node, m => m.PublishAccess, t => t.DefaultPublishAccess).All(writer.IsIn));
+            var edit = groupsOf(node, false).All(writer.IsIn);
+            return new(edit, edit && groupsOf(node, true).All(writer.IsIn));
         } finally {
             _lock.ExitReadLock();
         }
     }
-    public TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, QueryContext? ctx = null) {
+    public TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, QueryContext? ctx = null) => GetTypeWriteRights(nodeTypeId, Guid.Empty, ctx);
+    public TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, Guid collectionId, QueryContext? ctx = null) {
         if (!_definition.NodeTypes.TryGetValue(nodeTypeId, out var definition)) return null;
         var type = definition.Model;
         _lock.EnterReadLock();
         try {
             var writer = writerOf(ctx ?? _defaultQueryCtx);
             if (writer.IsAdmin) return new(true, true, []);
-            var create = writer.IsIn(typeGroup(type.DefaultEditAccess));
+            var create = writer.IsIn(defaultGroup(type.DefaultEditAccess, collectionId, false));
             Guid[] readOnly = [.. guardedOf(type).Where(p => p.Id == NodeConstants.NativeUserPropertyUserType || !writer.IsIn(p.WriteAccess)).Select(p => p.Id)];
-            return new(create, create && writer.IsIn(typeGroup(type.DefaultPublishAccess)), readOnly);
+            return new(create, create && writer.IsIn(defaultGroup(type.DefaultPublishAccess, collectionId, true)), readOnly);
         } finally {
             _lock.ExitReadLock();
         }
@@ -98,18 +99,21 @@ public sealed partial class DataStoreLocal {
         if (before == null) {
             var type = typeOf(after!);
             mayCreate(type, after!, writer);
-            if (publishedOf(after).Any()) {
-                var publish = typeGroup(type.DefaultPublishAccess);
-                if (!writer.IsIn(publish)) throw refused(writer, after!, WriteAccessRight.Publish, publish, " may not make a published node of the type " + type.CodeName);
-            }
+            if (publishedOf(after).Any()) mayCreatePublished(type, after!, writer);
             validateValuesBrought(null, after!, writer);
             return;
         }
-        foreach (var edit in groupsOf(before, m => m.EditAccess, t => t.DefaultEditAccess)) {
+        foreach (var edit in groupsOf(before, false)) {
             if (!writer.IsIn(edit)) throw refused(writer, before, WriteAccessRight.Edit, edit, " may not change " + describe(before));
         }
         if (after != null && after.NodeType != before.NodeType) mayCreate(typeOf(after), after, writer);
-        var publishGroups = groupsOf(before, m => m.PublishAccess, t => t.DefaultPublishAccess);
+        // where collections name groups, a node put in another collection is as one made there
+        if (after != null && _nativeModelStore.CollectionAccess != null && collectionOf(after) != collectionOf(before)) {
+            var type = typeOf(after);
+            mayCreate(type, after, writer);
+            if (publishedOf(after).Any()) mayCreatePublished(type, after, writer);
+        }
+        var publishGroups = groupsOf(before, true);
         if (!publishGroups.All(writer.IsIn)) {
             var publish = publishGroups.First(g => !writer.IsIn(g));
             if (after == null) {
@@ -123,9 +127,17 @@ public sealed partial class DataStoreLocal {
         if (after != null) validateValuesBrought(before, after, writer);
     }
     void mayCreate(NodeTypeModel type, INodeData node, Writer writer) {
-        var create = typeGroup(type.DefaultEditAccess);
-        if (!writer.IsIn(create)) throw refused(writer, node, WriteAccessRight.Create, create, " may not make nodes of the type " + type.CodeName);
+        var collection = collectionOf(node);
+        var create = defaultGroup(type.DefaultEditAccess, collection, false);
+        if (!writer.IsIn(create)) throw refused(writer, node, WriteAccessRight.Create, create, " may not make nodes of the type " + type.CodeName + inCollection(collection));
     }
+    void mayCreatePublished(NodeTypeModel type, INodeData node, Writer writer) {
+        var collection = collectionOf(node);
+        var publish = defaultGroup(type.DefaultPublishAccess, collection, true);
+        if (!writer.IsIn(publish)) throw refused(writer, node, WriteAccessRight.Publish, publish, " may not make a published node of the type " + type.CodeName + inCollection(collection));
+    }
+    string inCollection(Guid collection) =>
+        _nativeModelStore.CollectionAccess is { } collections && collections.TryGet(collection, out _) ? " in the collection " + groupName(collection) : "";
     // a link may be changed by whoever may edit either node; one the transaction makes or deletes passed its own check
     bool mayLink(int id, Dictionary<int, (INodeData? Before, INodeData? After)>? nodes, Writer writer) {
         INodeData? state;
@@ -136,23 +148,39 @@ public sealed partial class DataStoreLocal {
             state = storedOf(id);
             if (state == null) return true; // no node to protect: the relation itself says what is wrong
         }
-        return groupsOf(state, m => m.EditAccess, t => t.DefaultEditAccess).All(writer.IsIn);
+        return groupsOf(state, false).All(writer.IsIn);
     }
     Guid editGroupOf(int id, Dictionary<int, (INodeData? Before, INodeData? After)>? nodes) {
         var state = (nodes != null && nodes.TryGetValue(id, out var change) ? change.Before : null) ?? storedOf(id);
-        return state == null ? Guid.Empty : groupsOf(state, m => m.EditAccess, t => t.DefaultEditAccess).First();
+        return state == null ? Guid.Empty : groupsOf(state, false).First();
     }
     INodeData? storedOf(int id) => _nodes.TryGet(id, out var node, out _) ? node : null;
 
     NodeTypeModel typeOf(INodeData node) => _definition.NodeTypes[node.NodeType].Model;
-    Guid typeGroup(Guid fromType) => NodeTypesByIds.FindUserGroup(NodeConstants.UserGroupUnspecified, fromType, _settings.DefaultWriteAccess);
-    // the groups a node's versions name (its access is the same for all of them, but a store may hold otherwise)
-    Guid[] groupsOf(INodeData node, Func<IInnerNodeMeta, Guid> fromMeta, Func<NodeTypeModel, Guid> fromType) {
+    // what names no group of its own takes: its type's, else its collection's, else the database's
+    Guid defaultGroup(Guid fromType, Guid collectionId, bool publish) {
+        if (fromType == NodeConstants.UserGroupUnspecified && _nativeModelStore.CollectionAccess is { } collections && collections.TryGet(collectionId, out var collection)) {
+            fromType = publish ? collection.Publish : collection.Edit;
+        }
+        return NodeTypesByIds.FindUserGroup(NodeConstants.UserGroupUnspecified, fromType, _settings.DefaultWriteAccess);
+    }
+    // the edit or publish groups a node's versions name (its access is the same for all of them, but a store may hold otherwise)
+    Guid[] groupsOf(INodeData node, bool publish) {
         var type = typeOf(node);
-        var fallback = fromType(type);
-        if (node is not NodeDataRevisions revisions) return [NodeTypesByIds.FindUserGroup(fromMeta(node.Meta ?? IInnerNodeMeta.Empty), fallback, _settings.DefaultWriteAccess)];
-        if (revisions.Revisions.Length == 0) return [NodeTypesByIds.FindUserGroup(NodeConstants.UserGroupUnspecified, fallback, _settings.DefaultWriteAccess)];
-        return [.. revisions.Revisions.Select(r => NodeTypesByIds.FindUserGroup(fromMeta(r.Meta ?? IInnerNodeMeta.Empty), fallback, _settings.DefaultWriteAccess)).Distinct()];
+        var fromType = publish ? type.DefaultPublishAccess : type.DefaultEditAccess;
+        Guid group(IInnerNodeMeta? meta) {
+            meta ??= IInnerNodeMeta.Empty;
+            var own = publish ? meta.PublishAccess : meta.EditAccess;
+            return own != NodeConstants.UserGroupUnspecified ? own : defaultGroup(fromType, meta.CollectionId, publish);
+        }
+        if (node is not NodeDataRevisions revisions) return [group(node.Meta)];
+        if (revisions.Revisions.Length == 0) return [group(null)];
+        return [.. revisions.Revisions.Select(r => group(r.Meta)).Distinct()];
+    }
+    // the collection a node is in, one for all its versions
+    static Guid collectionOf(INodeData node) {
+        foreach (var version in versionsOf(node)) return version.Meta?.CollectionId ?? Guid.Empty;
+        return Guid.Empty;
     }
     static IEnumerable<INodeData> versionsOf(INodeData? node) {
         if (node == null) return [];
@@ -175,8 +203,10 @@ public sealed partial class DataStoreLocal {
         }
         return false;
     }
-    static bool accessChanged(INodeData before, INodeData after) {
-        static (Guid, Guid, Guid, Guid) accessOf(INodeData v) => v.Meta is { } m ? (m.ReadAccess, m.EditAccess, m.EditViewAccess, m.PublishAccess) : default;
+    // the groups a node names, and its collection where collections name groups: another collection then gives other groups
+    bool accessChanged(INodeData before, INodeData after) {
+        var byCollection = _nativeModelStore.CollectionAccess != null;
+        (Guid, Guid, Guid, Guid, Guid) accessOf(INodeData v) => v.Meta is { } m ? (m.ReadAccess, m.EditAccess, m.EditViewAccess, m.PublishAccess, byCollection ? m.CollectionId : Guid.Empty) : default;
         return !versionsOf(before).Select(accessOf).ToHashSet().SetEquals(versionsOf(after).Select(accessOf));
     }
 
@@ -244,7 +274,7 @@ public sealed partial class DataStoreLocal {
             var key = path.NodePath.NodeKey;
             var id = key.HasInt ? key.Int : _guids.TryGetId(key.Guid, out int byGuid) ? byGuid : 0;
             if (storedOf(id) is not { } node) return; // the write says it is missing
-            foreach (var edit in groupsOf(node, m => m.EditAccess, t => t.DefaultEditAccess)) {
+            foreach (var edit in groupsOf(node, false)) {
                 if (!writer.IsIn(edit)) throw refused(writer, node, WriteAccessRight.Edit, edit, " may not change " + describe(node));
             }
             if (path.NodePath.Path.Length == 0 && typeOf(node).AllProperties.TryGetValue(path.PropertyId, out var property)

@@ -79,14 +79,27 @@ public static class NodeConstants {
     public const string NativeUserGroupPropertyGroupMembersString = "d5d61b7f-9d28-c98e-4128-d476a5e0fa25";
 
     public const string NativeCollectionPropertyCulturesString = "9f38e583-0c9e-6e95-a42f-ca2f0ca1fbc7";
+    // the groups a collection names for the nodes in it (ISystemCollection): ids chosen, not derived from a name
+    public const string NativeCollectionPropertyDefaultReadAccessString = "6ffbb1f7-74e5-4f6d-9a19-010c682db977";
+    public const string NativeCollectionPropertyDefaultEditViewAccessString = "408258c8-81a0-4f4c-9124-139cd06f8b19";
+    public const string NativeCollectionPropertyDefaultEditAccessString = "6eec719b-82bd-43d2-a786-c6791e824f14";
+    public const string NativeCollectionPropertyDefaultPublishAccessString = "3ec42a2a-cda7-48fe-8c8d-f7357a80f85e";
+    public const string NativeCollectionPropertyCultureOrderString = "9b0c5e6f-3a41-4d0e-8f52-6c1d7e2a4b83";
 
     public const string NativeCulturePropertyCultureCodeString = "f97c08b8-b851-fe8a-97cd-9b1dbec99f36";
     public const string NativeCulturePropertyNativeNameString = "bd210a8a-c007-1ff8-a807-050617ac98da";
     public const string NativeCulturePropertyEnglishNameString = "d9ddd7ab-5d21-f46e-2dea-dcd6d5abac97";
     public const string NativeCulturePropertyCollectionsString = "0f7523f9-ceac-32d1-8469-3ee204c91c05";
+    public const string NativeCulturePropertyRankString = "5d2f8a17-64c9-4b3e-a0d1-7e9c3b5f1a26";
 
     public static readonly Guid NativeUserPropertyUserType = new(NativeUserPropertyUserTypeString);
     public static readonly Guid NativeCulturePropertyCultureCode = new(NativeCulturePropertyCultureCodeString);
+    public static readonly Guid NativeCollectionPropertyDefaultReadAccess = new(NativeCollectionPropertyDefaultReadAccessString);
+    public static readonly Guid NativeCollectionPropertyDefaultEditViewAccess = new(NativeCollectionPropertyDefaultEditViewAccessString);
+    public static readonly Guid NativeCollectionPropertyDefaultEditAccess = new(NativeCollectionPropertyDefaultEditAccessString);
+    public static readonly Guid NativeCollectionPropertyDefaultPublishAccess = new(NativeCollectionPropertyDefaultPublishAccessString);
+    public static readonly Guid NativeCollectionPropertyCultureOrder = new(NativeCollectionPropertyCultureOrderString);
+    public static readonly Guid NativeCulturePropertyRank = new(NativeCulturePropertyRankString);
 
 
 }

@@ -116,15 +116,24 @@ public interface IArticle : IPage {
   `StartPage` (a `Reference<IPage>`), a `PrimaryDomain` and `SecondaryDomains` (`IDomain` nodes, each with a `Host`),
   which decide what "/" shows. `HtmlEditorStylesheet` names a design file (a path from the top of a CMS's design
   library) an HTML editor shows the site's content with, and `SubtitleLanguages` the language codes ("de", "fr") the
-  video player offers subtitles in besides the site's own languages. `IInstallation`, one node in a database, names the `DefaultSite`; it is settings and no
+  video player offers subtitles in besides the site's own languages. `Administrators` and `Editors` each name a user
+  group (a `Guid`): a system with roles by site, Relatude.CMS, keeps its two groups there. `DesignFolder` is a folder of
+  a design library ("sites/north") holding the design files that are the site's own. These, the start page and the
+  style sheet are written by an administrator alone (`WriteAccess`), while the page itself is edited as any page.
+  `IDomain`, `IInstallation`, `IRedirect` and `ISiteMeta` are an administrator's to make and change
+  (`[Node(DefaultEditAccess = …)]`): code that writes them does so through `AdminDB`, not as the visitor.
+  `IInstallation`, one node in a database, names the `DefaultSite`; it is settings and no
   page (`[Node(NoPreview = true, NoCultures = true, NoRevisions = true)]`). It also holds the words of searches:
   `SearchStopWords`, a language a line (`en: the, and`), left out of the text index and of searches, and
   `SearchReplacements`, a rule a line (`bike, bicycle` has either find both, `colour => color` the first look for the
   second). The database is given them when the node is saved and when it opens (`InstallationSearchWords.Apply`); with
-  no installation node it gets a short English and Norwegian list (`InstallationSearchWords.DefaultStopWords`). `IBlocks` is the
-  base of block types, the inner nodes a page lists in an embedded property.
+  no installation node it gets a short English and Norwegian list (`InstallationSearchWords.DefaultStopWords`). `IBlock` is an
+  empty abstract base for content that is not a page, such as a shared block.
 - `ITemplate` and its kinds, `IRazorViewTemplate`, `IMvcControllerTemplate` and `IRazorPageTemplate`, are templates as
-  data: a page may name one.
+  data: a page may name one. A template's `Sites` (references to sites) say which sites it is for; none is every
+  site. Of templates equally close to a page's type, one that names the page's site is taken before one that names
+  none, and one for another site is left out (`TemplateRules.Choose(…, site)`). A page's site is looked up only while
+  some template names a site.
 - `IWebUser` and `IWebUserGroup` are the users and groups. A user signs in with `Username` (unique, lower-cased when
   written) or `Email` and `Password`, Relatude.DB's `PasswordValue`: hashed when set, checked with
   `user.Password.Verify(typed)`, never sent out of the server.

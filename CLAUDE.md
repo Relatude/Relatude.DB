@@ -78,6 +78,65 @@ Tests for the server's convention, folder names and generated classes are in the
 - **Presentation-like.** The type's own (`OverrideScope.ThisType`), overridable (empty text for none), out of the
   state checksum, the datamodel editor's *Replaces type* under *Editing*, written by `ModelGen`.
 
+## Access by collection (`NativeModelStore`, `NodeIds.cs`, `DataStoreLocal.WriteAccess.cs`)
+
+A collection names default groups for the nodes in it (20 Dec 2026, for the CMS's sites, as the owner chose over
+groups stamped on every node). Facts that shape the code (tests: `CollectionAccessTests` in the CMS repository's
+`Relatude.DB.Tests`):
+
+- **The order.** A right is the node's own group, else its type's default (`[Node(DefaultEditAccess = "…")]`,
+  `NodeAttribute`'s four strings, `BuildUtils.groupOf`), else its collection's (`ISystemCollection.DefaultReadAccess`,
+  `DefaultEditViewAccess`, `DefaultEditAccess`, `DefaultPublishAccess`, Guids marked `UserGroup` with the
+  administrators' `WriteAccess`; property ids in `NodeConstants`), else the database's. Reads: `NodeTypesByIds.MayRead`
+  and `OpenByDefault`. Writes: `defaultGroup`, `groupsOf`, `mayCreate` in `DataStoreLocal.WriteAccess.cs`, and
+  `GetTypeWriteRights(type, collection, ctx)`.
+- **Kept by `NativeModelStore`** with each collection (`NativeSystemCollection.Access`, a `CollectionAccess`), read
+  from the collections' nodes at open (`ReadCollectionAccess`, as the state file does not hold the groups), and
+  published as one `CollectionAccessMap` in a volatile field that is null while no collection names a group
+  (`CollectionAccess`). So a read costs one volatile read and a null test more, and nothing is looked up, until a
+  collection names one.
+- **Settled only when they change.** A write of a collection marks the access unsettled; `SettleCollectionAccess`
+  rebuilds the map and, only when it differs (`SameAs`), drops the cached id sets
+  (`NodeTypeIndex.AccessDefaultsChanged`). A collection saved with the same groups drops nothing.
+  `SettleCollectionAccessIfUnsettled` runs after a transaction and after one that failed.
+- **A node put in another collection** is checked as one made there (the edit group, and the publish group for a
+  published node, of the collection it goes to), and `CollectionId` is one of the access fields (a change readers
+  see), where collections name groups.
+- **Benchmarks** (CoreBenchmarks, memory, 100,000 nodes, the old and the new engine in alternating order, four
+  rounds): every `get.id.*` test at par or a little faster, inside the noise. Run them in alternating order: a
+  comparison that always ran one build first showed a 20% difference that was the order's.
+- The admin UI's node meta says `collection` as where a group comes from (`UIQuery.accessView`).
+
+## The order cultures fall back in (`NativeModelStore`, `CultureFallbackOrder`)
+
+Which version a reader is given when a node has none in the reader's culture (20 Dec 2026, as the owner asked: an
+order set for the installation and for a site). Facts that shape the code (tests: `CultureFallbackOrderTests` in the
+CMS repository's `Relatude.DB.Tests`):
+
+- **Two orders, kept apart.** `NativeModelStore._cultureOrder` is the order the cultures were made in, never changes
+  for a culture, and is what the indexes are filled by (`Definition.GetCulturePriority(cultureId)`, in
+  `iterateRevisionIndexes`, and `UtilsText`): a node must leave the indexes with what it went in with. The order a
+  reader falls back in is another, `_fallbackOrder` (a `CultureFallbackOrder`, replaced whole, read without the
+  lock): `Definition.GetFallbackPriority(cultureId, collectionId)`, used by `PickBestOuter` in `NodeIds.cs` alone. So
+  setting an order changes which version is read and nothing in the indexes: a `Where` or a sort on a property that
+  is not culture sensitive still goes by the version of the culture made first. Making the indexes follow would mean
+  taking every node with versions in several cultures out and in again when an order changes, at run time and at a
+  log replay; it was not built, and the owner chose to leave it so (20 Dec 2026).
+- **Where it is set.** `ISystemCulture.Rank` (int; lowest first, cultures with 0 after the ranked ones in the order
+  they were made in) is the installation's order. `ISystemCollection.CultureOrder` (Guid[], administrators'
+  `WriteAccess`) is a collection's own for the nodes in it: its cultures first, then the rest in the installation's
+  order; a list that comes to the installation's order is kept as none. Property ids in `NodeConstants`.
+- **Settled only when it changes.** As the collections' access: an update reaches the store as a remove and an add,
+  so a removed collection with an order, or a removed culture, marks the order unsettled, and the add settles it
+  only when the rank or the list differs (`SettleCultureOrder`, which drops the cached id sets through
+  `NodeTypeIndex.AccessDefaultsChanged` only when the order it makes differs, `SameAs`). A site saved with the same
+  list drops nothing. Neither value is in the state file: `ReadCollectionAccess` reads them from the nodes at open.
+- **Read**: `IDataStore.GetCultureFallbackOrder(collectionId = default)` (a default method answering none, forwarded
+  by `DataStoreSession`).
+- **Measured** (Release, 40 million calls): the lookup by the order made in 3.4 ns, the fallback lookup 3.8 ns with
+  no collection order and 7.2 ns for a collection with its own; a read by id that falls back 282 ns, with the lookup
+  called once a published version. Only reads that fall back call it.
+
 ## Relatude.DB.Web (`src/Relatude.DB.Web/`)
 
 Websites on Relatude.DB: the page model, URLs from the page tree, the request as the visitor reads it, rendering pages
@@ -85,7 +144,7 @@ by type or template, field marks, HTML utilities and the request timer. MIT, shi
 package. Relatude.CMS (commercial, its own repository) is built on it, so a site made on Web takes the CMS by adding a
 package and changing a few calls. Facts that shape the code:
 
-- **Layout.** The sources are in the project's `Web/` folder: `Models/` (`IItem`, `IPage`, `IBlocks`, `ISite`, `RTree`,
+- **Layout.** The sources are in the project's `Web/` folder: `Models/` (`IItem`, `IPage`, `IBlock`, `ISite`, `RTree`,
   `ITemplate` and its kinds, `IWebUser`, `IWebUserGroup`; namespace `Relatude.DB.Web.Models`), `Rendering/`
   (`ContentResolver`, `TemplateRules`, the checks, the route adapters), `Html/`, `RelatudeRequest.cs` (with
   `RelatudeRequestOptions` and `RelatudePrincipal`), `RelatudeField.cs` (the `relatude-for` tag helper),
@@ -117,6 +176,17 @@ package and changing a few calls. Facts that shape the code:
   `ISystemUser`, `ISystemUserGroup` and `ISystemCulture` and Web's `IDomain`, `IInstallation` and `ITemplate` have it
   (so users, groups and every template kind); `ISystemCollection` and `ISite` do not, as a site's own site type would
   be hidden with them.
+- **Sites' roles, design folder and templates.** `ISite.Administrators` and `Editors` (Guids marked `UserGroup`),
+  `DesignFolder`, `StartPage` and `HtmlEditorStylesheet` are an administrator's to write (`WriteAccess`), while the
+  site's page is edited as any page; `IDomain`, `IInstallation`, `IRedirect` and `ISiteMeta` are an administrator's to
+  make and change (`[Node(DefaultEditAccess = …)]`), so code writes them through an administrator's store, as
+  `SiteMeta` and `Redirects` do. `ITemplate.Sites` (references to sites; none is every site):
+  `TemplateRules.Choose(…, site)` leaves out templates for other sites and takes the site's own before one for every
+  site at the same distance; `TemplateRules.SiteFor` looks the page's site up only while some template names one
+  (`AnyNamesSites`, kept with the template cache). `SiteRoots` keeps each site's `DesignFolder` in its snapshot
+  (`DesignFolderOf`, `DesignFolderOfNode`), and `SiteRoots.Kept(db)` answers the roots a store's URL manager keeps,
+  reading nothing, where `Of` reads the sites for a store that keeps none. Web only keeps the roles and the folder:
+  the CMS gives them their meaning.
 - **Ids are pinned.** Every model type carries `[Node(Id = …)]` and `[FormerName(…)]` naming the full name it had in
   Relatude.CMS (`IWebUser` was `ICMSUser`, `IWebUserGroup` `ICMSUserGroup`), so databases made by the CMS open with
   their data. Never change them.

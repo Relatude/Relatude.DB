@@ -132,6 +132,8 @@ public class DataStoreSession : IDataStore {
     public bool TryGetLocalFilePath(FileValue value, [MaybeNullWhen(false)] out string path) => _datastore.TryGetLocalFilePath(value, out path);
     public NodeWriteRights? GetWriteRights(Guid nodeId, QueryContext? ctx = null) => _datastore.GetWriteRights(nodeId, ctx ?? QueryContext);
     public TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, QueryContext? ctx = null) => _datastore.GetTypeWriteRights(nodeTypeId, ctx ?? QueryContext);
+    public TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, Guid collectionId, QueryContext? ctx = null) => _datastore.GetTypeWriteRights(nodeTypeId, collectionId, ctx ?? QueryContext);
+    public Guid[] GetCultureFallbackOrder(Guid collectionId = default) => _datastore.GetCultureFallbackOrder(collectionId);
     public Task<bool> FileExistsAsync(FileValue value) => _datastore.FileExistsAsync(value);
     public Task<bool> IsFileUploadedAndAvailableAsync(PropertyPath target, QueryContext? ctx = null) => _datastore.IsFileUploadedAndAvailableAsync(target, ctx ?? QueryContext);
     public FileValue? UpdateFileMetaIfNotSet(PropertyPath propertyPath, Guid fileId, BasicFileMeta meta, QueryContext? ctx = null) => _datastore.UpdateFileMetaIfNotSet(propertyPath, fileId, meta, ctx ?? QueryContext);

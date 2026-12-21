@@ -356,8 +356,8 @@ db.CreateTransaction()
 
 | Name | Value | Notes |
 |---|---|---|
-| `ReadAccess`, `EditViewAccess`, `EditAccess`, `PublishAccess` | `Guid`: a user group's id, or `NodeConstants.UserGroupEveryone` / `UserGroupMember` / `UserGroupAdmins` | `Guid.Empty` (`UserGroupUnspecified`) is none: the type's default applies, else the database's `DefaultReadAccess` (read, edit view) or `DefaultWriteAccess` (edit, publish). Changing them takes the node's publish group. |
-| `CollectionId` | `Guid` | `Guid.Empty` for none. A query whose context names collections reads only nodes in them. |
+| `ReadAccess`, `EditViewAccess`, `EditAccess`, `PublishAccess` | `Guid`: a user group's id, or `NodeConstants.UserGroupEveryone` / `UserGroupMember` / `UserGroupAdmins` | `Guid.Empty` (`UserGroupUnspecified`) is none: the type's default applies (`[Node(DefaultEditAccess = "…")]`), else the default of the node's collection, else the database's `DefaultReadAccess` (read, edit view) or `DefaultWriteAccess` (edit, publish). Changing them takes the node's publish group. |
+| `CollectionId` | `Guid` | `Guid.Empty` for none. A query whose context names collections reads only nodes in them. A collection (`ISystemCollection`) can name default groups for its nodes, `DefaultReadAccess`, `DefaultEditViewAccess`, `DefaultEditAccess`, `DefaultPublishAccess` (an administrator's to write): one site's content is then its own editors' without a group on every node. Putting a node in another collection takes the right to make it there. |
 | `ReleaseUtc`, `ExpireUtc` | `DateTime?`, UTC | `null` for none. Queries leave the node out before its release and from its expiry on, unless their context reads unpublished nodes (`Unpublished`). |
 | `Deleted` | `bool` | Soft delete: queries leave the node out unless their context includes deleted nodes; the data stays. |
 | `CreatedBy`, `ChangedBy` | `Guid`, a user's id | The store stamps them with every write of values (an insert, a new revision, publishing and culture moves too; an insert keeps writers it is given); written here, they say otherwise until the next write. |

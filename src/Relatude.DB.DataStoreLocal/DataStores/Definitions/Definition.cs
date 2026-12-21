@@ -172,7 +172,7 @@ internal sealed class Definition {
         Dictionary<Guid, NodeDataRevision>? own = null; // a culture's own published revision, for its indexes
         foreach (var rev in ndr.Revisions) {
             if (rev.RevisionType != RevisionType.Published) continue;
-            var priority = GetCulturePriority(rev.CultureId, Guid.Empty);
+            var priority = GetCulturePriority(rev.CultureId);
             if (read == null || priority < readPriority) {
                 read = rev;
                 readPriority = priority;
@@ -396,6 +396,11 @@ internal sealed class Definition {
         return types.SelectMany(t => t.AllProperties.Keys).Distinct().Select(id => Properties[id]).Where(p => p.CanBeFacet());
     }
 
-    /// <summary>Where a revision's culture comes when a reader falls back to another culture (see NativeModelStore).</summary>
-    internal int GetCulturePriority(Guid cultureId, Guid collectionId) => Store._nativeModelStore.GetCulturePriority(cultureId);
+    /// <summary>
+    /// Where a revision's culture comes for the indexes: by the order the cultures were made in, which never changes
+    /// (see NativeModelStore). Not the order a reader falls back in, which can be set.
+    /// </summary>
+    internal int GetCulturePriority(Guid cultureId) => Store._nativeModelStore.GetCulturePriority(cultureId);
+    /// <summary>Where a revision's culture comes when a reader of a node in the collection falls back to another culture.</summary>
+    internal int GetFallbackPriority(Guid cultureId, Guid collectionId) => Store._nativeModelStore.GetFallbackPriority(cultureId, collectionId);
 }

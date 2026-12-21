@@ -1,4 +1,5 @@
 ﻿using Relatude.DB.Datamodels;
+using Relatude.DB.Datamodels.Properties;
 using Relatude.DB.Nodes;
 namespace Relatude.DB.Native.Models;
 
@@ -44,6 +45,20 @@ public interface ISystemUserGroup : IId, IName {
 public interface ISystemCollection : IId, IName {
     [RelationProperty(Id = NodeConstants.NativeCollectionPropertyCulturesString)]
     CollectionsToCultures.Cultures Cultures { get; }
+    // The groups the nodes in the collection take for a right when they name none of their own and their type names
+    // none: before the database's default. Empty names nothing. Only an administrator writes them.
+    [GuidProperty(Id = NodeConstants.NativeCollectionPropertyDefaultReadAccessString, GuidType = GuidValueType.UserGroup, Title = "Default read access", WriteAccess = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")]
+    Guid DefaultReadAccess { get; set; }
+    [GuidProperty(Id = NodeConstants.NativeCollectionPropertyDefaultEditViewAccessString, GuidType = GuidValueType.UserGroup, Title = "Default edit view access", WriteAccess = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")]
+    Guid DefaultEditViewAccess { get; set; }
+    [GuidProperty(Id = NodeConstants.NativeCollectionPropertyDefaultEditAccessString, GuidType = GuidValueType.UserGroup, Title = "Default edit access", WriteAccess = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")]
+    Guid DefaultEditAccess { get; set; }
+    [GuidProperty(Id = NodeConstants.NativeCollectionPropertyDefaultPublishAccessString, GuidType = GuidValueType.UserGroup, Title = "Default publish access", WriteAccess = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")]
+    Guid DefaultPublishAccess { get; set; }
+    // The cultures in the collection's own order: a reader of a node in the collection who falls back to another
+    // culture gets the first of these the node is published in. Empty is the installation's order.
+    [GuidArrayProperty(Id = NodeConstants.NativeCollectionPropertyCultureOrderString, Title = "Language order", WriteAccess = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")]
+    Guid[] CultureOrder { get; set; }
 }
 [Node(Id = NodeConstants.BaseCultureIdString, HiddenInCms = true, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False)]
 [FormerProperty(NodeConstants.NativeCulturePropertyEnglishNameString, nameof(IName.Name))]
@@ -54,6 +69,10 @@ public interface ISystemCulture : IId, IName {
     string NativeName { get; set; }
     [RelationProperty(Id = NodeConstants.NativeCulturePropertyCollectionsString)]
     CollectionsToCultures.Collections Collections { get; }
+    // Its place among the cultures when a reader falls back to another one, lowest first. Cultures given none (0)
+    // come after those that are, in the order they were made in.
+    [IntegerProperty(Id = NodeConstants.NativeCulturePropertyRankString, Title = "Order")]
+    int Rank { get; set; }
 }
 [Relation(Id = NodeConstants.RelationUsersToGroupsString)]
 public class UsersToGroups : ManyToMany<ISystemUser, ISystemUserGroup> {

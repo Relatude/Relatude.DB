@@ -100,6 +100,10 @@ public static class ModelGen {
             if (nodeDef.NoCultures) sb.Append(", " + nameof(NodeAttribute.NoCultures) + " = true");
             if (nodeDef.NoRevisions) sb.Append(", " + nameof(NodeAttribute.NoRevisions) + " = true");
             if (nodeDef.HiddenInCms) sb.Append(", " + nameof(NodeAttribute.HiddenInCms) + " = true");
+            if (nodeDef.DefaultReadAccess != Guid.Empty) sb.Append(", " + nameof(NodeAttribute.DefaultReadAccess) + " = " + stringLiteral(nodeDef.DefaultReadAccess.ToString()));
+            if (nodeDef.DefaultEditViewAccess != Guid.Empty) sb.Append(", " + nameof(NodeAttribute.DefaultEditViewAccess) + " = " + stringLiteral(nodeDef.DefaultEditViewAccess.ToString()));
+            if (nodeDef.DefaultEditAccess != Guid.Empty) sb.Append(", " + nameof(NodeAttribute.DefaultEditAccess) + " = " + stringLiteral(nodeDef.DefaultEditAccess.ToString()));
+            if (nodeDef.DefaultPublishAccess != Guid.Empty) sb.Append(", " + nameof(NodeAttribute.DefaultPublishAccess) + " = " + stringLiteral(nodeDef.DefaultPublishAccess.ToString()));
             if (!string.IsNullOrWhiteSpace(nodeDef.ReplaceType)) sb.Append(", " + nameof(NodeAttribute.ReplaceType) + " = " + stringLiteral(nodeDef.ReplaceType));
             // instance limits are only written when set: the attribute and the model disagree on what
             // "unset" is (0 and int.MinValue), and the model builder treats an unset attribute as no limit

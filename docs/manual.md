@@ -6645,9 +6645,10 @@ says whether the database has started ([§12](#server-hosted-the-usual-case)).
 Each node names the group that may read it. A context's user reads a node when it is in that group.
 
 The group is the node's own `ReadAccess` (its meta, written with
-[`UpdateMeta`](#writing-meta-updatemeta)), else its type's `DefaultReadAccess`, else the database's
-`DefaultReadAccess` setting, which is `Everyone` until you change it. `EditViewAccess`, the group
-`EditView()` also asks for, falls back the same way.
+[`UpdateMeta`](#writing-meta-updatemeta)), else its type's `DefaultReadAccess`, else its
+[collection's](#collections) `DefaultReadAccess`, else the database's `DefaultReadAccess` setting,
+which is `Everyone` until you change it. `EditViewAccess`, the group `EditView()` also asks for,
+falls back the same way.
 
 | Group | Members |
 |---|---|
@@ -6699,13 +6700,15 @@ change against the user's groups. A transaction that changes anything the user m
 
 A node names two groups for writing: `EditAccess` for any change, and `PublishAccess` for a change
 readers see. Unset, they fall back to the type's `DefaultEditAccess` and `DefaultPublishAccess`,
-then to the database's `DefaultWriteAccess` setting.
+then to those of the node's [collection](#collections), then to the database's `DefaultWriteAccess`
+setting.
 
 | To | The user must be in |
 |---|---|
-| Make a node | The type's `DefaultEditAccess`, else the database's `DefaultWriteAccess` |
-| Change a node in any way: values, drafts, meta, address, or delete it | The node's `EditAccess`, else the type's `DefaultEditAccess`, else `DefaultWriteAccess` |
-| Change what readers see: a published version's values or type, publishing and unpublishing, release and expiry, deleting a node with a published version, the node's access groups | Its `PublishAccess`, else the type's `DefaultPublishAccess`, else `DefaultWriteAccess`, as well |
+| Make a node | The type's `DefaultEditAccess`, else that of the collection it is made in, else the database's `DefaultWriteAccess` |
+| Change a node in any way: values, drafts, meta, address, or delete it | The node's `EditAccess`, else the type's `DefaultEditAccess`, else its collection's, else `DefaultWriteAccess` |
+| Change what readers see: a published version's values or type, publishing and unpublishing, release and expiry, deleting a node with a published version, the node's access groups | Its `PublishAccess`, else the type's `DefaultPublishAccess`, else its collection's, else `DefaultWriteAccess`, as well |
+| Put a node in another collection, or take it out of one, where a collection names groups | The right to make it there: the edit group, and for a published node the publish group, of the collection it goes to. It is a change readers see, so the publish group of where it was too |
 | Link or unlink two nodes, or reorder a node's links | Edit access to either node. A node the same transaction makes or deletes counts |
 | Give a property with a `WriteAccess` group a value the node did not hold | That group |
 | Change a user's `UserType`, or make an administrator | An administrator. Anyone who may make users may make one of type `User` |
@@ -6867,14 +6870,55 @@ How a culture reads:
   culture. Neutral nodes are left out too, so a store in a culture with no fallback finds no users,
   groups or other neutral content.
 - **With `CultureFallbacks()`,** a node with nothing published in the culture is read in another
-  culture, the cultures tried in the order they were created, and a neutral node is read in every
+  culture, the cultures tried in the fallback order (below), and a neutral node is read in every
   culture.
 - **Indexes hold what readers read: published values.** A `Where`, a sort, a facet or a search never
   sees a draft's values, even a selected draft's. By default a property has one index, holding the
-  version a reader with no culture gets (the neutral one, else the first culture in fallback order).
+  neutral version, else the version in the culture that was created first.
   Mark a property `CultureSensitive` (a datamodel override) to give it an index per culture as well,
   so queries in a culture filter and sort by that culture's values. The store setting
   `CultureSensitiveTextIndex` does the same for text search.
+
+### The fallback order
+
+When a reader falls back, the cultures are tried in an order you can set. Without one it is the
+order the cultures were created in.
+
+- **For the database,** give each culture a `Rank`: the lowest comes first. Cultures with no rank
+  (0) come after the ranked ones, in the order they were created.
+- **For a collection,** list its cultures in `CultureOrder`. Nodes in the collection fall back
+  through that list first, then through the remaining cultures in the database's order. An empty
+  list means the database's order.
+
+```csharp
+var admin = db.Context.Admin().Create();
+
+// the database: German first, then Norwegian, then English
+var order = new[] { "de-DE", "nb-NO", "en-US" };
+foreach (var culture in admin.Query<ISystemCulture>().Execute()) {
+    culture.Rank = Array.IndexOf(order, culture.CultureCode) + 1;
+    admin.Update(culture);
+}
+
+// a collection whose nodes fall back to Norwegian before German
+var site = admin.Get<ISystemCollection>(siteId);
+site.CultureOrder = [norwegianId, germanId];
+admin.Update(site);
+
+// a page written in Norwegian and German, read in English
+var reader = db.Context.Culture("en-US").CultureFallbacks().Create();
+reader.Get<IArticle>(pageInSite);   // the Norwegian version: the collection's order
+reader.Get<IArticle>(otherPage);    // the German version: the database's order
+```
+
+`db.Datastore.GetCultureFallbackOrder()` returns the culture ids in the database's order, and
+`GetCultureFallbackOrder(collectionId)` in the order for nodes of a collection.
+
+The order decides which version a reader is given. It does not change the indexes: a property
+that is not `CultureSensitive` keeps one index with the neutral version, else the version in the
+culture created first, whatever order is set. So for a node read through fallback, a `Where` or a
+sort may go by another language's values than the version returned. Make the properties you filter
+and sort by `CultureSensitive` where that matters.
 
 ### Published in a culture
 
@@ -6931,6 +6975,26 @@ only nodes in those collections.
 ```csharp
 var site = db.Context.With(db.QueryContext.Collections([siteId])).Create();
 ```
+
+**A collection's own groups.** A collection can name the groups its nodes take when neither the node
+nor its type names one: `DefaultReadAccess`, `DefaultEditViewAccess`, `DefaultEditAccess` and
+`DefaultPublishAccess`, each the id of a user group, each written by an administrator alone. So one
+site's content can be its own editors' to see in edit view and to change, without a group on every
+node, and a node moved into the collection is theirs from then on.
+
+```csharp
+var admin = db.Context.Admin().Create();
+var editors = admin.CreateAndInsert<ISystemUserGroup>(g => g.Name = "North editors");
+var north = admin.Get<ISystemCollection>(northId);
+north.DefaultEditViewAccess = editors.Id; // its drafts are seen by its editors alone
+north.DefaultEditAccess = editors.Id;     // and changed by them
+north.DefaultPublishAccess = editors.Id;
+admin.Update(north);
+```
+
+A group on the node itself, and a type's default, come first: a type that names
+`[Node(DefaultEditAccess = "…")]` keeps that group in every collection. Reads cost nothing more
+while no collection names a group.
 
 ---
 
@@ -9875,7 +9939,7 @@ sources load first, then the types found by convention are added, then `OnDatamo
 In code:
 
 - `dm.AddWebModel()` adds the page model:
-  - `IItem`, `IPage`, `IBlocks`, `ISite`, the page tree `RTree`, `ITemplate` and its three kinds;
+  - `IItem`, `IPage`, `IBlock`, `ISite`, the page tree `RTree`, `ITemplate` and its three kinds;
   - the users and groups, `IWebUser` and `IWebUserGroup`;
   - the Relatude.DB types all of these build on, `Relatude.DB.Native.Models` (`IId`, `IName`,
     users, groups, collections, cultures).
@@ -10368,7 +10432,7 @@ type from the start, as above, and never change it. The page model's own types a
 | Type | Extends | Members | Use |
 | --- | --- | --- | --- |
 | `ISite` | `ISystemCollection`, `IPage` | `Cultures`, `HtmlEditorStylesheet`, `SubtitleLanguages`, and those of a page | a site: a collection of content with its cultures, and the page at the top of its tree |
-| `IBlocks` | `IItem` | none | an empty abstract base for content that is not a page, such as shared blocks |
+| `IBlock` | `IItem` | none | an empty abstract base for content that is not a page, such as a shared block. It was `IBlocks` until 21 Dec 2026, a name it still answers to |
 | `IWebUser` | `ISystemUser` | `Name`, `Email`, `Username`, `Password`, `AllowCloudSignIn`, `AccessToCMS`, `Forename`, `Surname`, `Company`, `JobTitle`, `Mobile`, `CultureCode`, `Meta` | a person who signs in |
 | `IWebUserGroup` | `ISystemUserGroup` | `Name`, and from Relatude.DB `UserMembers`, `GroupMembers`, `GroupMemberships` | a group of users |
 

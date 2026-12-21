@@ -33,10 +33,21 @@ public static class TemplateRules {
     public static bool Fits(Datamodel dm, Guid typeId, ITemplate template) =>
         distance(Distances(dm, typeId), template) != null;
 
-    /// <summary>What content of the type gets when it sets no template. Pass no templates for content that cannot have one.</summary>
-    public static TemplateChoice Choose(Datamodel dm, Guid typeId, IEnumerable<ITemplate> templates, ContentRenderingOptions options) {
+    /// <summary>Whether a template is for a site: it names none, or it names that one.</summary>
+    public static bool ForSite(ITemplate template, Guid site) =>
+        template.Sites is not { } sites || !sites.IsSet() || (site != Guid.Empty && sites.Contains(site));
+
+    static bool namesSites(ITemplate template) => template.Sites is { } sites && sites.IsSet();
+
+    /// <summary>
+    /// What content of the type gets when it sets no template. Pass no templates for content that cannot have one.
+    /// With a site (the page's), templates for other sites are left out, and of those equally close to the type the
+    /// site's own are taken before those of every site.
+    /// </summary>
+    public static TemplateChoice Choose(Datamodel dm, Guid typeId, IEnumerable<ITemplate> templates, ContentRenderingOptions options, Guid site = default) {
         var steps = Distances(dm, typeId);
-        var closest = nearest(templates, t => distance(steps, t), out var templateSteps);
+        var closest = nearest(templates.Where(t => ForSite(t, site)), t => distance(steps, t), out var templateSteps);
+        if (closest.Count > 1 && closest.Any(namesSites)) closest = [.. closest.Where(namesSites)];
         var defaults = nearest(options.Defaults.Keys, t => dm.NodeTypesByFullName.TryGetValue(t.FullName!, out var m) && steps.TryGetValue(m.Id, out var s) ? s : null, out var defaultSteps);
         if (closest.Count > 0 && templateSteps <= defaultSteps) return closest.Count == 1 ? new(closest[0]) : new(TiedTemplates: closest);
         if (defaults.Count > 0) return defaults.Count == 1 ? new(Default: defaults[0]) : new(TiedDefaults: defaults);
@@ -96,7 +107,7 @@ public static class TemplateRules {
     }
 
     // Every template, kept until a template is written (TemplatePlugin calls Changed) or the datamodel changes.
-    sealed record TemplateCache(Datamodel Model, int Version, ITemplate[] Templates);
+    sealed record TemplateCache(Datamodel Model, int Version, ITemplate[] Templates, bool NameSites);
     static TemplateCache? _cache;
     static int _version;
 
@@ -105,13 +116,26 @@ public static class TemplateRules {
     public static int Version => Volatile.Read(ref _version);
 
     /// <summary>Every template in the store.</summary>
-    public static IReadOnlyList<ITemplate> All(NodeStore db) {
+    public static IReadOnlyList<ITemplate> All(NodeStore db) => cached(db).Templates;
+
+    /// <summary>Whether any template of the store names sites: only then is a page's site looked up to choose its template.</summary>
+    public static bool AnyNamesSites(NodeStore db) => cached(db).NameSites;
+
+    /// <summary>
+    /// The site a page's template is chosen for: the site it is below in the page tree. Guid.Empty, with nothing
+    /// looked up, while no template names a site.
+    /// </summary>
+    public static Guid SiteFor(NodeStore db, Guid nodeId, IReadOnlyList<ITemplate>? templates = null) {
+        if (!(templates?.Any(namesSites) ?? AnyNamesSites(db))) return Guid.Empty;
+        return SiteRoots.Registered(db) is { Supported: true } roots ? roots.SiteOfNode(db, nodeId) : Guid.Empty;
+    }
+
+    static TemplateCache cached(NodeStore db) {
         var model = db.Datastore.Datamodel;
         var version = Volatile.Read(ref _version);
-        if (_cache is { } c && c.Model == model && c.Version == version) return c.Templates;
+        if (_cache is { } c && c.Model == model && c.Version == version) return c;
         var all = db.Query<ITemplate>().Execute().ToArray();
-        _cache = new TemplateCache(model, version, all);
-        return all;
+        return _cache = new TemplateCache(model, version, all, all.Any(namesSites));
     }
 }
 

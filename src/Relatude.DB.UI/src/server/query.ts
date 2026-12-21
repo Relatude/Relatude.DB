@@ -451,7 +451,7 @@ export interface IdView {
 export interface AccessView extends IdView {
   effective: string | null;
   effectiveName: string | null;
-  effectiveSource: "node" | "type" | "database" | "none";
+  effectiveSource: "node" | "type" | "collection" | "database" | "none";
 }
 
 export interface NodeMetaView {
