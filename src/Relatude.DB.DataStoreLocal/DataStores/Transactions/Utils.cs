@@ -10,7 +10,7 @@ using System.Xml.Linq;
 namespace Relatude.DB.DataStores.Transactions;
 
 internal static class Utils {
-    public static void ForceTypeValidateValuesAndCopyMissing(Definition definition, INodeData node, INodeData? oldNode, bool transformValues, Guid[]? reset = null) {
+    public static void ForceTypeValidateValuesAndCopyMissing(Definition definition, INodeData node, INodeData? oldNode, QueryContext? transformFor, Guid[]? reset = null) {
         // should optimize this method, it is called for every node
         // 1 ready all relevant properties for the node type ( and exclude relations and text index)
         // 2 avoid looking up property for each value, use the property id as key
@@ -18,9 +18,9 @@ internal static class Utils {
         if (!definition.NodeTypes.TryGetValue(node.NodeType, out var nodeType)) {
             throw new("Node with id " + node.Id + " is of unknown type: " + node.NodeType + ". ");
         }
-        ForceTypeValidateValuesAndCopyMissing(nodeType, node, oldNode, transformValues, reset);
+        ForceTypeValidateValuesAndCopyMissing(nodeType, node, oldNode, transformFor, reset);
     }
-    public static void ForceTypeValidateValuesAndCopyMissing(NodeType nodeType, INodeData node, INodeData? oldNode, bool transformValues, Guid[]? reset = null) {
+    public static void ForceTypeValidateValuesAndCopyMissing(NodeType nodeType, INodeData node, INodeData? oldNode, QueryContext? transformFor, Guid[]? reset = null) {
         // should optimize this method, it is called for every node
         // 1 ready all relevant properties for the node type ( and exclude relations and text index)
         // 2 avoid looking up property for each value, use the property id as key
@@ -38,9 +38,9 @@ internal static class Utils {
                     value = normalized;
                     changed = true;
                 }
-                if (transformValues) {
+                if (transformFor != null) {
                     // what the property takes of a value written from outside: a file value, say, may not name a stored file
-                    var transformed = prop.TransformFromOuterToInnerValue(value, oldNode);
+                    var transformed = prop.TransformFromOuterToInnerValue(value, oldNode, transformFor);
                     if (!ReferenceEquals(transformed, value)) {
                         value = transformed;
                         changed = true;
@@ -64,6 +64,7 @@ internal static class Utils {
                         if (!node.Contains(prop.Id) && oldNode.TryGetValue(prop.Id, out var links)) node.Add(prop.Id, links);
                         continue;
                     }
+                    if (prop.Id == NodeConstants.SystemMirrorOfPropertyId) continue; // an inner node's alone, and never a default
                     if (!node.Contains(prop.Id)) {
                         // a property being reset is not copied: it gets the default, as one the node never held
                         if ((reset == null || !reset.Contains(prop.Id)) && oldNode.TryGetValue(prop.Id, out var oldValue)) {
@@ -144,14 +145,14 @@ internal static class Utils {
     }
     static readonly Guid[] _generated = [NodeConstants.SystemTextIndexPropertyId, NodeConstants.SystemVectorIndexPropertyId,
         NodeConstants.SystemLinkNodesPropertyId, NodeConstants.SystemLinkUrlsPropertyId];
-    internal static NodeDataRevisions CreateNewRevisionsNodeWithUpdatedValues(NodeDataRevisions orginialMainNode, NodeDataRevision newRev, NodeType typeDef, bool transformValues, Guid[]? reset = null) {
+    internal static NodeDataRevisions CreateNewRevisionsNodeWithUpdatedValues(NodeDataRevisions orginialMainNode, NodeDataRevision newRev, NodeType typeDef, QueryContext? transformFor, Guid[]? reset = null) {
 
         // find old revision
         var indexOldRev = orginialMainNode.Revisions.ToList().FindIndex(r => r.RevisionKey == newRev.RevisionKey);
         if (indexOldRev == -1) throw new Exception("Revision with id " + newRev.RevisionKey + " does not exist, cannot update. ");
         var oldRev = orginialMainNode.Revisions[indexOldRev];
         if (newRev.CreatedUtc == DateTime.MinValue) newRev.CreatedUtc = oldRev.CreatedUtc;
-        Utils.ForceTypeValidateValuesAndCopyMissing(typeDef, newRev, oldRev, transformValues, reset); // Fixing values in new data
+        Utils.ForceTypeValidateValuesAndCopyMissing(typeDef, newRev, oldRev, transformFor, reset); // Fixing values in new data
 
         // copy entire object, to ensure it is indepenent
         orginialMainNode = orginialMainNode.CopyRevisions();

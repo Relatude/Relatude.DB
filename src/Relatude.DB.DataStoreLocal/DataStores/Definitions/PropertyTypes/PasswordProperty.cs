@@ -28,7 +28,7 @@ internal class PasswordProperty : Property {
     }
     public override PropertyType PropertyType => PropertyType.Password;
     public override object ForceValueType(object value, out bool changed) => PasswordPropertyModel.ForceValueType(value, out changed);
-    public override object TransformFromOuterToInnerValue(object value, INodeData? oldNodeData) {
+    public override object TransformFromOuterToInnerValue(object value, INodeData? oldNodeData, QueryContext ctx) {
         if (value is not PasswordValue password) throw new Exception("Value is not a password value. ");
         if (PasswordValue.IsCleared(password)) return PasswordValue.FromStored(string.Empty);
         if (password.HasChange) {

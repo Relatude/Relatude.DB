@@ -219,6 +219,8 @@ public class DataStoreSession : IDataStore {
         => _datastore.GetTextExtract(ids, indexType);
     public bool IsOwnUrl(string url) => _datastore.IsOwnUrl(url);
     public NodeLink[] GetLinksFrom(Guid nodeId, QueryContext? ctx = null, Guid? revisionId = null) => _datastore.GetLinksFrom(nodeId, ctx ?? QueryContext, revisionId);
+    public Guid[] GetMirrorHosts(Guid nodeId, QueryContext? ctx = null) => _datastore.GetMirrorHosts(nodeId, ctx ?? QueryContext);
+    public NodePath[] GetMirrors(Guid nodeId, QueryContext? ctx = null) => _datastore.GetMirrors(nodeId, ctx ?? QueryContext);
     public Guid[] GetLinkSources(Guid targetNodeId, QueryContext? ctx = null) => _datastore.GetLinkSources(targetNodeId, ctx ?? QueryContext);
     public Guid[] GetLinkSources(string url, QueryContext? ctx = null) => _datastore.GetLinkSources(url, ctx ?? QueryContext);
     public LinkedUrl[] GetLinkedUrls(string? prefix = null, int skip = 0, int take = 100) => _datastore.GetLinkedUrls(prefix, skip, take);

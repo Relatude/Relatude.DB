@@ -17,7 +17,7 @@ Read this before finishing any non-trivial Relatude.DB answer. These are the thi
 - **Relation lists are ordered, per side.** `Relate` appends to the bottom; relating an already-related pair **throws**, as does unrelating a pair that is not related. Change position with the `MoveRelation…` / `SetRelationOrder` methods, never by un-relating and re-relating. In a many-to-many relation each side is ordered independently.
 - **Ordering is not a reason to choose `References<T>` over a relation.** Relations preserve order too, and add reorder operations. Duplicates and the absence of a reverse index are what distinguish references.
 - **`SetRelationOrder` reorders only.** The ids you pass must be exactly the currently related ids — it will not add or remove.
-- **Embedded objects are owned.** They live and die with the parent. To share a sub-object, promote it to a node type with a relation.
+- **Embedded objects are owned.** They live and die with the parent. To share a sub-object, promote it to a node type with a relation, or keep it once in an `EmbeddedOne<T>` of a node of its own and add a mirror of it to each list (`AddMirror`).
 - **`[EmbeddedMapProperty(KeyProperty = …)]` requires the named property to exist on the value type** and to match the map's key type.
 - **You cannot read an embedded map by key until the parent is persisted.** Before insert, only `Add` is safe.
 - **Pin `[Node(Id = …)]` and `[Relation(Id = …)]` early.** Without them the id is a hash of the full type name, so a rename or namespace move creates a new, empty type.

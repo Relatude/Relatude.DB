@@ -507,6 +507,15 @@ public partial class Datamodel {
             Internal = true,
         };
         props.Add(autoAddress);
+        // on an inner node alone, and rare: held beside the fields of typed values (ValueShape.KindOf), so no node pays for it
+        props.Add(new GuidArrayPropertyModel() {
+            Id = NodeConstants.SystemMirrorOfPropertyId,
+            CodeName = NodeConstants.SystemMirrorOfPropertyName,
+            ExcludeFromTextIndex = true,
+            Indexed = false,
+            NotFacet = true,
+            Internal = true,
+        });
         // filled from the node record, not from its values (see NodeConstants.SystemCreatedUtcPropertyId);
         // no facets, as a timestamp per node is a bucket per node
         var createdUtc = new DateTimePropertyModel() {

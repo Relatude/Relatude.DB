@@ -10,8 +10,9 @@ namespace Relatude.DB.DataStores.Transactions;
 /// The links of a version of a node, read from its values: every Reference and References value, and in its HTML and
 /// Markdown every stored link (an rdb: token, wherever it is written), <c>href</c>, <c>src</c>, <c>poster</c>, each
 /// candidate of a <c>srcset</c>, and Markdown's <c>](url)</c>, <c>&lt;url&gt;</c> and <c>[id]: url</c>, in the node's
-/// inner nodes too. Relations are not links: they have both ends. Nothing is asked of the store but what a stored
-/// link names, so a version is read the same whenever it is read.
+/// inner nodes too, and every mirror in its embedded lists, as a link to the node whose content it shows. Relations
+/// are not links: they have both ends. Nothing is asked of the store but what a stored link names, so a version is
+/// read the same whenever it is read.
 /// </summary>
 internal sealed class LinkExtractor(DataStoreLocal db) {
     /// <summary>Raised when the same values would give other links, so that every version is read again (the index record).</summary>
@@ -23,6 +24,7 @@ internal sealed class LinkExtractor(DataStoreLocal db) {
         public Guid[] References = [];
         public Guid[] ReferenceLists = [];
         public Guid[] Embedded = [];
+        public Guid[] Lists = []; // every embedded property: a mirror can be in any
         public bool Bears;
     }
     Dictionary<Guid, TypePlan>? _plans;
@@ -38,6 +40,7 @@ internal sealed class LinkExtractor(DataStoreLocal db) {
                 Markdown = [.. properties.OfType<StringPropertyModel>().Where(p => p.StringType == StringValueType.Markdown).Select(p => p.Id)],
                 References = [.. properties.OfType<ReferencePropertyModel>().Select(p => p.Id)],
                 ReferenceLists = [.. properties.OfType<ReferencesPropertyModel>().Select(p => p.Id)],
+                Lists = [.. properties.OfType<EmbeddedPropertyModel>().Select(p => p.Id)],
             };
             plan.Bears = plan.Html.Length + plan.Markdown.Length + plan.References.Length + plan.ReferenceLists.Length > 0;
             plans[type.Id] = plan;
@@ -67,7 +70,10 @@ internal sealed class LinkExtractor(DataStoreLocal db) {
         _ => p.InnerNodeTypes.Any(t.ThisAndAllInheritedTypes.ContainsKey),
     }).Select(t => t.Id)];
 
-    /// <summary>Whether nodes of the type can hold a link: it has a property that does.</summary>
+    /// <summary>
+    /// Whether nodes of the type can hold a link: it has a property that does. A mirror is not counted: any embedded
+    /// list can hold one, and a node of a type that bears no link is indexed for those it holds (queueMirrorLinks).
+    /// </summary>
     public bool Bears(Guid nodeTypeId) => plans().TryGetValue(nodeTypeId, out var plan) && plan.Bears;
     /// <summary>The type's properties that can hold a link, in a fixed order: what the index record keeps of it.</summary>
     public Guid[] BearingProperties(Guid nodeTypeId) {
@@ -94,7 +100,7 @@ internal sealed class LinkExtractor(DataStoreLocal db) {
         return (nodes, urls);
     }
     void extract(INodeData node, NodeLinkStep[] path, List<NodeLink> links, int depthLeft) {
-        if (!plans().TryGetValue(node.NodeType, out var plan) || !plan.Bears) return;
+        if (!plans().TryGetValue(node.NodeType, out var plan) || (!plan.Bears && plan.Lists.Length == 0)) return;
         foreach (var pid in plan.References) {
             if (node.TryGetValue(pid, out var v) && v is Guid id && id != Guid.Empty) {
                 links.Add(new() { Kind = NodeLinkKind.Reference, PropertyId = pid, Path = path, Node = id, Written = id.ToString() });
@@ -110,9 +116,14 @@ internal sealed class LinkExtractor(DataStoreLocal db) {
         foreach (var pid in plan.Html) if (node.TryGetValue(pid, out var v) && v is string { Length: > 0 } s) scan(s, false, pid, path, links);
         foreach (var pid in plan.Markdown) if (node.TryGetValue(pid, out var v) && v is string { Length: > 0 } s) scan(s, true, pid, path, links);
         if (depthLeft == 0) return;
-        foreach (var pid in plan.Embedded) {
-            if (!node.TryGetValue(pid, out var v) || v is not IInnerNodeDataMap { Count: > 0 } map) continue;
-            foreach (var inner in map) extract(inner, [.. path, new(pid, inner.Id)], links, depthLeft - 1);
+        foreach (var pid in plan.Lists) {
+            if (!node.TryGetValue(pid, out var v) || v is not IInnerNodeDataMap map) continue;
+            var index = 0;
+            foreach (var inner in map) {
+                if (inner.MirrorMark is { } mark) links.Add(new() { Kind = NodeLinkKind.Mirror, PropertyId = pid, Path = path, Node = mark[0], Written = inner.Id.ToString(), Index = index });
+                else extract(inner, [.. path, new(pid, inner.Id)], links, depthLeft - 1);
+                index++;
+            }
         }
     }
 

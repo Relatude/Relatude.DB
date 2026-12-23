@@ -14,6 +14,8 @@ public abstract class NodeValues {
     public abstract void Set(Guid propertyId, object? value);
     public abstract void Remove(Guid propertyId);
     public abstract NodeValues Copy();
+    /// <summary>New values holding the same objects: embedded lists are shared, not copied as <see cref="Copy"/> copies them.</summary>
+    public abstract NodeValues CopyShallow();
     public abstract void Freeze();
 }
 
@@ -27,6 +29,7 @@ public sealed class GenericValues(Properties<object> properties) : NodeValues {
     public override void Set(Guid propertyId, object? value) => _properties[propertyId] = value!;
     public override void Remove(Guid propertyId) => _properties.RemoveIfPresent(propertyId);
     public override NodeValues Copy() => new GenericValues(new Properties<object>(_properties));
+    public override NodeValues CopyShallow() => new GenericValues(new Properties<object>(_properties));
     public override void Freeze() {
         foreach (var v in _properties.Items) if (v.Value is IInnerNodeDataMap map) map.MakeReadOnly();
     }

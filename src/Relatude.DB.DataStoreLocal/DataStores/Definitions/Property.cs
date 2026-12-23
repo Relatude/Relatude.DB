@@ -665,7 +665,8 @@ namespace Relatude.DB.DataStores.Definitions {
         public void CompressMemory() {
             foreach (var item in AllIndexes) item.CompressMemory();
         }
-        public virtual object TransformFromOuterToInnerValue(object value, INodeData? oldNodeData) {
+        /// <summary>What the property stores of a value written from outside: given the node as stored, and the writer's context.</summary>
+        public virtual object TransformFromOuterToInnerValue(object value, INodeData? oldNodeData, QueryContext ctx) {
             return value;
         }
         public virtual object NormalizeValue(object value) => value;

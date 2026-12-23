@@ -20,6 +20,18 @@ public sealed partial class DataStoreLocal {
     internal LinkExtractor LinkExtractor => _linkExtractor ??= new(this);
     /// <summary>Whether a write of a node of the type has its links indexed: the setting, and a property that can hold one.</summary>
     internal bool IndexesLinksOf(Guid nodeTypeId) => _settings.EnableLinkIndex && LinkExtractor.Bears(nodeTypeId);
+    /// <summary>
+    /// The nodes whose mirrors a transaction added or took away (MirrorRegistry.Touched), of a type that can hold no
+    /// link and so has nothing indexed at a write: their links are indexed all the same, as a mirror is a link.
+    /// Nothing is queued by a transaction that touches no mirror.
+    /// </summary>
+    void queueMirrorLinks(List<int>? touched, List<KeyValuePair<TaskData, string?>> newTasks) {
+        if (touched == null) return;
+        foreach (var id in touched.Distinct()) {
+            if (!_definition.NodeTypeIndex.TryGetType(id, out var typeId) || LinkExtractor.Bears(typeId)) continue;
+            newTasks.Add(new(new TextIndexTask(id), null));
+        }
+    }
 
     /// <summary>What was indexed how, kept in the index record: the nodes of a type it differs for are indexed again.</summary>
     sealed class LinkIndexRecord {
@@ -47,7 +59,7 @@ public sealed partial class DataStoreLocal {
         if (!_settings.EnableLinkIndex) return;
         var holdsNodes = version.TryGetValue(NodeConstants.SystemLinkNodesPropertyId, out var n) && n is Guid[] { Length: > 0 };
         var holdsUrls = version.TryGetValue(NodeConstants.SystemLinkUrlsPropertyId, out var u) && u is string[] { Length: > 0 };
-        if (!holdsNodes && !holdsUrls && !LinkExtractor.Bears(version.NodeType)) return;
+        if (!holdsNodes && !holdsUrls && !LinkExtractor.Bears(version.NodeType) && !_definition.NodeTypeIndex.Mirrors.TryGetMirrored(version.__Id, out _)) return;
         var (madeNodes, madeUrls) = LinkExtractor.Targets(version);
         if (!madeNodes.AsSpan().SequenceEqual(holdsNodes ? (Guid[])n! : [])) nodes = madeNodes;
         if (!madeUrls.AsSpan().SequenceEqual(holdsUrls ? (string[])u! : [])) urls = madeUrls;

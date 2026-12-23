@@ -9,6 +9,11 @@ public enum NodeLinkKind {
     Link,
     /// <summary>What HTML or Markdown shows in place: a <c>src</c>, <c>poster</c> or <c>srcset</c>, or a Markdown picture.</summary>
     Source,
+    /// <summary>
+    /// A mirror in an embedded list: an item that shows the content of another node's embedded property. The link is
+    /// to that node; the links inside the content are the node's own, not those of the nodes that show it.
+    /// </summary>
+    Mirror,
 }
 
 /// <summary>One step down into a node's inner nodes: the embedded property and the inner node in it.</summary>

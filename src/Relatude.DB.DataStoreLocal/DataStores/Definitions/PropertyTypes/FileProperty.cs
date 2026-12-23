@@ -23,7 +23,7 @@ namespace Relatude.DB.DataStores.Definitions.PropertyTypes {
         /// naming another stored file is not taken, nor any file in a node being inserted: the property keeps what it
         /// has. That also keeps an upload when an object read before it is written back after it.
         /// </summary>
-        public override object TransformFromOuterToInnerValue(object value, INodeData? oldNodeData) {
+        public override object TransformFromOuterToInnerValue(object value, INodeData? oldNodeData, QueryContext ctx) {
             if (value is not FileValue fileValue) throw new Exception("Value is not a file value. ");
             if (fileValue.IsEmpty) return fileValue; // the file taken out
             if (_store != null && _store.IsStoreMadeFile(fileValue)) return fileValue; // a copy the store made for this transaction (NodeFileCopyAction)

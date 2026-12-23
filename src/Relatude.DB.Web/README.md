@@ -122,8 +122,8 @@ public interface IArticle : IPage {
   `SearchStopWords`, a language a line (`en: the, and`), left out of the text index and of searches, and
   `SearchReplacements`, a rule a line (`bike, bicycle` has either find both, `colour => color` the first look for the
   second). The database is given them when the node is saved and when it opens (`InstallationSearchWords.Apply`); with
-  no installation node it gets a short English and Norwegian list (`InstallationSearchWords.DefaultStopWords`). `IBlock` is an
-  empty abstract base for content that is not a page, such as a shared block.
+  no installation node it gets a short English and Norwegian list (`InstallationSearchWords.DefaultStopWords`). `IReusableBlock` is a
+  shared block ([Shared blocks](#shared-blocks-ireusableblock)).
 - `ITemplate` and its kinds, `IRazorViewTemplate`, `IMvcControllerTemplate` and `IRazorPageTemplate`, are templates as
   data: a page may name one. A template's `Sites` (references to sites) say which sites it is for; none is every
   site. Of templates equally close to a page's type, one that names the page's site is taken before one that names
@@ -150,6 +150,34 @@ public class RTree : OneToMany<IPage, IPage> {
 
 Relation ends are objects, not collections: `page.Parent.IsSet()`, `page.Parent.Get()`, `page.Parent.TryGet(out var p)`,
 `page.Children.Get()`; change them with `db.SetRelation`, `AddRelation`, `RemoveRelation`, `ClearAndSetRelation`.
+
+## Shared blocks (`IReusableBlock`)
+
+A part kept once and shown on many pages is a **block**: an `IReusableBlock` node, whose `Content` holds the part, an inner
+node of any type. Each page that shows it holds a mirror of it in one of its own embedded lists (Relatude.DB's
+`AddMirror`), so the block comes with the page's own items when the list is read. A site needs no type of its own.
+
+```csharp
+var hours = db.CreateAndInsert<IReusableBlock>(b => {
+    b.Name = "Opening hours";
+    b.Content.Set(new TextBlock { Heading = "Opening hours", Text = "Weekdays 10 to 18." });
+});
+page.Blocks.AddMirror(hours.Content);          // the block is stored first
+db.Update(page);
+```
+
+- `Content` is an `EmbeddedOne<object>` that takes any inner node, so the lists a block can be shown in are told by
+  its content's type: `AddMirror` refuses content the list does not take (`ArgumentException`), and a list never
+  shows such content. A type inheriting `IReusableBlock` adds fields beside the content; it cannot narrow what the content is.
+- A view needs nothing new: `foreach (var block in page.Blocks)` gives the shared block among the page's own, and
+  `relatude-for` with `relatude-in` marks its fields as any item's.
+- A visitor is shown the block as the request reads it: its published version, in the request's language. A block
+  that is not published, is deleted or that the visitor may not read shows nothing on the page.
+- Changing the block changes every page that shows it. `db.GetMirrorHosts(hours.Id)` lists those pages,
+  `db.GetMirrors(hours.Id)` the place of each mirror in them, and `page.Blocks.MirrorOf(item.Id)` says whether an item
+  is the page's own (null) or a block's.
+- A block is content with no place in the page tree and no URL. Relatude.CMS lets editors make an item reusable,
+  insert a block in a list (offering the blocks whose content the list takes) and see where each block is used.
 
 ## Pages and URLs
 

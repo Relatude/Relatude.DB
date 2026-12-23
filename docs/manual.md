@@ -1689,6 +1689,108 @@ A `FileValue` read from an inner node of a stored parent carries that path alrea
 `db.FileUploadAsync(tier.Badge, localPath)` works too. Deeper inner nodes add one
 `CreatePathToInnerNode` step per level.
 
+### Mirrors: one embedded object shown in many lists
+
+An embedded object belongs to one node. A **mirror** lets many lists show the same object. The object
+is kept once, in an `EmbeddedOne<T>` property of a node of its own, and each list that shows it holds
+a mirror: an item with no content of its own, which names that node and property. Read, the item is
+the content. Change the content where it is kept, and every list that shows it changes.
+
+Use it for a part that is written once and appears in many places: a notice on a set of events,
+opening hours on every page of a venue.
+
+```csharp
+public class Notice {
+    public Guid Id { get; set; }
+    public string Heading { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+}
+
+// the node that keeps a notice
+public interface ISharedNotice {
+    Guid Id { get; set; }
+    string Name { get; set; }
+    EmbeddedOne<Notice> Notice { get; }
+}
+
+public interface IEvent {
+    // ...
+    Embedded<Notice> Notices { get; }
+}
+```
+
+```csharp
+var doors = db.CreateAndInsert<ISharedNotice>(n => {
+    n.Name = "Doors";
+    n.Notice.Set(new Notice { Heading = "Doors open at 18", Text = "Bring your ticket." });
+});
+
+var ev = db.Get<IEvent>(eventId);
+ev.Notices.AddMirror(doors.Notice);        // the node that keeps the content is stored first
+db.Update(ev);
+
+foreach (var notice in db.Get<IEvent>(eventId).Notices)
+    Console.WriteLine(notice.Heading);     // "Doors open at 18", among the event's own notices
+```
+
+`AddMirror` takes the `EmbeddedOne<T>` property that keeps the content. The list must take the
+content's type, as for any item, and be keyed by the item's id, as `Embedded<T>` is. An
+`EmbeddedMap` keyed by a property of its values cannot hold a mirror.
+
+A mirror has an id of its own in the list, so a list is reordered and items are removed as ever, and
+two lists never share an item's id. Two calls answer what is what:
+
+```csharp
+var ev = db.Get<IEvent>(eventId);
+foreach (var notice in ev.Notices) {
+    PropertyPath? shows = ev.Notices.MirrorOf(notice.Id);   // null for the event's own notice
+    if (shows != null) Console.WriteLine($"{notice.Heading} is kept in {shows.NodePath.NodeKey.Guid}");
+}
+
+Guid[] events = db.GetMirrorHosts(doors.Id);   // the nodes whose lists show it, as the context reads them
+NodePath[] places = db.GetMirrors(doors.Id);   // where each mirror is, in the version of each node the context reads
+```
+
+`GetMirrorHosts` answers each node once, from an index kept in memory, and counts a node while any of
+its versions holds a mirror. `GetMirrors` reads those nodes and walks their lists, so it answers each
+place, one item of a list inside another too, and a node that shows the content twice is there twice;
+a mirror that only another version of a node holds is not among them. A store that keeps no such
+index throws `NotSupportedException` for both.
+
+**What a reader is shown.** The content in the version the reader's context reads: the published
+version to a visitor, a draft to someone who reads drafts, the language version of the reader's
+culture. Where there is nothing to show the reader, the list has no item in the mirror's place: the
+node is deleted or not published, the reader may not read it, its property is empty, or its content
+is of a type the list does not take. A mirror shows content, never another mirror.
+
+**What writes do.** A mirror stays a mirror until it is taken out.
+
+| To | Do |
+|---|---|
+| Change the content | Change the node that keeps it: `doors.Notice.Set(…)`, then `db.Update(doors)`. |
+| Stop showing it in one list | Remove the item: `ev.Notices.Remove(notice.Id)`. The content stays where it is kept. |
+| Make it the list's own again | Remove the item and add a copy of the content, which gets an id of its own. |
+| Stop showing it everywhere | Delete the node that keeps it. Each list then shows nothing in its place. |
+
+Saving a node whose list was read with a mirror in it stores the mirror again, whatever the item
+holds by then: a change made to the item is not kept, as the content is not the list's. A write by
+path into a mirror, such as a file upload naming the list and the item, is refused with a
+`ValueConstraintException` that names the node to write to. And a mirror the writer was not shown,
+as its node shows that writer nothing, is kept when the writer saves the list without it.
+
+What to know about it:
+
+- **Nothing changes for nodes without mirrors.** Which nodes hold mirrors is kept in memory, so a
+  read of any other node looks nothing up. A node with mirrors costs one read by id for each node it
+  mirrors, read together for a whole result.
+- **Search finds the node that keeps the content**, not the nodes that show it: its texts are
+  indexed once, as its own.
+- **The link index knows it** ([§23](#what-links-to-a-node-the-link-index)): a mirror is a link of
+  kind `Mirror` from the node holding it to the node it shows, so `db.Links.To(doors.Id)` and
+  `WhereLinksTo` answer for published versions what `GetMirrorHosts` answers for every version.
+- **Files, links and inner lists inside the content** are the content's: an inner node's file is
+  uploaded into the node that keeps it.
+
 ---
 
 ## 8. References — lightweight pointers
@@ -2026,6 +2128,11 @@ This is the modelling choice you make most often.
 Embedded data is the cheapest to read, as it comes with the parent, and the most expensive to keep
 large: every change rewrites the whole parent, and the log keeps each version. Keep embedded lists
 short. A relation costs an index entry per edge and changes without rewriting either node.
+
+One more answer, for an embedded object that several parents show: keep it once, in a node of its
+own, and let each parent's list hold a **mirror** of it
+([§7](#mirrors-one-embedded-object-shown-in-many-lists)). It reads as embedded data, comes with the
+parent, and is changed in one place.
 
 In the running example:
 
@@ -5953,8 +6060,9 @@ var soldOut = db.Get<IVenue>(venueId).Events
 
 A relation can be asked from either end. A reference cannot, and neither can a link in a text. For
 those the database keeps a **link index**: for every published version of a node, the nodes it points
-at through `Reference` and `References` properties and through the links, pictures and players of its
-HTML and Markdown properties (inner nodes' too), and the addresses it links to.
+at through `Reference` and `References` properties, through the links, pictures and players of its
+HTML and Markdown properties (inner nodes' too) and through the mirrors in its embedded lists, and the
+addresses it links to.
 
 ```csharp
 // The articles whose published versions link to a page, by a reference or in their text
@@ -5967,7 +6075,8 @@ var citing = db.Query<IArticle>().WhereLinksToUrl("https://example.com/report").
 Guid[] sources = db.Links.To(pageId);
 NodeLink[] links = db.Links.From(articleId);
 foreach (var link in links) {
-    // link.Kind: Reference, Link (an <a>) or Source (a picture or player)
+    // link.Kind: Reference, Link (an <a>), Source (a picture or player) or Mirror (an embedded item
+    //            that shows another node's content)
     // link.Node: the node it points at, or link.Url: the address
     // link.PropertyId and link.Path: where in the node it is
 }
@@ -9939,7 +10048,7 @@ sources load first, then the types found by convention are added, then `OnDatamo
 In code:
 
 - `dm.AddWebModel()` adds the page model:
-  - `IItem`, `IPage`, `IBlock`, `ISite`, the page tree `RTree`, `ITemplate` and its three kinds;
+  - `IItem`, `IPage`, `IReusableBlock`, `ISite`, the page tree `RTree`, `ITemplate` and its three kinds;
   - the users and groups, `IWebUser` and `IWebUserGroup`;
   - the Relatude.DB types all of these build on, `Relatude.DB.Native.Models` (`IId`, `IName`,
     users, groups, collections, cultures).
@@ -10432,7 +10541,7 @@ type from the start, as above, and never change it. The page model's own types a
 | Type | Extends | Members | Use |
 | --- | --- | --- | --- |
 | `ISite` | `ISystemCollection`, `IPage` | `Cultures`, `HtmlEditorStylesheet`, `SubtitleLanguages`, and those of a page | a site: a collection of content with its cultures, and the page at the top of its tree |
-| `IBlock` | `IItem` | none | an empty abstract base for content that is not a page, such as a shared block. It was `IBlocks` until 21 Dec 2026, a name it still answers to |
+| `IReusableBlock` | `IItem` | none | a shared block: content of any inner type kept once and shown on many pages ([Shared blocks](#shared-blocks)) |
 | `IWebUser` | `ISystemUser` | `Name`, `Email`, `Username`, `Password`, `AllowCloudSignIn`, `AccessToCMS`, `Forename`, `Surname`, `Company`, `JobTitle`, `Mobile`, `CultureCode`, `Meta` | a person who signs in |
 | `IWebUserGroup` | `ISystemUserGroup` | `Name`, and from Relatude.DB `UserMembers`, `GroupMembers`, `GroupMemberships` | a group of users |
 
@@ -10453,6 +10562,42 @@ The installation node (`IInstallation`, one in a database) holds the words of se
 database is given them when the node is saved and when it opens (`InstallationSearchWords.Apply`).
 With no installation node it gets a short list of English and Norwegian stop words
 (`InstallationSearchWords.DefaultStopWords`), which a new installation node holds too.
+
+### Shared blocks
+
+A part that many pages show, such as opening hours or a notice, is kept once, in a **block**: an
+`IReusableBlock` node, whose `Content` holds the part, an inner node of any type. Each page that shows it
+holds a mirror of it among its own blocks
+([Mirrors](#mirrors-one-embedded-object-shown-in-many-lists)). A site needs no type of its own.
+
+```csharp
+var hours = db.CreateAndInsert<IReusableBlock>(b => {
+    b.Name = "Opening hours";
+    b.Content.Set(new TextBlock { Heading = "Opening hours", Text = "Weekdays 10 to 18." });
+});
+
+var about = db.Get<ILandingPage>(aboutId);
+about.Blocks.AddMirror(hours.Content);                // the block is stored first
+db.Update(about);
+```
+
+`Content` is an `EmbeddedOne<object>` that takes any inner node, so the lists a block can be shown
+in are told by its content's type: `AddMirror` refuses content the list does not take
+(`ArgumentException`), and a list never shows such content. A type that extends `IReusableBlock` adds
+fields beside the content; it cannot narrow what the content is.
+
+A view needs nothing new. `foreach (var block in page.Blocks)` gives the shared block among the
+page's own, and [field marks](#46-field-marks) mark its fields as any block's.
+
+- A visitor is shown the block as the request reads it: its published version, in the request's
+  language. A block that is not published, is deleted, or that the visitor may not read shows
+  nothing on the page.
+- Changing the block changes every page that shows it. `db.GetMirrorHosts(hours.Id)` lists those
+  pages, `db.GetMirrors(hours.Id)` the place of each mirror in them, and
+  `page.Blocks.MirrorOf(item.Id)` says whether an item is the page's own (null) or a block's.
+- A block has no place in the page tree and no URL. Relatude.CMS lets editors make an item of a
+  page reusable, insert a block in a list (offering the blocks whose content the list takes) and
+  see where each block is used.
 
 ### Users and groups
 

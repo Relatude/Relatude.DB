@@ -123,7 +123,10 @@ public sealed partial class DataStoreLocal : IDataStore {
             Engines.BeginTransaction();
             inEngineTransaction = true;
             var cultureVersion = _nativeModelStore.CultureVersion;
+            var mirrors = _definition.NodeTypeIndex.Mirrors;
+            if (_settings.EnableLinkIndex && !transaction.SystemWrite) mirrors.BeginTracking(); // not the index's own writes
             execute_inner(transaction, transformValues, out primitiveActionCount, resultingOperations, newTasks, activityId, ctx);
+            queueMirrorLinks(mirrors.TakeTouched(), newTasks);
             if (_nativeModelStore.CultureVersion != cultureVersion) syncCultureIndexes(atOpen: false);
             _nativeModelStore.SettleCollectionAccessIfUnsettled(); // a collection deleted by the transaction's last action
             if (primitiveActionCount == 0) {

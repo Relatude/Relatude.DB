@@ -19,6 +19,7 @@ public class EmbeddedOne<TValue> : IEnumerable<TValue>, IEmbeddedOne where TValu
     }
     public void Initialize(InnerNodeDataMap<Guid> nodeDataMap, NodeMapper mapper) => _inner.Initialize(nodeDataMap, mapper);
     public PropertyPath? PropertyPath => _inner.PropertyPath;
+    internal (PropertyPath path, NodeData content, NodeMapper mapper) Shown() => _inner.Shown();
     public bool HasValue => _inner.Count > 0;
     public TValue? Value {
         get => TryGet(out var value) ? value : default;

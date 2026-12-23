@@ -70,6 +70,11 @@ public interface INodeData {
     bool TryGetValue(Guid propertyId, [MaybeNullWhen(false)] out object value);
     string? Address { get; set; }
     bool AutoAddress { get; set; }
+    /// <summary>
+    /// For a mirror, the node and the embedded property of it whose content the mirror shows; null for any other node.
+    /// A mirror is an inner node: a reader is handed that content in its place, under the mirror's id, with this still set.
+    /// </summary>
+    PropertyPath? MirrorOf => null;
     /// <summary>The values, when the node holds them in the fields of a class generated for its node type.</summary>
     TypedValues? TypedValues => null;
 }
@@ -155,6 +160,8 @@ public abstract class NodeDataAbstract : INodeData {  // permanently readonly on
     }
     public IRelations Relations => emptyRelations;
     protected NodeValues CopyValues() => _values.Copy();
+    /// <summary>The values in new ones that share the embedded lists: for a copy of a read-only node that is only read.</summary>
+    protected NodeValues ShareValues() => _values.CopyShallow();
     public TypedValues? TypedValues => _values as TypedValues;
     /// <summary>Moves the values, and those of embedded nodes, into the typed values of the node's type. For a node written, before it is shared: a read-only node is left as it is.</summary>
     public void UseTypedValues(Datamodel datamodel) {
@@ -192,6 +199,14 @@ public abstract class NodeDataAbstract : INodeData {  // permanently readonly on
             else _values.Remove(NodeConstants.SystemAutoAddressPropertyId);
         }
     }
+    /// <summary>
+    /// A mirror's mark as it is stored (NodeConstants.SystemMirrorOfPropertyId): the id of the node whose content it
+    /// shows, then the id of that node's embedded property. Null for a node that is no mirror, which typed values
+    /// answer from a field: they hold the mark beside their fields.
+    /// </summary>
+    public Guid[]? MirrorMark => _values is TypedValues { HasValuesBeside: false } ? null
+        : _values.TryGet(NodeConstants.SystemMirrorOfPropertyId, out var v) && v is Guid[] { Length: > 0 } mark ? mark : null;
+    public PropertyPath? MirrorOf => MirrorMark is { Length: >= 2 } mark ? new PropertyPath(mark[0], mark[1]) : null;
 }
 public class NodeData : NodeDataAbstract, INodeDataInternal, INodeDataExternal {
     public int RevisionKey => 0;
@@ -221,6 +236,16 @@ public class NodeData : NodeDataAbstract, INodeDataInternal, INodeDataExternal {
     }
     public NodeData Copy() {
         return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), Meta);
+    }
+    /// <summary>A copy to hand a reader, sharing this node's embedded lists: of a read-only node, and made read-only before it is handed out.</summary>
+    public NodeData CopySharing() => new(Id, __Id, NodeType, CreatedUtc, ChangedUtc, ShareValues(), Meta);
+    /// <summary>The same under another id, as an inner node: what a mirror shows of the content it names.</summary>
+    public NodeData CopySharingAs(Guid id) => new(id, 0, NodeType, CreatedUtc, ChangedUtc, ShareValues(), Meta);
+    /// <summary>An inner node that is a mirror and nothing else: its id, the type of what it shows, and its mark.</summary>
+    public static NodeData Mirror(Guid id, Guid nodeType, Guid[] mark) {
+        var values = new Properties<object>(1);
+        values.Add(NodeConstants.SystemMirrorOfPropertyId, mark);
+        return new NodeData(id, 0, nodeType, DateTime.MinValue, DateTime.MinValue, values, null);
     }
     public INodeDataExternal CopyExternal() {
         return new NodeData(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), Meta);

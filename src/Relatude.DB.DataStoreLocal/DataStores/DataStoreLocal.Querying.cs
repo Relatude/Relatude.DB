@@ -69,13 +69,15 @@ public sealed partial class DataStoreLocal : IDataStore {
     /// </summary>
     internal INodeDataExternal GetToWrite(NodeKey key, QueryContext ctx) {
         INodeDataExternal? node;
-        if (key.HasGuid) readOne(NodeLookup.ByGuid, 0, key.Guid, true, ctx, out node, checkAccess: false);
-        else readOne(NodeLookup.ById, key.Int, Guid.Empty, true, ctx, out node, checkAccess: false);
+        if (key.HasGuid) readOne(NodeLookup.ByGuid, 0, key.Guid, true, ctx, out node, checkAccess: false, asStored: true);
+        else readOne(NodeLookup.ById, key.Int, Guid.Empty, true, ctx, out node, checkAccess: false, asStored: true);
         return node!;
     }
-    bool readOne(NodeLookup lookup, int id, Guid guid, bool throwIfMissing, QueryContext? ctx, [MaybeNullWhen(false)] out INodeDataExternal node, bool checkAccess = true) {
+    // asStored: a mirror is handed out as the mark it is stored as, for a write that writes the node back
+    bool readOne(NodeLookup lookup, int id, Guid guid, bool throwIfMissing, QueryContext? ctx, [MaybeNullWhen(false)] out INodeDataExternal node, bool checkAccess = true, bool asStored = false) {
         long activityId = 0;
         Stores.NodeStore.NodeRead? read = null;
+        MirrorRead? mirrors = null;
         try {
             OuterConverter outer;
             enterReadLock(ctx ?? _defaultQueryCtx);
@@ -92,6 +94,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                 }
                 outer = GetOuterConverter(ctx);
                 read = _nodes.BeginRead([id], throwIfMissing);
+                if (!asStored) mirrors = BeginMirrorRead(id);
             } finally {
                 _lock.ExitReadLock();
             }
@@ -103,12 +106,15 @@ public sealed partial class DataStoreLocal : IDataStore {
             if (throwIfMissing) {
                 node = outer.ToOuter(inner);
                 if (checkAccess && !outer.MayRead(node)) throw notFound(lookup, id, guid);
-                return true;
+            } else if (!(checkAccess ? outer.TryToReadable(inner, out node) : outer.TryToOuter(inner, out node))) {
+                // a node the context reads no revision of, or may not read, is not there for it, as a query would not have listed it
+                return false;
             }
-            // a node the context reads no revision of, or may not read, is not there for it, as a query would not have listed it
-            return checkAccess ? outer.TryToReadable(inner, out node) : outer.TryToOuter(inner, out node);
+            if (mirrors != null) node = mirrors.Resolve(node, outer);
+            return true;
         } finally {
             read?.Dispose();
+            mirrors?.Dispose();
             if (activityId != 0) DeRegisterActivity(activityId);
         }
     }
@@ -124,6 +130,7 @@ public sealed partial class DataStoreLocal : IDataStore {
     INodeDataExternal[] readMany(QueryContext? ctx, Func<int[]> lookupUnderLock, bool byId = false) {
         long activityId = 0;
         Stores.NodeStore.NodeRead? read = null;
+        MirrorRead? mirrors = null;
         try {
             OuterConverter outer;
             enterReadLock(ctx ?? _defaultQueryCtx);
@@ -136,6 +143,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                 if (ids.Length == 0) return [];
                 outer = GetOuterConverter(ctx);
                 read = _nodes.BeginRead(ids, throwIfMissing: true);
+                mirrors = BeginMirrorRead(ids);
             } finally {
                 _lock.ExitReadLock();
             }
@@ -143,16 +151,18 @@ public sealed partial class DataStoreLocal : IDataStore {
             var result = new INodeDataExternal[inner.Length];
             if (!byId || outer.ReadsAll) {
                 for (var i = 0; i < inner.Length; i++) result[i] = outer.ToOuter(inner[i]!);
+                if (mirrors != null) for (var i = 0; i < result.Length; i++) result[i] = mirrors.Resolve(result[i], outer);
                 return result;
             }
             var count = 0;
             for (var i = 0; i < inner.Length; i++) {
                 var node = outer.ToOuter(inner[i]!);
-                if (outer.MayRead(node)) result[count++] = node;
+                if (outer.MayRead(node)) result[count++] = mirrors == null ? node : mirrors.Resolve(node, outer);
             }
             return count == result.Length ? result : result[..count];
         } finally {
             read?.Dispose();
+            mirrors?.Dispose();
             if (activityId != 0) DeRegisterActivity(activityId);
         }
     }
@@ -659,4 +669,11 @@ internal readonly struct OuterConverter(Indexes.Meta.NodeTypesByIds index, Query
     /// <summary>What a read by id answers: false too when the reader may not read the revision picked.</summary>
     public bool TryToReadable(INodeDataInternal node, [MaybeNullWhen(false)] out INodeDataExternal outer) =>
         TryToOuter(node, out outer) && MayRead(outer);
+    /// <summary>
+    /// What a mirror shows of the node: what a read by id answers, but nothing of a node in the wastebin unless the
+    /// reader reads the wastebin. Not judged by the context's id sets, which also apply its collections: content kept
+    /// in no site must show on a page read with a site filter.
+    /// </summary>
+    public bool TryToShown(INodeDataInternal node, [MaybeNullWhen(false)] out INodeDataExternal outer) =>
+        TryToReadable(node, out outer) && (key.IncludeDeleted || outer.Meta is not { Deleted: true });
 }

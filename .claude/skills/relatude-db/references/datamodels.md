@@ -520,6 +520,33 @@ foreach (var h in stored.Hours) {          // EmbeddedMap<TKey,TValue> is IEnume
 
 **Gotcha:** before the parent is inserted, only `Add` is safe. Reading by key on an unpersisted parent will not find anything.
 
+### Mirrors — one embedded object shown in many lists
+
+An embedded object belongs to one node. To show the same object in many lists, keep it once, in an `EmbeddedOne<T>` of a node of its own, and add a **mirror** to each list: an item with no content of its own, which names that node and property. Read, the item is the content, in the version the reader's context reads.
+
+```csharp
+public interface ISharedNotice { Guid Id { get; set; } string Name { get; set; } EmbeddedOne<Notice> Notice { get; } }
+public interface IEvent { /* ... */ Embedded<Notice> Notices { get; } }
+
+var doors = db.CreateAndInsert<ISharedNotice>(n => n.Notice.Set(new Notice { Heading = "Doors open at 18" }));
+
+var ev = db.Get<IEvent>(eventId);
+ev.Notices.AddMirror(doors.Notice);            // the node keeping the content is stored first
+db.Update(ev);
+
+PropertyPath? shows = ev.Notices.MirrorOf(itemId);   // the node and property an item mirrors, null for the list's own
+Guid[] hosts = db.GetMirrorHosts(doors.Id);          // the nodes whose lists show it, as the context reads them
+NodePath[] places = db.GetMirrors(doors.Id);         // where each mirror is, in the version of each node the context reads
+```
+
+- **`GetMirrorHosts` is an index lookup** (each node once, while any of its versions holds a mirror); **`GetMirrors` reads those nodes** and walks their lists at any depth, so it gives every place, a node twice where it shows the content twice, and leaves out a mirror only another version holds. A store without the mirror index throws `NotSupportedException` for both.
+
+- **Change the content in the node that keeps it** (`doors.Notice.Set(…)`, `db.Update(doors)`); every list showing it follows. A change made to the item in a list is not kept: saved, the item is stored as the mirror again.
+- **Remove the item** to stop showing it in one list. To make it the list's own again, remove it and add a copy, which gets a new id. Delete the node that keeps it and every list shows nothing in its place.
+- **Nothing is shown** where the reader's context reads no version of the node (deleted, a draft to a visitor, no read access), the property is empty, or the content is of a type the list does not take. A mirror never shows another mirror.
+- The list must be keyed by the item's id (`Embedded<T>`); an `EmbeddedMap` keyed by a property refuses a mirror. A write by path into a mirror (a file upload naming the list and the item) is refused with a `ValueConstraintException` naming the node to write to.
+- In the link index a mirror is a link of kind `Mirror` to the node it shows; search finds the node that keeps the content, not the nodes showing it. Nodes without mirrors read and write as before.
+
 ## References — lightweight pointers
 
 A reference is a `Guid` (or an ordered `Guid[]`) stored directly on the node. It is a one-way pointer: cheap to store, cheap to set, and it does **not** create a reverse index.

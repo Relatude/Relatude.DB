@@ -61,7 +61,7 @@ Everything is a **node**. A node has:
 | `Guid Id` | The public identity. The engine also keeps an internal `int __Id` for fast indexing. |
 | `NodeMeta Meta` | System-managed metadata: timestamps, culture, revision, ACL, address. Never assign it; write it with `db.UpdateMeta(id, nameof(IInnerNodeMeta.ReadAccess), groupId)` (`references/datamodels.md`). |
 | Scalar properties | `string`, `int`, `decimal`, `DateTime`, `bool`, `Guid`, `GeoCoordinate`, `FileValue`, arrays… |
-| Embedded data | Owned sub-objects stored inline in the parent — `Embedded<T>`, `EmbeddedMap<TKey,TValue>`. |
+| Embedded data | Owned sub-objects stored inline in the parent — `Embedded<T>`, `EmbeddedOne<T>`, `EmbeddedMap<TKey,TValue>`. A **mirror** shows one of them in many lists. |
 | References | A stored `Guid` (or `Guid[]`) pointing at other nodes — one-directional, no reverse index. |
 | Relations | Real graph edges declared as their own classes — bidirectional, indexed, traversable. |
 
@@ -236,6 +236,7 @@ Decision guide:
 - You need the **same target more than once** and never need the reverse lookup → **`References<T>`**. Ordering alone is no longer a reason to choose this — relations are ordered too.
 - You point at one thing cheaply and never ask "what points at me?" → **`Reference<T>`**.
 - You need reverse navigation, traversal, relation filters, relation facets, reorderable ordering, or referential bookkeeping → **relation**. When in doubt, this is the right default.
+- Several parents show the **same embedded object** → keep it once, in an `EmbeddedOne<T>` of a node of its own, and give each parent's list a **mirror**: `page.Blocks.AddMirror(shared.Block)`. It reads as embedded data and is changed in one place (`references/datamodels.md`, *Mirrors*).
 
 ### Relations are graph edges, not foreign keys
 
@@ -287,7 +288,8 @@ For a many-to-many relation **each side is ordered independently** — reorderin
 
 A reference has no reverse end, and a link in a text has none either. The database keeps a **link index** for
 both: for every published version, the nodes it points at by `Reference`/`References` properties and by the links,
-pictures and players of its HTML and Markdown (inner nodes' too), and the addresses it links to.
+pictures and players of its HTML and Markdown (inner nodes' too) and the mirrors in its embedded lists (kind `Mirror`),
+and the addresses it links to.
 
 ```csharp
 db.Query<IArticle>().WhereLinksTo(pageId).Execute();                 // who links to a node

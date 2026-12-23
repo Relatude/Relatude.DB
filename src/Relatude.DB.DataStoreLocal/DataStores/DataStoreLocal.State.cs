@@ -20,8 +20,11 @@ public sealed partial class DataStoreLocal : IDataStore {
     // 1001 added the number of actions in the log, 1002 the embedded and marked deleted node counts, 1003 the users'
     // types to the native model (a user read back from an older file was anonymous, and a user, group, collection or
     // culture updated had lost its relations there). An older file cannot be read as this one: it is deleted at open,
-    // keeping the indexes, and the state rebuilt from the log (see deleteIncompleteAndLegacyStateFiles)
-    int _stateFileVersion = 1003;
+    // keeping the indexes, and the state rebuilt from the log (see deleteIncompleteAndLegacyStateFiles).
+    // 1004 added which nodes hold mirrors (MirrorRegistry). A 1003 file is read as it is: no database written before
+    // could hold a mirror, so it says there were none when it was saved, and the log read after it adds those made since.
+    int _stateFileVersion = 1004;
+    const int _stateFileVersionBeforeMirrors = 1003;
     static readonly int[] _stateFileVersionsRebuiltFromLog = [1000, 1001, 1002];
     Guid getCheckSumForStateFileAndIndexes() {
         // anything that can affect indexes or state file:
@@ -77,6 +80,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             stream.WriteLong(_noPrimitiveActionsInLog);
             stream.WriteLong(_definition.NodeTypeIndex.EmbeddedNodeCount);
             stream.WriteInt(_definition.NodeTypeIndex.MarkedDeletedNodeCount);
+            _definition.NodeTypeIndex.Mirrors.SaveState(stream);
             UpdateActivity(activityId, "Saving version chains");
             _wal.SaveChainState(stream); // secondary log version-chain heads; primary heads equal the node segments saved above
             // must be the very last bytes of the file: a numbered state file that does not end with
@@ -223,7 +227,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                 var stream = new BufferReader(stateBytes);
                 LogInfo("   State file size: " + stream.Length.ToByteString());
                 var version = stream.ReadVerifiedInt();
-                if (version != _stateFileVersion) throw new Exception("   State file version mismatch. ");
+                if (version != _stateFileVersion && version != _stateFileVersionBeforeMirrors) throw new Exception("   State file version mismatch. ");
                 stateFileTimestamp = stream.ReadVerifiedLong();
                 stateFilePositionOfLastTransactionSaved = stream.ReadVerifiedLong();
                 var storedModelHash = stream.ReadGuid();
@@ -252,6 +256,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                 _noPrimitiveActionsInLog = stream.ReadLong();
                 _definition.NodeTypeIndex.EmbeddedNodeCount = stream.ReadLong();
                 _definition.NodeTypeIndex.MarkedDeletedNodeCount = stream.ReadInt();
+                if (version != _stateFileVersionBeforeMirrors) _definition.NodeTypeIndex.Mirrors.ReadState(stream);
                 persistedChainState = WALFile.ReadChainState(stream);
                 // written as the very last bytes of the file; the cleanup above only verifies the
                 // file end, this confirms the body parsed up to exactly that point

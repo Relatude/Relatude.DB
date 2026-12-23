@@ -14,6 +14,8 @@ internal class ActionConverter {
     Guid _writer;
     // the transaction's context: which revision of a node an update written as an object goes to
     QueryContext? _ctx;
+    // whose values are transformed as written from outside (Property.TransformFromOuterToInnerValue); none for what the store writes itself
+    QueryContext? writer(bool transformValues) => transformValues ? _ctx ?? QueryContext.Default : null;
     public IEnumerable<PrimitiveActionBase> Convert(DataStoreLocal db, ActionBase complexAction, bool transformValues, List<KeyValuePair<TaskData, string?>> newTasks, QueryContext ctx) {
         _lastResultingOperation = null; // reset for each action, set during enumeration of the returned primitives
         _writer = ctx.UserId;
@@ -127,7 +129,7 @@ internal class ActionConverter {
                     if (node.CreatedUtc == DateTime.MinValue) node.CreatedUtc = DateTime.UtcNow;
                     stampIfNotGiven(node);
                     stampInserted(node);
-                    Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, node, null, transformValues);
+                    Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, node, null, writer(transformValues));
                     Utils.EnsureOrQueueIndex(db, node, doNotRegenTheseProps, newTasks);
                     if (!_lastResultingOperation.HasValue) _lastResultingOperation = ResultingOperation.CreateNode;
                     yield return new PrimitiveNodeAction(PrimitiveOperation.Add, node); // will eventually throw if node with id already exists
@@ -225,7 +227,7 @@ internal class ActionConverter {
                             if (oldNode is NodeDataRevisions revsNode) { // revison handling is relevant, revision must already exists:
                                 if (node is not NodeDataRevision nodeRev) throw new Exception("Cannot determine revision to update. ");
                                 var typeDef = db._definition.NodeTypes[oldNode.NodeType];
-                                var newNode = Utils.CreateNewRevisionsNodeWithUpdatedValues(revsNode, nodeRev, typeDef, transformValues, reset);
+                                var newNode = Utils.CreateNewRevisionsNodeWithUpdatedValues(revsNode, nodeRev, typeDef, writer(transformValues), reset);
                                 // the creation time is per revision, filled in by CreateNewRevisionsNodeWithUpdatedValues: a
                                 // revision container has none of its own (its CreatedUtc throws). The revision written is
                                 // indexed, not the container, which has no values either: nodeRev is the one in newNode
@@ -239,7 +241,7 @@ internal class ActionConverter {
                             } else {
                                 if (node is not INodeDataInternal nodeInner) throw new Exception("NodeAction requires node to be of type INodeDataInner. ");
                                 if (node.CreatedUtc == DateTime.MinValue) node.CreatedUtc = oldNode.CreatedUtc;
-                                Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, node, oldNode, transformValues, reset);
+                                Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, node, oldNode, writer(transformValues), reset);
                                 Utils.EnsureOrQueueIndex(db, node, nodeAction.NoReindex ? _keepIndexes : doNotRegenTheseProps, newTasks);
                                 if (!writesBack) followName(node, oldNode);
                                 if (!writesBack) db._urls.RegisterAddressAtCommit(nodeInner, nodeInner);
@@ -262,7 +264,7 @@ internal class ActionConverter {
                         if (node.CreatedUtc == DateTime.MinValue) node.CreatedUtc = DateTime.UtcNow;
                         stampIfNotGiven(node);
                         stampInserted(node);
-                        Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, node, null, transformValues);
+                        Utils.ForceTypeValidateValuesAndCopyMissing(db._definition, node, null, writer(transformValues));
                         Utils.EnsureOrQueueIndex(db, node, doNotRegenTheseProps, newTasks);
                         if (!_lastResultingOperation.HasValue) _lastResultingOperation = ResultingOperation.CreateNode;
                         yield return new PrimitiveNodeAction(PrimitiveOperation.Add, node);
@@ -405,7 +407,7 @@ internal class ActionConverter {
         }
         node.SetChangedUtc(DateTime.UtcNow);
         node.SetWriter(_writer, stored.Meta?.CreatedBy ?? Guid.Empty);
-        Utils.ForceTypeValidateValuesAndCopyMissing(newType, node, stored, transformValues);
+        Utils.ForceTypeValidateValuesAndCopyMissing(newType, node, stored, writer(transformValues));
     }
     /// <summary>
     /// Who made the version an update writes, as the store holds it: an update stores the meta its node carries, which a
@@ -547,6 +549,22 @@ internal class ActionConverter {
             foreach (var revision in held.Revisions) if (revisionIds.Contains(revision.RevisionId)) yield return revision;
         }
     }
+    // The inner node a write by path goes into. Not a mirror, nor through one: a mirror holds nothing of its own, and
+    // what it shows is written in the node it names.
+    static INodeData innerToWrite(INodeDataExternal root, Relatude.DB.Common.NodePath path) {
+        INodeData node = root;
+        foreach (var step in path.Path) {
+            if (!node.TryGetValue(step.ParentPropertyId, out var v) || v is not IInnerNodeDataMap map || !map.TryGetById(step.InnerNodeId, out var inner)) {
+                throw new Exception($"Inner node not found for path {path.NodeKey} and root node {root.Id}. ");
+            }
+            if (inner.MirrorOf is { } shown) {
+                throw new ValueConstraintException("The inner node " + inner.Id + " of node " + root.Id + " is a mirror: it shows the content of node "
+                    + shown.NodePath.NodeKey.Guid + " and holds none of its own. Write to that node instead. ", step.ParentPropertyId);
+            }
+            node = inner;
+        }
+        return node;
+    }
     IEnumerable<PrimitiveActionBase> toPrimitiveActions(DataStoreLocal db, NodePropertyAction a, bool transformValues, List<KeyValuePair<TaskData, string?>> newTasks, QueryContext ctx) {
         List<int> uints = [];
         if (a.PropertyPath != null) {  // temporary fix, look more at this later, what abou multiple props, what about copy inner outer etc.. (CopyExternal_>CopyInner)
@@ -554,7 +572,7 @@ internal class ActionConverter {
             var key = a.PropertyPath.NodePath.NodeKey;
             var rootNode = db.GetToWrite(key, ctx);
             rootNode = rootNode.CopyExternal(); // make it non readonly
-            var innerNode = rootNode.GetInnerNode(a.PropertyPath.NodePath);
+            var innerNode = innerToWrite(rootNode, a.PropertyPath.NodePath);
             innerNode.AddOrUpdate(a.PropertyPath.PropertyId, a.Values[0]);
             if (!_lastResultingOperation.HasValue) _lastResultingOperation = ResultingOperation.ChangedProperty;
             var actions = toPrimitiveActions(db, NodeAction.ForceUpdate(rootNode), transformValues, newTasks, a.PropertyIds);
@@ -565,7 +583,7 @@ internal class ActionConverter {
             // into an inner node: written through the node holding it, as a property path is
             if (toInner.Resolved == null) yield break;
             var holder = db.GetToWrite(toInner.To.NodePath.NodeKey, ctx).CopyExternal();
-            holder.GetInnerNode(toInner.To.NodePath).AddOrUpdate(toInner.To.PropertyId, toInner.Resolved);
+            innerToWrite(holder, toInner.To.NodePath).AddOrUpdate(toInner.To.PropertyId, toInner.Resolved);
             if (!_lastResultingOperation.HasValue) _lastResultingOperation = ResultingOperation.ChangedProperty;
             foreach (var action in toPrimitiveActions(db, NodeAction.ForceUpdate(holder), transformValues, newTasks, [])) yield return action;
             yield break;

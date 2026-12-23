@@ -73,13 +73,13 @@ internal static class CodeUtils {
             case EmbeddedValueType.InnerNodeList:
                 typeName += nameWithoutGeneric<Embedded<object>>();
                 typeName += "<";
-                typeName += CommonBaseWithClrType(dm, inp.InnerNodeTypes, "embedded property " + p.CodeName).FullName;
+                typeName += innerTypeName(dm, inp);
                 typeName += ">";
                 break;
             case EmbeddedValueType.InnerNode:
                 typeName += nameWithoutGeneric<EmbeddedOne<object>>();
                 typeName += "<";
-                typeName += CommonBaseWithClrType(dm, inp.InnerNodeTypes, "embedded property " + p.CodeName).FullName;
+                typeName += innerTypeName(dm, inp);
                 typeName += ">";
                 break;
             case EmbeddedValueType.InnerNodeMap:
@@ -87,7 +87,7 @@ internal static class CodeUtils {
                 typeName += "<";
                 typeName += GetInnerPropertyKeyPropertyTypeName(inp, dm);
                 typeName += ", ";
-                typeName += CommonBaseWithClrType(dm, inp.InnerNodeTypes, "embedded property " + p.CodeName).FullName;
+                typeName += innerTypeName(dm, inp);
                 typeName += ">";
                 break;
             default:
@@ -95,6 +95,9 @@ internal static class CodeUtils {
         }
         return typeName;
     }
+    // the base node type has no CLR type of its own: a property taking any inner node holds objects
+    static string innerTypeName(Datamodel dm, EmbeddedPropertyModel inp) => inp.InnerNodeTypes.Contains(NodeConstants.BaseNodeTypeId)
+        ? "object" : CommonBaseWithClrType(dm, inp.InnerNodeTypes, "embedded property " + inp.CodeName).FullName;
     static string getTypeNameReference(PropertyModel p, Datamodel dm) {
         if (p is not ReferencePropertyModel inp) throw new Exception("PropertyModel " + p.ToString() + " is not a ReferencePropertyModel.");
         var nodeType = CommonBaseWithClrType(dm, inp.NodeTypes, "reference property " + p.CodeName).FullName;

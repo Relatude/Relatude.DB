@@ -538,25 +538,35 @@ internal class NodeTypesByIds {
     public long EmbeddedNodeCount { get; internal set; }
     /// <summary>The nodes marked deleted in their meta, which stay stored until they are deleted for good.</summary>
     public int MarkedDeletedNodeCount { get; internal set; }
+    /// <summary>Which nodes hold mirrors, and of which nodes: kept by the same walk, saved with the two counts.</summary>
+    public readonly MirrorRegistry Mirrors = new();
+    /// <summary>The embedded properties of the types that have any: what a walk of a node's inner nodes goes by.</summary>
+    public Dictionary<Guid, Guid[]> EmbeddedPropertiesByType => _embeddedPropertiesByType;
     void countEmbeddedAndMarkedDeleted(INodeData node, int sign) {
         var markedDeleted = false;
+        List<Guid>? mirrored = null; // the nodes the mirrors found name, of a node added
         if (node is NodeDataRevisions ndr) {
             foreach (var rev in ndr.Revisions) {
-                EmbeddedNodeCount += sign * countEmbedded(rev);
+                EmbeddedNodeCount += sign * countEmbedded(rev, ref mirrored);
                 markedDeleted |= rev.Meta?.Deleted == true;
             }
         } else {
-            EmbeddedNodeCount += sign * countEmbedded(node);
+            EmbeddedNodeCount += sign * countEmbedded(node, ref mirrored);
             markedDeleted = node.Meta?.Deleted == true;
         }
         if (markedDeleted) MarkedDeletedNodeCount += sign;
+        if (sign > 0 && mirrored != null) Mirrors.Add(node.__Id, mirrored);
+        else if (sign < 0 && Mirrors.Any) Mirrors.Remove(node.__Id);
     }
-    long countEmbedded(INodeData node) {
+    long countEmbedded(INodeData node, ref List<Guid>? mirrored) {
         if (!_embeddedPropertiesByType.TryGetValue(node.NodeType, out var propertyIds)) return 0; // most types have none: one lookup
         long count = 0;
         foreach (var propertyId in propertyIds) {
             if (!node.TryGetValue(propertyId, out var value) || value is not IInnerNodeDataMap map) continue;
-            foreach (var inner in map) count += 1 + countEmbedded(inner); // enumerated: map.Count builds the map's key index
+            foreach (var inner in map) { // enumerated: map.Count builds the map's key index
+                if (inner.MirrorMark is { } mark) (mirrored ??= []).Add(mark[0]);
+                count += 1 + countEmbedded(inner, ref mirrored);
+            }
         }
         return count;
     }

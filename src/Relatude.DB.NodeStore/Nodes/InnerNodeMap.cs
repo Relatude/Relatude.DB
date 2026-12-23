@@ -19,11 +19,16 @@ where TValue : notnull {
     InnerNodeDataMap<TKey>? _nodeDataMap;
     NodeMapper? _mapper;
     List<TValue>? _raw;
+    // of a list not read from the store: where it was last written, and the mirrors added to it, each before the item
+    // at its index, with the content it shows where the list was given it
+    PropertyPath? _writtenAt;
+    NodeMapper? _writtenBy;
+    List<(int index, NodeData mirror, object? shown)>? _rawMirrors;
     bool _ownsMap; // false when _nodeDataMap may be shared with the data store (cache and queued WAL writes)
     public EmbeddedMap() {
         _raw = [];
     }
-    public PropertyPath? PropertyPath => _nodeDataMap?.PropertyPath;
+    public PropertyPath? PropertyPath => _nodeDataMap?.PropertyPath ?? _writtenAt;
     public EmbeddedMap(InnerNodeDataMap<TKey> nodeDataMap, NodeMapper mapper) {
         _nodeDataMap = nodeDataMap;
         _mapper = mapper;
@@ -36,6 +41,7 @@ where TValue : notnull {
         _nodeDataMap = nodeDataMap;
         _mapper = mapper;
         _raw = null;
+        _rawMirrors = null;
         _ownsMap = false;
     }
     void ensureWritableMap() {
@@ -71,7 +77,7 @@ where TValue : notnull {
             }
         }
     }
-    public int Count => _raw?.Count ?? _nodeDataMap?.Count ?? 0;
+    public int Count => _raw != null ? _raw.Count + (_rawMirrors?.Count(m => m.shown != null) ?? 0) : _nodeDataMap?.Count ?? 0;
     public bool IsReadOnly => false;
     public void Add(TValue value) {
         if (_raw != null) {
@@ -86,9 +92,68 @@ where TValue : notnull {
             throw new InvalidOperationException("Embedded is not properly initialized. ");
         }
     }
+    /// <summary>
+    /// Adds a mirror: an item that shows the content of another node's embedded property, the one given. The content
+    /// is kept and edited in that node, and every list holding a mirror of it shows it: read, the item is the content
+    /// itself, in the version the reader reads. The node holding the content must be stored first, and its content be
+    /// of a type the list takes: a source of any type (IReusableBlock's EmbeddedOne&lt;object&gt;) is checked here.
+    /// </summary>
+    public void AddMirror<TSource>(EmbeddedOne<TSource> source) where TSource : notnull {
+        ArgumentNullException.ThrowIfNull(source);
+        var (path, content, mapper) = source.Shown();
+        if (!typeof(TValue).IsAssignableFrom(typeof(TSource)) && mapper.CreateObjectFromNodeData(content, path) is not TValue) {
+            throw new ArgumentException("The content is not a " + typeof(TValue).Name + ", which is what this list holds. ", nameof(source));
+        }
+        // as a reader is handed it, so the list shows the content before it is read again; stored, it is the mark alone
+        var mirror = content.CopySharingAs(Guid.NewGuid());
+        mirror.AddOrUpdate(NodeConstants.SystemMirrorOfPropertyId, markOf(path));
+        add(mirror, mapper, path);
+    }
+    /// <summary>
+    /// Adds a mirror of the embedded property at the path, for code without the typed node: <paramref name="nodeType"/>
+    /// is the node type of the content it shows.
+    /// </summary>
+    public void AddMirror(PropertyPath source, Guid nodeType) {
+        ArgumentNullException.ThrowIfNull(source);
+        add(NodeData.Mirror(Guid.NewGuid(), nodeType, markOf(source)), null, null);
+    }
+    static Guid[] markOf(PropertyPath source) {
+        if (!source.NodePath.NodeKey.HasGuid || source.NodePath.Path.Length > 0) throw new ArgumentException("A mirror shows an embedded property of a node, named by the node's id and the property's: not one of an inner node. ", nameof(source));
+        return [source.NodePath.NodeKey.Guid, source.PropertyId];
+    }
+    void add(NodeData mirror, NodeMapper? shownBy, PropertyPath? shownAt) {
+        if (_raw != null) {
+            (_rawMirrors ??= []).Add((_raw.Count, mirror, shownBy?.CreateObjectFromNodeData(mirror, shownAt)));
+        } else if (_nodeDataMap != null) {
+            if (typeof(TKey) != typeof(Guid)) throw new InvalidOperationException("A list keyed by a property of its items cannot hold a mirror: two mirrors of one node would have the same key. ");
+            ensureWritableMap();
+            _nodeDataMap.Add(mirror);
+        } else {
+            throw new InvalidOperationException("Embedded is not properly initialized. ");
+        }
+    }
+    /// <summary>
+    /// For an item that is a mirror, the node and the embedded property of it whose content the item shows; null for
+    /// an item that is the list's own. Of a list read from the store.
+    /// </summary>
+    public PropertyPath? MirrorOf(TKey key) {
+        if (_nodeDataMap == null) throw new InvalidOperationException("Cannot access Embedded by key until node is persisted to datastore. ");
+        return _nodeDataMap.TryGetValue(key, out var node) ? node.MirrorOf : null;
+    }
+    // what a mirror of this list shows: where it is stored, and its first item
+    internal (PropertyPath path, NodeData content, NodeMapper mapper) Shown() {
+        var path = PropertyPath ?? throw new InvalidOperationException("A mirror shows content that is stored: insert the node holding it first, then add the mirror. ");
+        if (_nodeDataMap != null && _mapper != null) {
+            foreach (var node in _nodeDataMap) return (path, node, _mapper);
+        } else if (_raw is { Count: > 0 } && _writtenBy != null && _writtenBy.CreateNodeDataFromObject(_raw[0], null, path) is NodeData made) {
+            return (path, made, _writtenBy);
+        }
+        throw new InvalidOperationException("The embedded property is empty, so there is nothing for a mirror to show: set its content first. ");
+    }
     public void Clear() {
         if (_raw != null) {
             _raw.Clear();
+            _rawMirrors = null;
         } else if (_nodeDataMap != null) {
             ensureWritableMap();
             _nodeDataMap.Clear();
@@ -149,6 +214,9 @@ where TValue : notnull {
                     throw new ArgumentException("The Inner nodes must be of type NodeData and not use revisions etc.");
                 return nd;
             }).ToList();
+            if (_rawMirrors != null) for (var i = _rawMirrors.Count - 1; i >= 0; i--) nodeDatas.Insert(Math.Min(_rawMirrors[i].index, nodeDatas.Count), _rawMirrors[i].mirror);
+            _writtenAt = propPath;
+            _writtenBy = mapper;
             return new InnerNodeDataMap<TKey>(propPath, keyPropertyId, nodeDatas);
         } else if (_nodeDataMap != null) {
             _ownsMap = false; // the instance is handed to the data store and may now be shared, next mutation must copy first
@@ -160,10 +228,10 @@ where TValue : notnull {
 
     public IEnumerator<TValue> GetEnumerator() {
         if (_raw != null) {
-            foreach (var node in _raw) {
-                yield return node;
+            for (var i = 0; i <= _raw.Count; i++) {
+                if (_rawMirrors != null) foreach (var m in _rawMirrors) if (m.shown != null && (m.index == i || i == _raw.Count && m.index > i)) yield return (TValue)m.shown;
+                if (i < _raw.Count) yield return _raw[i];
             }
-            //throw new InvalidOperationException("Cannot access Embedded by key until node is persisted to datastore. ");
         } else if (_nodeDataMap != null && _mapper != null) {
             foreach (var nodeData in _nodeDataMap) {
                 yield return (TValue)_mapper.CreateObjectFromNodeData(nodeData, _nodeDataMap.PropertyPath);

@@ -824,6 +824,16 @@ public class NodeStore : IDisposable {
     /// published versions link to a node or a URL (the link index, on by default in the database settings).
     /// </summary>
     public NodeStoreLinks Links => new(this);
+    /// <summary>
+    /// The ids of the nodes that show the node's content through a mirror (<see cref="EmbeddedMap{TKey, TValue}.AddMirror{TSource}(EmbeddedOne{TSource})"/>):
+    /// those this store's context reads.
+    /// </summary>
+    public Guid[] GetMirrorHosts(Guid nodeId) => Datastore.GetMirrorHosts(nodeId);
+    /// <summary>
+    /// Where the node's mirrors are: the path of each one in the nodes this store's context reads, in the version it
+    /// reads of each. A node that shows it twice is here twice.
+    /// </summary>
+    public NodePath[] GetMirrors(Guid nodeId) => Datastore.GetMirrors(nodeId);
     /// <summary>Moves a revision to another state, which is how content is published, archived or binned.</summary>
     public TransactionResult ChangeRevisionType(Guid id, Guid revisionId, RevisionType newRevisionType, bool flushToDisk = false) => Execute(new Transaction(this).ChangeRevisionType(id, revisionId, newRevisionType), flushToDisk);
     /// <summary>Moves a revision of the node with this internal id to another state.</summary>

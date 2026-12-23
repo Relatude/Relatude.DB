@@ -15,6 +15,9 @@ public static class NodeConstants {
 
     public static readonly Guid SystemAddressPropertyId = new("57c752bf-e364-43e1-9163-d8ffea004bad");
     public static readonly Guid SystemAutoAddressPropertyId = new("cf885adf-1121-41d8-85e6-70c553345dd0");
+    // A mirror: an inner node that holds this and nothing else shows the content of another node's embedded property,
+    // named here as the node's id and then the property's. Read by INodeData.MirrorOf.
+    public static readonly Guid SystemMirrorOfPropertyId = new("6d0f4f5e-2b7a-4c53-9a61-3e8f0b7c1d24");
     // c1ea2c8a-dbe8-4fa0-a020-ae05507305b6 was the display name's: never reuse it, old nodes may hold values under it
 
     /// <summary>
@@ -46,6 +49,7 @@ public static class NodeConstants {
     public static readonly string SystemLinkUrlsPropertyName = "_linkUrls";
     public static readonly string SystemAddressPropertyName = "_address";
     public static readonly string SystemAutoAddressPropertyName = "_autoAddress";
+    public static readonly string SystemMirrorOfPropertyName = "_mirrorOf";
     public const string SystemCreatedUtcPropertyName = "_createdUtc";
     public const string SystemChangedUtcPropertyName = "_changedUtc";
 

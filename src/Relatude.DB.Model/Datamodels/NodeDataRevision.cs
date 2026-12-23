@@ -101,6 +101,8 @@ public class NodeDataRevision : NodeDataAbstract, INodeDataExternal {
         return new NodeDataRevision(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), newMeta, RevisionId);
     }
     public NodeDataRevision CopyRevision() => new(Id, __Id, NodeType, CreatedUtc, ChangedUtc, CopyValues(), Meta, RevisionId);
+    /// <summary>A copy to hand a reader, sharing this revision's embedded lists (see <see cref="NodeData.CopySharing"/>).</summary>
+    public NodeDataRevision CopySharing() => new(Id, __Id, NodeType, CreatedUtc, ChangedUtc, ShareValues(), Meta, RevisionId);
     public INodeDataExternal CopyExternal() => CopyRevision();
 
     public NodeData CopyAndConvertToNodeData() {

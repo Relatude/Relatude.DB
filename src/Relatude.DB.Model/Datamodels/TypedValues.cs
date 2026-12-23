@@ -62,9 +62,9 @@ public sealed class ValueShape {
             i = (i + 1) & _mask;
         }
     }
-    /// <summary>How typed values hold a property; null for one they have no field for: a relation, or one of the node's own dates.</summary>
+    /// <summary>How typed values hold a property; null for one they have no field for: a relation, one of the node's own dates, or a mirror's mark.</summary>
     public static ValueKind? KindOf(PropertyModel property) {
-        if (NodeConstants.IsNodeDateProperty(property.Id)) return null;
+        if (NodeConstants.IsNodeDateProperty(property.Id) || property.Id == NodeConstants.SystemMirrorOfPropertyId) return null;
         return property.PropertyType switch {
             PropertyType.Boolean => ValueKind.Bool,
             PropertyType.Integer => ValueKind.Int32,
@@ -438,6 +438,12 @@ public abstract class TypedValues : NodeValues {
         foreach (var slot in Shape.Embedded) {
             if (GetObject(slot) is IInnerNodeDataMap map) copy.PutObject(slot, map.Copy());
         }
+        return copy;
+    }
+    public override NodeValues CopyShallow() {
+        var copy = (TypedValues)MemberwiseClone();
+        copy._reads = null;
+        if (_beside != null) copy._beside = new Properties<object>(_beside);
         return copy;
     }
     public override void Freeze() {

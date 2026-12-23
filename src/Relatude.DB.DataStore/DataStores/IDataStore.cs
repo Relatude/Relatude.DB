@@ -438,6 +438,21 @@ public interface IDataStore : IDisposable {
     bool IsOwnUrl(string url) => Web.UrlUtil.IsRootRelative(url);
     NodeLink[] GetLinksFrom(Guid nodeId, QueryContext? ctx = null, Guid? revisionId = null) => throw new NotSupportedException("This store keeps no link index. ");
     /// <summary>
+    /// The nodes that hold a mirror of the node: an inner node, in any of their versions and at any depth of their
+    /// embedded lists, that shows the content of one of this node's embedded properties (<see cref="INodeData.MirrorOf"/>).
+    /// Those the context reads. Kept in memory with every write, so it is exact, and answers for a node that is gone
+    /// too: what still names it. Where in a host its mirrors are is read off the host. A store that keeps no mirror
+    /// index throws, as an empty answer would say no node shows it.
+    /// </summary>
+    Guid[] GetMirrorHosts(Guid nodeId, QueryContext? ctx = null) => throw new NotSupportedException("This store keeps no mirror index. ");
+    /// <summary>
+    /// Where the mirrors of the node are: the path of every inner node that shows the content of one of its embedded
+    /// properties, at any depth of the lists, each place where a node shows it twice. The hosts are those
+    /// <see cref="GetMirrorHosts"/> answers, each walked in the version the context reads, so a mirror held only by
+    /// another version of a host is not among them. A store that keeps no mirror index throws.
+    /// </summary>
+    NodePath[] GetMirrors(Guid nodeId, QueryContext? ctx = null) => throw new NotSupportedException("This store keeps no mirror index. ");
+    /// <summary>
     /// The nodes with a published version, in any language, that links to the node: by a reference, or by a stored link
     /// to it, to an inner node of it or to a file of it. Those the context reads. From the link index, which the
     /// indexing task keeps a few seconds behind the writes (<see cref="GetLinkIndexStatus"/>).

@@ -28,8 +28,8 @@ namespace Relatude.DB.Datamodels {
             if (_defaultsOfMissing != null) return _defaultsOfMissing;
             var defaults = new List<(PropertyModel, object?)>();
             foreach (var p in AllProperties.Values) {
-                // the node's own dates are on the record, not among its values
-                if (p.PropertyType == PropertyType.Relation || NodeConstants.IsNodeDateProperty(p.Id)) continue;
+                // the node's own dates are on the record, not among its values; a mirror's mark is held only by a mirror
+                if (p.PropertyType == PropertyType.Relation || NodeConstants.IsNodeDateProperty(p.Id) || p.Id == NodeConstants.SystemMirrorOfPropertyId) continue;
                 var value = GetDefaultValue(p);
                 if (value == null) continue;
                 var same = value is ValueType or string || ReferenceEquals(value, GetDefaultValue(p));

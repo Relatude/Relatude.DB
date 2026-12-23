@@ -144,7 +144,7 @@ by type or template, field marks, HTML utilities and the request timer. MIT, shi
 package. Relatude.CMS (commercial, its own repository) is built on it, so a site made on Web takes the CMS by adding a
 package and changing a few calls. Facts that shape the code:
 
-- **Layout.** The sources are in the project's `Web/` folder: `Models/` (`IItem`, `IPage`, `IBlock`, `ISite`, `RTree`,
+- **Layout.** The sources are in the project's `Web/` folder: `Models/` (`IItem`, `IPage`, `IReusableBlock`, `ISite`, `RTree`,
   `ITemplate` and its kinds, `IWebUser`, `IWebUserGroup`; namespace `Relatude.DB.Web.Models`), `Rendering/`
   (`ContentResolver`, `TemplateRules`, the checks, the route adapters), `Html/`, `RelatudeRequest.cs` (with
   `RelatudeRequestOptions` and `RelatudePrincipal`), `RelatudeField.cs` (the `relatude-for` tag helper),
@@ -571,6 +571,63 @@ code (tests: `LinkIndexTests` in the CMS repository's `Relatude.DB.Tests`):
   `WhereLinksTo(nodeId)` / `WhereLinksToUrl(url)` the query methods (`WhereLinksToMethod`; the text form takes the
   id as a string), which keep the query's order.
 - **Not in it**: relations, drafts, plain strings that hold an address, CSS `url()`, and what a template writes.
+
+## Mirrors (`DataStoreLocal.Mirrors.cs`, `MirrorRegistry`, `EmbeddedProperty`)
+
+One embedded object shown in many lists (21 Dec 2026, from `plans/reusable-embedded-nodes.md` in the CMS repository,
+whose *Built so far* has the measurements; the manual's §7, *Mirrors*). The content is kept in an embedded property of
+a node of its own, and each list that shows it holds a mirror: an inner node with no content, only a mark. The engine
+knows nothing of what such a node is (Web's `IReusableBlock` is the CMS's business). Facts that shape the code (tests:
+`MirrorTests` in the CMS repository's `Relatude.DB.Tests`, timed by CoreBenchmarks' `mirror.*` and `embedded.*`):
+
+- **The mark** is the internal base property `_mirrorOf` (`NodeConstants.SystemMirrorOfPropertyId`, a `Guid[]` of
+  the node's id and the embedded property's id). It has no field in `TypedValues` and no default: it is held beside
+  the fields, so no node pays for it, and `NodeDataAbstract.MirrorMark` is one type test where nothing is beside.
+  `INodeData.MirrorOf` is the same as a `PropertyPath`. `NodeData.Mirror(id, type, mark)` makes one; stored, a mirror
+  is the mark alone.
+- **The registry** (`MirrorRegistry`, on `NodeTypesByIds.Mirrors`): which nodes hold mirrors and of which nodes, in
+  memory, kept by the meta index's own walk of embedded lists (`countEmbedded`, at `Index`/`DeIndex`), an entry a
+  host replaced whole. Saved with the state file, version 1004; a 1003 file is read as it is with an empty registry,
+  as no database from before holds a mirror. `Any` is false in a database with none, and every new piece starts with
+  that check.
+- **Reads** resolve after the context has picked each node's version: `BeginMirrorRead(id | ids)` answers null when
+  the registry is empty or names none of the nodes, else a `MirrorRead` begun under the read lock (the mirrored nodes
+  read with the hosts) and used after it. `Resolve` hands the reader a copy of the host in which each mirror is the
+  content (`MirrorRead.Shown`: the first inner node of the property named, in the version `OuterConverter.TryToShown`
+  gives the reader, of a type the list takes, and no mirror itself) under the mirror's id with the mark still on it,
+  or nothing where there is nothing to show. Wired in `readOne`, `readMany` and `PendingNodeData.Complete`
+  (`IncludeUtil`), so reads by id, queries and includes alike. The cached host is never changed.
+- **Writes** (`EmbeddedProperty.TransformFromOuterToInnerValue`, one walk with the abstract type rule, then
+  `keepMirrors` only where what is written or stored holds a mirror): an inner node that carries the mark is stored
+  as the mark alone (`refuseBadMark`: a mark that names no embedded property, or a list keyed by a property, is a
+  `ValueConstraintException`); one written with no mark under a stored mirror's id is that mirror; a stored mirror
+  the writer was not shown (`IsMirrorShown`) is kept, after the stored item before it, while the list has room, and
+  dropped when its node is gone. `AreValuesEqual` takes a stored mirror and an item under its id as the same.
+  A write by path into or through a mirror is refused (`ActionConverter.innerToWrite`), naming the node to write to.
+- **The typed face** (`InnerNodeMap.cs`, `EmbeddedOne.cs`): `Embedded<T>.AddMirror(EmbeddedOne<TSource>)` adds the
+  content with the mark so the list shows it at once, also in a list not yet read from the store (`_rawMirrors`);
+  `AddMirror(PropertyPath, nodeType)` for code without the typed node; `MirrorOf(key)`; `NodeStore.GetMirrorHosts`
+  over `IDataStore.GetMirrorHosts(nodeId, ctx)` (the hosts the context reads; a store without the registry throws
+  `NotSupportedException`, the default method's, as an empty answer would say no node shows it; the CMS answers 409
+  and its interface says it cannot tell). `GetMirrors(nodeId, ctx)` (21 Dec 2026, as the user asked) answers the
+  `NodePath` of every mirror: the registry's hosts the context reads, in internal id order, each read with
+  `BeginRead` (completed after the lock) in the version the context reads and walked as stored (`mirrorsIn`, every
+  depth, a mirror's mark not walked into), so a node showing the content twice is there twice and a mirror held only
+  by another version is not; `MirrorTests`' last two. `EmbeddedOne<T>` holds content and is never a mirror.
+- **Content of any type** (21 Dec 2026, as the user asked, for Relatude.DB.Web's `IReusableBlock`, whose `Content` is
+  `[EmbeddedProperty(InnerTypeIds = [the base node type's id])] EmbeddedOne<object>`, so a site needs no block type of
+  its own): an embedded property naming `NodeConstants.BaseNodeTypeId` takes every inner node, and the generated code
+  types it `object` (`CodeUtils.innerTypeName`; it wrote `Relatude.Datamodels.INode`, which no CLR type is).
+  `AddMirror<TSource>` no longer asks `TSource : TValue`; where it is not, it makes the content's object and refuses
+  one that is no `TValue` (`ArgumentException`). `ANodeHoldingContentOfAnyType…` in `MirrorTests`.
+- **The link index**: `LinkExtractor` gives each mirror as a `NodeLinkKind.Mirror` link to its node and does not go
+  into what it shows, so links and files inside the content are that node's own. `Bears`, `BearingProperties` and
+  `Version` are as they were, so nothing is indexed again at the upgrade; a host whose type holds no link gets its
+  index task from the registry's changes in the transaction (`MirrorRegistry.BeginTracking`/`TakeTouched`,
+  `queueMirrorLinks`), not for the index's own system writes.
+- **Not done by the engine**: who may add a mirror of what (the CMS checks that the user reads the node), text
+  search of a host by the content it shows (the text is indexed once, with the node that keeps it), and mirrors in
+  an `EmbeddedMap` keyed by a property.
 
 ## Stop words and search replacements (`SearchWords`)
 

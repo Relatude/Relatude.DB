@@ -25,7 +25,7 @@ internal sealed class PendingRetrieval(PendingNodeData nodes, Action<INodeDataEx
 /// Node data begun under the store's read lock (see <see cref="IncludeUtil.BeginNodesWithIncludes"/>):
 /// the read of the nodes and, with includes, the relation tree they are put into.
 /// </summary>
-internal sealed class PendingNodeData(DataStores.Stores.NodeStore.NodeRead read, OuterConverter outer, NodeDataWithRelations[]? tree, Metrics metrics) : IDisposable {
+internal sealed class PendingNodeData(DataStores.Stores.NodeStore.NodeRead read, MirrorRead? mirrors, OuterConverter outer, NodeDataWithRelations[]? tree, Metrics metrics) : IDisposable {
     /// <summary>Reads what the cache did not hold. Takes no store lock, and must not.</summary>
     public INodeDataExternal[] Complete(CancellationToken cancel) {
         INodeDataInternal?[] inner;
@@ -36,13 +36,23 @@ internal sealed class PendingNodeData(DataStores.Stores.NodeStore.NodeRead read,
         }
         var nOuter = new INodeDataExternal[inner.Length];
         for (var i = 0; i < inner.Length; i++) nOuter[i] = outer.ToOuter(inner[i]!); // read with throwIfMissing, so none is null
+        if (mirrors != null) {
+            try {
+                for (var i = 0; i < nOuter.Length; i++) nOuter[i] = mirrors.Resolve(nOuter[i], outer, cancel, ref metrics.DiskReads, ref metrics.NodesReadFromDisk);
+            } finally {
+                mirrors.Dispose();
+            }
+        }
         if (tree == null) return nOuter;
         var dic = nOuter.ToDictionary(n => n.__Id); // get all nodes in one go
         metrics.UniqueNodeCount += dic.Count;
         foreach (var node in tree) node.SwapNodeData(dic); // recursive for entire relation tree
         return tree;
     }
-    public void Dispose() => read.Dispose();
+    public void Dispose() {
+        read.Dispose();
+        mirrors?.Dispose();
+    }
 }
 
 internal static class IncludeUtil {
@@ -95,7 +105,8 @@ internal static class IncludeUtil {
         var outer = _db.GetOuterConverter(ctx);
         if (_includeBranches == null) {
             metrics.UniqueNodeCount += _ids.Count;
-            return new PendingNodeData(_db._nodes.BeginRead(_ids.Enumerate().ToArray(), throwIfMissing: true), outer, null, metrics);
+            var ids = _ids.Enumerate().ToArray();
+            return new PendingNodeData(_db._nodes.BeginRead(ids, throwIfMissing: true), _db.BeginMirrorRead(ids), outer, null, metrics);
         } else {
             var idsToGet = new HashSet<int>(_ids.Enumerate());
             var nodes = new NodeDataWithRelations[_ids.Count];
@@ -110,7 +121,8 @@ internal static class IncludeUtil {
                 if ((n & 255) == 0) cancel.ThrowIfCancellationRequested(); // the walk reads the values it follows
                 ensureIncludes(nodes[n], _includeBranches, idsToGet, 0, walk, ref metrics.NodeCount);
             }
-            return new PendingNodeData(_db._nodes.BeginRead(idsToGet.ToArray(), throwIfMissing: true), outer, nodes, metrics);
+            var ids = idsToGet.ToArray();
+            return new PendingNodeData(_db._nodes.BeginRead(ids, throwIfMissing: true), _db.BeginMirrorRead(ids), outer, nodes, metrics);
         }
     }
     public static List<IncludeBranch>? JoinPathsToUniqueBranches(List<IncludeBranch>? branches) {

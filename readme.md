@@ -23,6 +23,7 @@ Because Relatude.DB acts as a complete storage layer, it includes features you w
 ### Data & Modeling
 * **Code-first modeling:** Your C# classes define the schema natively.
 * **First-class citizen relations:** Unlike relational databases where relationships are just foreign keys hidden in join tables, relations in Relatude.DB are first-class citizens. You can query them, traverse them, and manage them directly as native objects.
+* **Embedded objects, shared where needed:** A node holds lists of objects of its own, read with it in one go. A mirror shows one such object in many lists, kept and changed in one place.
 * **Built-in ORM:** No mapping layers or configuration needed.
 * **Typed query language:** Query your data safely with strong C# typing.
 * **Transactions:** Full transactional support for data integrity.
