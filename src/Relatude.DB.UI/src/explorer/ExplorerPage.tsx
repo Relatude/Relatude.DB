@@ -122,7 +122,7 @@ export function ExplorerPage() {
     <div className="gxp">
       <header className="gxp-head">
         <a className="gxp-mark" href={siteUrl} target="_blank" rel="noreferrer" title="Relatude.DB - db.relatude.com, opens in a new tab">
-          <LogoMark height={14} />
+          <LogoMark height={15} />
         </a>
         <span className="gxp-name">{config.name}</span>
         <span className="gxp-url">{config.url}</span>

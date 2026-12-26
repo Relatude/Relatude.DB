@@ -255,9 +255,9 @@ function AccountHero({
 
   return (
     <section className={"panel account-hero account-tone-" + tone}>
-      <LogoMarkIcon className="account-watermark" size={260} stroke={1.2} />
+      <LogoMarkIcon className="account-watermark" size={260} stroke={1.9} />
       <div className="account-brand">
-        <Logo height={30} />
+        <Logo height={14} />
         <span className="account-brand-name">Services account</span>
         <span className="header-spacer" />
         <span className="account-pill">

@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://db.relatude.com/manual.html">
 <meta property="og:title" content="Data Modelling &amp; Querying with Relatude.DB">
 <meta property="og:description" content="The practical manual for Relatude.DB, the open-source object-oriented graph database for .NET.">
-<link rel="icon" href="logo-relatude.svg" type="image/svg+xml">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-0.6 -4.86 24 24'%3E%3Cstyle%3E@media (prefers-color-scheme:dark){path{fill:%23fff}}%3C/style%3E%3Cpath d='M10.8,6.24c-.5-2.5-2.7-4.5-5.4-4.5S0,4.14,0,7.14s2.4,5.4,5.4,5.4,4.9-1.9,5.4-4.5h12v-1.9h-12v.1ZM5.4,10.74c-1.9,0-3.5-1.6-3.5-3.5s1.6-3.5,3.5-3.5,3.5,1.6,3.5,3.5-1.6,3.5-3.5,3.5Z'/%3E%3C/svg%3E">
 <script>
 // Applied before first paint so an explicitly chosen theme does not flash the
 // other one. localStorage access itself can throw on file:// origins, so guard.
@@ -6425,7 +6425,8 @@ datamodel editor.</p>
 <ul>
 <li><strong><code>LogChangeQuery</code></strong> filters by time (<code>FromUtc</code>, <code>ToUtc</code>), types (with the types inheriting
   them), <code>Writers</code>, <code>Nodes</code>, <code>Cultures</code>, <code>Collections</code>, <code>Relations</code> and <code>Kinds</code>, all optional and
-  applied together. Pages come newest first; pass <code>Next</code> as <code>Cursor</code> for the next page. <code>Collapse</code>
+  applied together. Pages come newest first, <code>Take</code> entries each (50 unless said, 10,000 at most);
+  pass <code>Next</code> as <code>Cursor</code> for the next page. <code>Collapse</code>
   makes a save one entry per node, and a save of more than <code>CollapseAbove</code> nodes one entry with
   <code>Others</code> and <code>TypeCounts</code>. Writes the database makes for itself (indexing, file analysis) are left
   out unless <code>IncludeSystemWrites</code>.</li>

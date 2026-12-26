@@ -206,7 +206,7 @@ internal sealed partial class LogHistory {
     // ------------------------------------------------------------------ a page of changes
 
     public LogChangePage Read(LogChangeQuery q, Func<HistorySourceState, IHistoryLogFile?> fileOf) {
-        var take = Math.Clamp(q.Take, 1, 500);
+        var take = Math.Clamp(q.Take, 1, 10_000);
         long from = q.FromUtc?.ToUniversalTime().Ticks ?? long.MinValue;
         long to = q.ToUtc?.ToUniversalTime().Ticks ?? long.MaxValue;
         if (q.Transaction is { } only) { from = Math.Max(from, only); to = Math.Min(to, only + 1); }

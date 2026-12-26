@@ -65,7 +65,7 @@ export function Login({ onLoggedIn, theme, onToggleTheme }: LoginProps) {
   const [licenseLogin, setLicenseLogin] = useState<boolean | null>(null);
   // on the way out to Relatude Services: the screen fades before the page goes
   const [leaving, setLeaving] = useState(false);
-  // the drawn-in intro at most once an hour; otherwise the still logo and its blinking cursor
+  // the drawn-in intro at most once an hour; otherwise the still logo
   const [intro] = useState(claimLogoIntro);
   useEffect(() => {
     masterLoginOptions()
@@ -128,7 +128,7 @@ export function Login({ onLoggedIn, theme, onToggleTheme }: LoginProps) {
         {theme === "dark" ? <IconSun size={18} stroke={1.8} /> : <IconMoon size={18} stroke={1.8} />}
       </button>
       <form className="login-card" onSubmit={submit}>
-        <div className="login-logo">{intro ? <AnimatedLogo height="72px" color="var(--text)" /> : <Logo height={70} />}</div>
+        <div className="login-logo">{intro ? <AnimatedLogo height={28} /> : <Logo height={28} />}</div>
         {error && <div className="login-error">{error}</div>}
         {master && licenseLogin !== null && (
           <>

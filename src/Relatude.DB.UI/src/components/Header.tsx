@@ -59,10 +59,10 @@ export function Header(p: HeaderProps) {
           title={p.navCollapsed ? "Expand menu" : "Collapse menu"}
         >
           <span className="logo-full">
-            <Logo height={40} />
+            <Logo height={16} />
           </span>
           <span className="logo-mark">
-            <LogoMark height={13} />
+            <LogoMark height={16} />
           </span>
         </button>
       )}

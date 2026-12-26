@@ -4698,7 +4698,8 @@ var activity = history.Analyse(new LogActivityQuery {
 
 - **`LogChangeQuery`** filters by time (`FromUtc`, `ToUtc`), types (with the types inheriting
   them), `Writers`, `Nodes`, `Cultures`, `Collections`, `Relations` and `Kinds`, all optional and
-  applied together. Pages come newest first; pass `Next` as `Cursor` for the next page. `Collapse`
+  applied together. Pages come newest first, `Take` entries each (50 unless said, 10,000 at most);
+  pass `Next` as `Cursor` for the next page. `Collapse`
   makes a save one entry per node, and a save of more than `CollapseAbove` nodes one entry with
   `Others` and `TypeCounts`. Writes the database makes for itself (indexing, file analysis) are left
   out unless `IncludeSystemWrites`.

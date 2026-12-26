@@ -104,7 +104,7 @@ public sealed class LogChangeQuery {
     public bool NewestFirst { get; set; } = true;
     /// <summary>Where the last page ended: its <see cref="LogChangePage.Next"/>.</summary>
     public string? Cursor { get; set; }
-    /// <summary>How many entries (changes and links together) a page holds, 1 to 500.</summary>
+    /// <summary>How many entries (changes and links together) a page holds, 1 to 10,000.</summary>
     public int Take { get; set; } = 50;
     /// <summary>Changes to nodes of these types, and of the types inheriting from them.</summary>
     public Guid[]? NodeTypes { get; set; }
