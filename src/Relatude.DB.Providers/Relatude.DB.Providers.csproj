@@ -5,7 +5,7 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<RootNamespace>Relatude.DB</RootNamespace>
-		<Version>1.9.26.69</Version>
+		<Version>2.0.26.71</Version>
 	</PropertyGroup>
 	<ItemGroup>
 		<!-- no package references on purpose: every provider in this plugin speaks

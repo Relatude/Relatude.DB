@@ -58,7 +58,7 @@ namespace Relatude.DB.Web {
     /// service collection (<c>ConfigureVideoPlayer</c> on the builder AddRelatudeWeb() returns).
     /// </summary>
     public sealed class VideoPlayerSettings {
-        /// <summary>Where the script and the player's data are served: {Path}/video.js, {Path}/video, {Path}/video/subtitles.</summary>
+        /// <summary>Where the script and the player's data are served: {Path}/video.js, {Path}/video, {Path}/video/subtitles, {Path}/video/voice.</summary>
         public string Path { get; set; } = "/relatude.web";
         /// <summary>The heights, the shorter side in pixels, of the versions a video is offered in besides the file itself: those below the video's.</summary>
         public int[] Qualities { get; set; } = [360, 720, 1080];
@@ -67,6 +67,12 @@ namespace Relatude.DB.Web {
         /// the video's place while it is dragged. 2 to 200; 0 for none.
         /// </summary>
         public int ScrubFrames { get; set; } = 120;
+        /// <summary>
+        /// Whether a video can be heard in the languages its subtitles are offered in: the translated subtitles read aloud
+        /// over its own sound, where the database has a voice service. Each language is made, and paid for, once, when the
+        /// first visitor chooses it.
+        /// </summary>
+        public bool Voices { get; set; } = true;
         /// <summary>Whether the script is added to every HTML page holding a player. Off for a site that adds it itself (<see cref="VideoPlayer.ScriptTag"/>).</summary>
         public bool AddScript { get; set; } = true;
     }
@@ -75,7 +81,7 @@ namespace Relatude.DB.Web {
     /// The video player of a site on Relatude.DB.Web. A page holds <c>&lt;relatude-video src="file URL"&gt;</c> with a plain
     /// <c>&lt;video&gt;</c> inside (<see cref="VideoPlayerExtensions.GetVideoPlayerHtml"/>, or HTML an editor stored), and the
     /// script, added to the page as it is written (<see cref="VideoScriptStream"/>), makes a player of it: subtitles on or
-    /// off in the language spoken or a translation, and a quality. Its data comes from <c>{Path}/video?src=</c>, read as the
+    /// off in the language spoken or a translation, its sound in another language, and a quality. Its data comes from <c>{Path}/video?src=</c>, read as the
     /// visitor, so a video the visitor may not read is not found.
     /// </summary>
     public static class VideoPlayer {
@@ -132,6 +138,7 @@ namespace Relatude.DB.Web {
             endpoints.MapGet(root + "/video.js", (Delegate)serveScript).WithDisplayName("Relatude video player script");
             endpoints.MapGet(root + "/video", (Delegate)dataAsync).WithDisplayName("Relatude video player data");
             endpoints.MapPost(root + "/video/subtitles", (Delegate)subtitlesAsync).WithDisplayName("Relatude video player subtitles");
+            endpoints.MapPost(root + "/video/voice", (Delegate)voiceAsync).WithDisplayName("Relatude video player voice");
         }
 
         static IResult serveScript(HttpContext http) {
@@ -154,6 +161,17 @@ namespace Relatude.DB.Web {
             var listed = language != null && languagesOf(video, await spokenOfAsync(video)).Any(l => l.Code == language);
             if (!listed) return Results.BadRequest(new { state = "failed", message = "Subtitles are not offered in that language." });
             return Results.Json(Subtitles(video, language!));
+        }
+
+        static async Task<IResult> voiceAsync(HttpContext http) {
+            http.Response.Headers.CacheControl = "no-store";
+            if (await videoOf(http) is not { } video) return Results.NotFound();
+            var settings = http.RequestServices.GetService<VideoPlayerSettings>() ?? new();
+            var language = FileAdjustmentTranscript.TranslationCodeOf(http.Request.Query["language"]);
+            var listed = language != null && languagesOf(video, await spokenOfAsync(video)).Any(l => l.Code == language)
+                && (await voicesOfAsync(video, settings)).Contains(language);
+            if (!listed) return Results.BadRequest(new { state = "failed", message = "The video is not offered in that language." });
+            return Results.Json(Voice(video, language!));
         }
 
         /// <summary>A video the request's <c>src</c> names, read as the visitor would.</summary>
@@ -239,10 +257,12 @@ namespace Relatude.DB.Web {
                 for (var waited = 0; waited < 3000 && !(store.TryGetConversionInfo(path, vtt, true, out var made, ctx) && made.Status != FileConversionStatus.InProgress); waited += 50) await Task.Delay(50);
                 subtitles = new { language = spoken.Code, label = spoken.Label, url = db.GetUrl(file, vtt) };
             }
+            var voices = spoken == null ? [] : await voicesOfAsync(video, settings);
             var languages = spoken == null ? [] : languagesOf(video, spoken).Select(l => new {
                 code = l.Code,
                 label = l.Label,
                 url = isReady(video, new FileAdjustmentTranscript { RequestedFormat = FileFormat.Vtt, TranslateTo = l.Code }) ? db.GetUrl(file, new FileAdjustmentTranscript { RequestedFormat = FileFormat.Vtt, TranslateTo = l.Code }) : null,
+                voice = voices.Contains(l.Code) ? new { url = isReady(video, new FileAdjustmentVoiceOver { SpeakIn = l.Code }) ? db.GetUrl(file, new FileAdjustmentVoiceOver { SpeakIn = l.Code }) : null } : null,
             }).ToArray();
             return new {
                 name = file.Name,
@@ -282,9 +302,24 @@ namespace Relatude.DB.Web {
             return new { state = "working" };
         }
 
+        /// <summary>The video's sound in another language: made, being made (started now when not asked for before), or failed.</summary>
+        internal static object Voice(Video video, string language) {
+            var (db, file, path, _) = video;
+            var voice = new FileAdjustmentVoiceOver { SpeakIn = language };
+            if (!db.Datastore.TryGetConversionInfo(path, voice, true, out var state, db.QueryContext)) return new { state = "working", percent = 0 }; // here too a visitor's choice spends credits
+            return state.Status switch {
+                FileConversionStatus.Ready => new { state = "ready", url = db.GetUrl(file, voice) },
+                FileConversionStatus.Error => new { state = "failed", message = "The voice could not be made." },
+                _ => new { state = "working", percent = state.ProgressPercentage },
+            };
+        }
+
+        static async Task<IReadOnlyCollection<string>> voicesOfAsync(Video video, VideoPlayerSettings settings) =>
+            settings.Voices && video.Db.Services.HasVoice && video.Db.Services.HasTranslation ? await VideoVoices.LanguagesAsync(video.Db.Services.Voice) : [];
+
         internal sealed record Language(string Code, string Label);
 
-        static bool isReady(Video video, FileAdjustmentTranscript adjustment) =>
+        static bool isReady(Video video, FileAdjustmentBase adjustment) =>
             video.Db.Datastore.TryGetConversionInfo(video.Path, adjustment, false, out var state, video.Db.QueryContext) && state.Status == FileConversionStatus.Ready;
 
         /// <summary>The language of the transcript as spoken, when one is made; null otherwise.</summary>

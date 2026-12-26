@@ -21,7 +21,7 @@ public static class FileAdjustmentUrlCodec {
     enum Kind { Int, Double, Flag, Name }
     sealed record keyDef(string Key, Kind kind);
     static readonly keyDef[] _keys = [
-        new("k", Kind.Name),      // adjustment type: i (image, default), v (video), a (audio), m (meta), t (transcript)
+        new("k", Kind.Name),      // adjustment type: i (image, default), v (video), a (audio), m (meta), t (transcript), o (voice-over)
         new("f", Kind.Name),      // RequestedFormat, enum name
         new("w", Kind.Int),       // Width
         new("h", Kind.Int),       // Height
@@ -141,6 +141,12 @@ public static class FileAdjustmentUrlCodec {
                 if (!transcript.Timestamps) pair(sb, "nts", "1");
                 if (transcript.Temporary) pair(sb, "tmp", "1");
                 break;
+            case FileAdjustmentVoiceOver over:
+                pair(sb, "k", "o");
+                if (FileAdjustmentTranscript.TranslationCodeOf(over.SpeakIn) is { } speakIn) pair(sb, "tto", speakIn);
+                if (FileAdjustmentTranscript.LanguageCodeOf(over.Language) is { } spoken) pair(sb, "lng", spoken);
+                if (over.Temporary) pair(sb, "tmp", "1");
+                break;
             default:
                 return false; // an adjustment type the codec does not know: keep it inside the token
         }
@@ -205,7 +211,7 @@ public static class FileAdjustmentUrlCodec {
         "f" => tryEnumName<FileFormat>(value, out _),
         "crop" => tryEnumName<ImageCropMode>(value, out _),
         "ald" => tryEnumName<AutoLightDarkSwitch>(value, out _),
-        "k" => value is "i" or "v" or "a" or "m" or "t",
+        "k" => value is "i" or "v" or "a" or "m" or "t" or "o",
         "lng" => FileAdjustmentTranscript.LanguageCodeOf(value) == value,
         "tto" => FileAdjustmentTranscript.TranslationCodeOf(value) == value,
         "bg" => value.All(char.IsAsciiHexDigit),
@@ -282,6 +288,20 @@ public static class FileAdjustmentUrlCodec {
                             }
                         }
                         return transcript;
+                    }
+                case "o": {
+                        var over = new FileAdjustmentVoiceOver();
+                        foreach (var (key, value) in found) {
+                            switch (key) {
+                                case "k": break;
+                                case "tto": over.SpeakIn = value; break;
+                                case "lng": over.Language = value; break;
+                                case "tmp": over.Temporary = value == "1"; break;
+                                default: return null;
+                            }
+                        }
+                        over.BasicSanitization();
+                        return over.SpeakIn == null ? null : over;
                     }
                 default: return null;
             }

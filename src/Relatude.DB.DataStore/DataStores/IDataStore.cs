@@ -257,6 +257,13 @@ public interface IDataStore : IDisposable {
     void UseFileAnalysisProviders(Relatude.DB.Imaging.IImagingProvider? imaging, Relatude.DB.FileToText.IFileToTextProvider? fileToText);
     /// <summary>What translates transcripts for <see cref="FileConversion.FileAdjustmentTranscript.TranslateTo"/>; a store without one translates none.</summary>
     void UseTranscriptTranslation(Relatude.DB.Translation.ITranslationProvider? translation) { }
+    /// <summary>What reads transcripts aloud for <see cref="FileConversion.FileAdjustmentVoiceOver"/>; a store without one makes no voice-overs.</summary>
+    void UseVoiceOver(Relatude.DB.Voice.IVoiceProvider? voice) { }
+    /// <summary>
+    /// Forgets that a conversion failed, and one it is made from, so it is made at the next asking rather than an hour after
+    /// it failed. Does nothing to one that is made, or being made.
+    /// </summary>
+    void ClearFailedConversion(PropertyPath propertyPath, FileConversion.FileAdjustmentBase adj, QueryContext? ctx = null) { }
     int QueueMissingFileAnalyses(IEnumerable<Guid>? nodeTypeIds = null);
     /// <summary>The analyses the file property wants of the file it holds, those done, and those the database can do here.</summary>
     FileAnalysisState GetFileAnalyses(PropertyPath propertyPath, FileValue value);

@@ -11,7 +11,7 @@ millisecond. Full-text (BM25) search, semantic search, facets, file and image ha
 UI are part of the engine, not extra services to run. A remote server setup is also supported, with
 the same model and queries.
 
-> **Pre-1.0.** The API may still change in small ways. Source and examples:
+> Source and examples:
 > [github.com/Relatude/Relatude.DB](https://github.com/Relatude/Relatude.DB)
 
 ---

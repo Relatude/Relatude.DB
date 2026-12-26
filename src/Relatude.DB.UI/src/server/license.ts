@@ -142,6 +142,8 @@ export interface LicenseStatus {
   fileToTextServiceUrl?: string | null;
   /** The Relatude Translation service address a database here is set up to use, which the translation test starts from; null for the hosted service. */
   translationServiceUrl?: string | null;
+  /** The Relatude Voice service address a database here is set up to use, which the voice test starts from; null for the hosted service. */
+  voiceServiceUrl?: string | null;
   /** The Relatude IP lookup service address a database here is set up to use, which the IP lookup test starts from; null for the hosted service. */
   ipLookupServiceUrl?: string | null;
   /** settings paths decided by configuration, which cannot be edited from this page */
@@ -275,6 +277,7 @@ export const serviceAccounts = {
   imaging: "ai_image",
   fileToText: "filetotext",
   translation: "translation",
+  voice: "voice",
 } as const;
 
 /** The license's credit account with this key, active or not. Null when the license has no such account, or there is no license. */
@@ -423,6 +426,11 @@ export function licenseCarriesFileToText(status: LicenseStatus): boolean {
 /** Whether the license has the "translation" credit account the Relatude Translation service charges every call to; no feature is needed. */
 export function licenseCarriesTranslation(status: LicenseStatus): boolean {
   return licenseCarriesAccount(status, serviceAccounts.translation);
+}
+
+/** Whether the license has the "voice" credit account the Relatude Voice service charges every call to; no feature is needed. */
+export function licenseCarriesVoice(status: LicenseStatus): boolean {
+  return licenseCarriesAccount(status, serviceAccounts.voice);
 }
 
 /** One operation of the Imaging service: its key, which is also its route, a name for people, and whether it can be called there. */
@@ -739,6 +747,90 @@ export function runTranslationTest(values: {
 /** Finds the language of each text through the Relatude Translation service, charged to the license like a translation. */
 export function runDetectionTest(values: { serviceUrl: string; texts: string[]; fresh: boolean }): Promise<DetectionTestResult> {
   return send<DetectionTestResult>("license.translationTest", { serviceUrl: values.serviceUrl, texts: values.texts.map((text) => ({ text })), fresh: values.fresh, operation: "detect" });
+}
+
+/** One voice of the Voice service. */
+export interface SpeechVoice {
+  id: string;
+  name: string;
+  /** its own language, such as nb-NO, and what that is called */
+  language: string;
+  languageName: string;
+  gender: string;
+  hd: boolean;
+  /** the languages it speaks beside its own */
+  moreLanguages: string[];
+  /** the one the service chooses for its language and quality */
+  default: boolean;
+  takesSpeed: boolean;
+  /** the one it chooses for its language when nothing else is asked for */
+  chosen: boolean;
+  /** what a credit buys read by it */
+  charsPerCredit: number;
+}
+
+/** The voices of the Voice service, what a call costs, and how much one may carry. Asking costs nothing and needs no license. */
+export interface SpeechVoices {
+  voices: SpeechVoice[];
+  /** other codes taken for some of the languages, such as no for nb */
+  aliases: Record<string, string>;
+  /** characters a credit buys, read by a standard voice, by an HD one, and of speech made before; 0 is free */
+  charsPerCredit: number;
+  hdCharsPerCredit: number;
+  cachedCharsPerCredit: number;
+  maxTextChars: number;
+  minSpeed: number;
+  maxSpeed: number;
+}
+
+/** The Voice service's voices, asked of the address given; empty is the hosted service. */
+export function fetchSpeechVoices(serviceUrl: string): Promise<SpeechVoices> {
+  return send<SpeechVoices>("license.voices", { serviceUrl });
+}
+
+/** A text read aloud, and what it cost. */
+export interface SpeechTestResult {
+  sound: Blob;
+  voice: string;
+  language: string;
+  seconds: number;
+  characters: number;
+  credits: number;
+  creditsLeft: number;
+  cached: boolean;
+}
+
+/** Has the text read aloud by the Relatude Voice service with this installation's API key, charged to the license. */
+export async function runSpeechTest(values: {
+  serviceUrl: string;
+  text: string;
+  voice: string;
+  language: string;
+  hd: boolean;
+  wav: boolean;
+  speed: number;
+  fresh: boolean;
+}): Promise<SpeechTestResult> {
+  const form = new FormData();
+  form.set("serviceUrl", values.serviceUrl);
+  form.set("text", values.text);
+  form.set("voice", values.voice);
+  form.set("language", values.language);
+  if (values.hd) form.set("quality", "hd");
+  if (values.wav) form.set("format", "wav");
+  if (values.speed !== 1) form.set("speed", String(values.speed));
+  form.set("fresh", String(values.fresh));
+  const response = await postTest("voice-test", form);
+  return {
+    sound: await response.blob(),
+    voice: response.headers.get("X-Voice") ?? "",
+    language: response.headers.get("X-Language") ?? "",
+    seconds: intHeader(response, "X-Duration-Ms") / 1000,
+    characters: intHeader(response, "X-Characters"),
+    credits: intHeader(response, "X-Credits"),
+    creditsLeft: intHeader(response, "X-Credits-Left"),
+    cached: response.headers.get("X-Cache") === "hit",
+  };
 }
 
 /** Where an address is, and whether it is a bot's: by a browser's own report from it (confirmedFromScript), or by the networks the bots publish. "-" for what the ranges lack. */

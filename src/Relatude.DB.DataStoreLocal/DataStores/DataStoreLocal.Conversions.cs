@@ -25,7 +25,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         }
         adj = resolveAdaptiveFormat(fileValue, adj, out var serveOriginal);
         if (serveOriginal) return true; // no conversion involved, the original is served as is
-        return _fileConversionEngine.CanConvert(fileValue.Format, adj.RequestedFormat);
+        return _fileConversionEngine.CanConvert(fileValue.Format, adj);
     }
     /// <summary>
     /// The adjustment a conversion is keyed, run and cached by. First normalized
@@ -47,6 +47,10 @@ public sealed partial class DataStoreLocal : IDataStore {
             if (transcript.TranslateTo == transcript.Language) transcript.TranslateTo = null;
             // a translation is of the transcript as it is now: one made again has its translations made again
             transcript.TranslatedFrom = transcript.TranslateTo == null ? null : transcriptMark(fileValue);
+        }
+        if (adj is FileAdjustmentVoiceOver over) {
+            over.Language ??= FileAdjustmentTranscript.LanguageCodeOf(analysisLanguage());
+            over.MadeFrom = transcriptMark(fileValue);
         }
         if (adj is FileAdjustmentImage asked) applyPictureDefaults(fileValue, asked);
         if (adj is not FileAdjustmentImage image || image.RequestedFormat != FileFormat.Image) return adj;
@@ -174,7 +178,7 @@ public sealed partial class DataStoreLocal : IDataStore {
     /// <summary>
     /// As <see cref="GetFileStreamAndState(PropertyPath, FileAdjustmentBase, int, QueryContext?, bool)"/>, for an adjustment a
     /// URL names, which anyone may ask for: it starts no conversion that costs credits. A transcript
-    /// (<see cref="FileAdjustmentTranscript"/>) is served when it is made or being made, and otherwise answered with its
+    /// (<see cref="FileAdjustmentTranscript"/>), or a voice-over of it, is served when it is made or being made, and otherwise answered with its
     /// status, not cacheable, nothing queued; code asking the store, or the text analysis, makes it.
     /// </summary>
     public Task<StateAndStream> GetFileStreamAndStateForUrl(PropertyPath propertyPath, FileAdjustmentBase adj, int maxWait = -1, QueryContext? ctx = null, bool firstInQueue = false)
@@ -189,10 +193,11 @@ public sealed partial class DataStoreLocal : IDataStore {
         }
         var (info, source) = conversionOf(propertyPath, fileValue, adj);
         var conversionId = info.IdWithAdjustment.GetKey();
-        if (adj is FileAdjustmentTranscript transcript) {
+        if (transcriptOf(adj) is { } transcript) {
             await keepTranscriptMadeBeforeAsync(fileValue, info, source, transcript);
-            if (fromUrl && transcriptNotStarted(info, source, transcript) is { } why) {
-                var status = new MemoryStream(TranscriptStatus.Of(adj.RequestedFormat, why), writable: false);
+            if (fromUrl && notStarted(info, source, adj) is { } why) {
+                var status = adj is FileAdjustmentVoiceOver ? _fileConversionEngine.GetStatusDataStream(fileValue, adj, new(FileConversionStatus.Error, 0, 0, why))
+                    : new MemoryStream(TranscriptStatus.Of(adj.RequestedFormat, why), writable: false);
                 return new StateAndStream(status, false, fileValue, adj.RequestedFormat, conversionId, info);
             }
         }
@@ -214,7 +219,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             return true;
         }
         var (info, source) = conversionOf(propertyPath, fileValue, adj);
-        if (adj is FileAdjustmentTranscript transcript && madeBefore(fileValue, info, source, transcript) is { } kept) {
+        if (transcriptOf(adj) is { } transcript && madeBefore(fileValue, info, source, transcript) is { } kept) {
             // rare (once a file, after its conversions were cleared), and a write of a small file: not worth an async version
             Task.Run(() => _fileConversionEngine.KeepAsync(info, transcript.AsSpoken(), kept.ToBytes())).GetAwaiter().GetResult();
         }
@@ -243,11 +248,18 @@ public sealed partial class DataStoreLocal : IDataStore {
         }
     }
 
+    /// <summary>The transcript an adjustment is, or is made from.</summary>
+    static FileAdjustmentTranscript? transcriptOf(FileAdjustmentBase adj) => adj as FileAdjustmentTranscript ?? (adj as FileAdjustmentVoiceOver)?.AsTranscript();
+
     /// <summary>
-    /// Why a URL may not have the transcript asked for: none made, none being made, or the last try failed. Null when it
+    /// Why a URL may not have the transcript, or the voice-over, asked for: none made, none being made, or the last try failed. Null when it
     /// is made or being made, so the format asked for (written from it at no cost) may be.
     /// </summary>
-    string? transcriptNotStarted(FileConversionInfo info, InputFileSource source, FileAdjustmentTranscript transcript) {
+    string? notStarted(FileConversionInfo info, InputFileSource source, FileAdjustmentBase adj) {
+        if (adj is not FileAdjustmentTranscript transcript) {
+            if (!_fileConversionEngine.TryGetProgressInfo(info, false, source, out var over)) return "No voice-over of this file has been made in that language. ";
+            return over.Status == FileConversionStatus.Error ? "The voice-over could not be made: " + over.Message : null;
+        }
         var json = FileConversionEngine.InfoOf(info, transcript.AsJson());
         if (!_fileConversionEngine.TryGetProgressInfo(json, false, source, out var status)) return transcript.TranslateTo != null
             ? "No transcript of this file has been translated into \"" + transcript.TranslateTo + "\". " : "No transcript of this file has been made. ";
@@ -296,6 +308,14 @@ public sealed partial class DataStoreLocal : IDataStore {
             new() { RequestedFormat = FileFormat.Srt, Language = transcript.Language },
         ];
         foreach (var format in formats) _fileConversionEngine.ClearCache(FileConversionEngine.InfoOf(info, format).IdWithAdjustment);
+    }
+    public void ClearFailedConversion(PropertyPath propertyPath, FileAdjustmentBase adj, QueryContext? ctx = null) {
+        var fileValue = GetValue<FileValue>(propertyPath, ctx);
+        adj = resolveAdaptiveFormat(fileValue, adj, out var serveOriginal);
+        if (serveOriginal) return;
+        var (info, source) = conversionOf(propertyPath, fileValue, adj);
+        foreach (var each in new[] { info, transcriptOf(adj) is { } transcript ? FileConversionEngine.InfoOf(info, transcript.AsJson()) : null }.OfType<FileConversionInfo>())
+            if (_fileConversionEngine.TryGetProgressInfo(each, false, source, out var status) && status.Status == FileConversionStatus.Error) _fileConversionEngine.ClearCache(each.IdWithAdjustment);
     }
     public bool IsFileReady(PropertyPath propertyPath, FileAdjustmentBase adj, bool requestIfNot, QueryContext? ctx = null, bool firstInQueue = false) {
         return TryGetConversionInfo(propertyPath, adj, requestIfNot, out var progressInfo, ctx, firstInQueue) && progressInfo.Status != FileConversionStatus.InProgress;

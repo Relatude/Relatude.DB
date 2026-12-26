@@ -139,6 +139,8 @@ public class DataStoreSession : IDataStore {
     public FileValue? UpdateFileMetaIfNotSet(PropertyPath propertyPath, Guid fileId, BasicFileMeta meta, QueryContext? ctx = null) => _datastore.UpdateFileMetaIfNotSet(propertyPath, fileId, meta, ctx ?? QueryContext);
     public void UseFileAnalysisProviders(Relatude.DB.Imaging.IImagingProvider? imaging, Relatude.DB.FileToText.IFileToTextProvider? fileToText) => _datastore.UseFileAnalysisProviders(imaging, fileToText);
     public void UseTranscriptTranslation(Relatude.DB.Translation.ITranslationProvider? translation) => _datastore.UseTranscriptTranslation(translation);
+    public void UseVoiceOver(Relatude.DB.Voice.IVoiceProvider? voice) => _datastore.UseVoiceOver(voice);
+    public void ClearFailedConversion(PropertyPath propertyPath, FileAdjustmentBase adj, QueryContext? ctx = null) => _datastore.ClearFailedConversion(propertyPath, adj, ctx ?? QueryContext);
     public int QueueMissingFileAnalyses(IEnumerable<Guid>? nodeTypeIds = null) => _datastore.QueueMissingFileAnalyses(nodeTypeIds);
     public FileAnalysisState GetFileAnalyses(PropertyPath propertyPath, FileValue value) => _datastore.GetFileAnalyses(propertyPath, value);
     public Task<FileAnalysisReport> AnalyseFileAsync(PropertyPath propertyPath, FileAnalysisKinds kinds, bool force = false, QueryContext? ctx = null, CancellationToken cancellationToken = default)

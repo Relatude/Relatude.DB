@@ -3,6 +3,7 @@ using Relatude.DB.FileToText;
 using Relatude.DB.Imaging;
 using Relatude.DB.IPLookup;
 using Relatude.DB.NodeServer.Json;
+using Relatude.DB.Voice;
 using Relatude.DB.Translation;
 using System.Globalization;
 using System.Text.Json;
@@ -10,7 +11,7 @@ using System.Text.Json;
 namespace Relatude.DB.NodeServer.UI;
 
 /// <summary>
-/// The Imaging, FileToText, Translation and IP lookup test panels of the Relatude Services page: real calls to the
+/// The Imaging, FileToText, Translation, Voice and IP lookup test panels of the Relatude Services page: real calls to the
 /// hosted services with this installation's own API key, so whoever set up the license can see them work
 /// before any code depends on them. Like the SMS and AI tests they are the services, not a database:
 /// no database's settings are read beyond the address the page sends, and every call is charged to the
@@ -19,7 +20,7 @@ namespace Relatude.DB.NodeServer.UI;
 ///
 /// <para>What the services offer and what they cost are commands, since they are small JSON and cost
 /// nothing, and so are the Translation calls, which carry nothing but text. The Imaging and FileToText
-/// calls carry images and files both ways, so they are two routes of their own taking a multipart form -
+/// calls carry images and files both ways, and a Voice call brings sound back, so they are routes of their own taking a multipart form -
 /// the files as files, the rest as fields - rather than base64 in a command. An image comes back as the PNG itself with what it cost in headers, as the service sends
 /// it; everything else as JSON. A refusal is <c>{ error }</c>, worded by the service.</para>
 /// </summary>
@@ -32,6 +33,9 @@ sealed class UIServiceTests(RelatudeDBServer server) {
 
     /// <summary>The key of the credit account the Relatude Translation service charges every call to.</summary>
     internal const string TranslationAccountKey = "translation";
+
+    /// <summary>The key of the credit account the Relatude Voice service charges every call to.</summary>
+    internal const string VoiceAccountKey = "voice";
 
     /// <summary>The feature a license needs for the Relatude IP lookup service, which charges nothing.</summary>
     internal const string IPLookupFeatureKey = "iplookup";
@@ -56,6 +60,15 @@ sealed class UIServiceTests(RelatudeDBServer server) {
             return await provider.GetLanguagesAsync(ctx.Http.RequestAborted);
         });
         commands.Register("license.translationTest", async ctx => await translationTestAsync(ctx.Payload<TranslationTestPayload>(), ctx.Http.RequestAborted));
+        commands.Register("license.voices", async ctx => {
+            using var provider = voiceProvider(ctx.Payload<ServicePayload>().ServiceUrl);
+            var offer = await provider.GetVoicesAsync(ctx.Http.RequestAborted);
+            return new {
+                Voices = offer.Voices.Select(v => new { v.Id, v.Name, v.Language, v.LanguageName, v.Gender, Hd = v.Quality == SpeechQuality.Hd, v.MoreLanguages, v.Default, v.TakesSpeed, v.Chosen,
+                    CharsPerCredit = v.CharsPerCredit ?? (v.Quality == SpeechQuality.Hd ? offer.HdCharsPerCredit : offer.CharsPerCredit) }),
+                offer.Aliases, offer.CharsPerCredit, offer.HdCharsPerCredit, offer.CachedCharsPerCredit, offer.MaxTextChars, offer.MinSpeed, offer.MaxSpeed,
+            };
+        });
         // the bot check as a page carries it - the script under this server's info path, or
         // the same written into the page, with the scripts as the service hands them out - and the
         // address and user agent this server sees the browser by, which code logging the request looks up
@@ -73,6 +86,7 @@ sealed class UIServiceTests(RelatudeDBServer server) {
     internal void Map(WebApplication app, string path) {
         app.MapPost(path + "imaging-test", (Delegate)imagingTestAsync);
         app.MapPost(path + "filetotext-test", (Delegate)fileToTextTestAsync);
+        app.MapPost(path + "voice-test", (Delegate)voiceTestAsync);
     }
 
     sealed record ServicePayload(string? ServiceUrl);
@@ -105,6 +119,9 @@ sealed class UIServiceTests(RelatudeDBServer server) {
     RelatudeServicesTranslationProvider translationProvider(string? serviceUrl) =>
         new(new TranslationProviderSettings { ServiceUrl = string.IsNullOrWhiteSpace(serviceUrl) ? null : serviceUrl.Trim() }, () => server.Settings.ApiKey);
 
+    RelatudeServicesVoiceProvider voiceProvider(string? serviceUrl) =>
+        new(new VoiceProviderSettings { ServiceUrl = string.IsNullOrWhiteSpace(serviceUrl) ? null : serviceUrl.Trim() }, () => server.Settings.ApiKey);
+
     RelatudeServicesIPLookupProvider ipLookupProvider(string? serviceUrl) =>
         new(new IPLookupProviderSettings { ServiceUrl = string.IsNullOrWhiteSpace(serviceUrl) ? null : serviceUrl.Trim() }, () => server.Settings.ApiKey, () => server.Settings.InfoUrlPath);
 
@@ -130,6 +147,13 @@ sealed class UIServiceTests(RelatudeDBServer server) {
     internal static string? ConfiguredTranslationUrl(RelatudeDBServer server) => server.GetContainers()
         .Select(c => c.Settings.TranslationSettings)
         .Where(s => s != null && (string.IsNullOrWhiteSpace(s.TypeName) || RelatudeServicesTranslationProvider.IsProviderName(s.TypeName)))
+        .Select(s => s!.ServiceUrl)
+        .FirstOrDefault(url => !string.IsNullOrWhiteSpace(url));
+
+    /// <summary>The Voice address a database here is set up with; see <see cref="ConfiguredImagingUrl"/>.</summary>
+    internal static string? ConfiguredVoiceUrl(RelatudeDBServer server) => server.GetContainers()
+        .Select(c => c.Settings.VoiceSettings)
+        .Where(s => s != null && (string.IsNullOrWhiteSpace(s.TypeName) || RelatudeServicesVoiceProvider.IsProviderName(s.TypeName)))
         .Select(s => s!.ServiceUrl)
         .FirstOrDefault(url => !string.IsNullOrWhiteSpace(url));
 
@@ -287,6 +311,42 @@ sealed class UIServiceTests(RelatudeDBServer server) {
                 return await provider.DetectLanguagesAsync(texts.Select(t => t.Text!).ToArray(), payload.Fresh, cancellationToken);
             default:
                 throw new ArgumentException("There is no translation operation called '" + payload.Operation + "'. ");
+        }
+    }
+
+    /// <summary>
+    /// A text read aloud by the Voice service. The form's fields are text, voice or language, quality ("hd"),
+    /// format ("wav"), speed and fresh; the answer is the sound, with what it cost and who read it in headers.
+    /// </summary>
+    async Task<IResult> voiceTestAsync(HttpContext ctx) {
+        try {
+            var form = await readFormAsync(ctx);
+            var words = text(form, "text") ?? throw new ArgumentException("Write a text to read aloud. ");
+            var speed = text(form, "speed");
+            var options = new SpeechOptions {
+                Voice = text(form, "voice"),
+                Language = text(form, "language"),
+                Quality = text(form, "quality") == "hd" ? SpeechQuality.Hd : SpeechQuality.Standard,
+                Format = text(form, "format") == "wav" ? SpeechFormat.Wav : SpeechFormat.Mp3,
+                Speed = speed == null ? 1
+                    : double.TryParse(speed, NumberStyles.Float, CultureInfo.InvariantCulture, out var given) ? given
+                    : throw new ArgumentException("The speed is a number, 1 being the voice's own. "),
+            };
+            await requireAccountAsync(VoiceAccountKey, "Relatude Voice service", ctx.RequestAborted);
+            using var provider = voiceProvider(text(form, "serviceUrl"));
+            var spoken = await provider.SpeakAsync(words, options, flag(form, "fresh"), ctx.RequestAborted);
+            var headers = ctx.Response.Headers;
+            headers["X-Credits"] = spoken.Credits.ToString(CultureInfo.InvariantCulture);
+            headers["X-Credits-Left"] = spoken.CreditsLeft.ToString(CultureInfo.InvariantCulture);
+            headers["X-Cache"] = spoken.Cached ? "hit" : "miss";
+            headers["X-Voice"] = spoken.Voice;
+            headers["X-Language"] = spoken.Language;
+            headers["X-Characters"] = spoken.Characters.ToString(CultureInfo.InvariantCulture);
+            headers["X-Duration-Ms"] = ((long)spoken.Duration.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+            headers.CacheControl = "no-store";
+            return Results.File(spoken.Bytes, spoken.MediaType);
+        } catch (Exception error) when (!ctx.RequestAborted.IsCancellationRequested) {
+            return refused(error);
         }
     }
 

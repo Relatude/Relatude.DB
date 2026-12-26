@@ -15549,6 +15549,24 @@ body.pg-resizing {
   gap: 6px 18px;
 }
 
+.license-speech {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 460px);
+}
+
+.license-speech-voice {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.license-speech audio {
+  width: 100%;
+  margin: 10px 0;
+}
+
 /* each text beside what came back for it, ruled off from the next */
 .license-translations {
   display: flex;

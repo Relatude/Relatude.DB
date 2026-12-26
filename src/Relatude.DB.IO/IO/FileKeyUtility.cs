@@ -251,6 +251,10 @@ public static class FileKeyUtility {
     /// </summary>
     public static string[] GetServiceCacheFileKey(string service, string? owner = null)
         => [indexStoreFolderPattern, "native." + service + (owner == null ? "" : "." + owner) + ".cache.bin"];
+    /// <summary>The folder the files a service made are kept in on this machine (voice), beside the answer caches and named by the database as they are.</summary>
+    public static string[] GetServiceFileCacheFolderKey(string service, string? owner = null)
+        => [indexStoreFolderPattern, service + (owner == null ? "" : "." + owner) + serviceFileCacheFolderSuffix];
+    const string serviceFileCacheFolderSuffix = ".cache";
     public static string IndexStoreFolderKey => indexStoreFolderPattern;
 
     public static string[] CriticalErrorLogFileKey => criticalErrorLogFilePattern;
@@ -612,6 +616,7 @@ public static class FileKeyUtility {
             ModelSourcesFolderName => "Data model files",
             var s when s.MatchesWildcard(indexStoreFolderPattern) => "Indexes",
             indexEngineNativeKvFolder => "Native index engine",
+            var s when s.EndsWith(serviceFileCacheFolderSuffix) => "Service file cache",
             _ => "-",
         };
     }

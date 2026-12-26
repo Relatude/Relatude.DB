@@ -6,6 +6,7 @@ using Relatude.DB.FileToText;
 using Relatude.DB.Imaging;
 using Relatude.DB.IPLookup;
 using Relatude.DB.SMS;
+using Relatude.DB.Voice;
 using Relatude.DB.Translation;
 
 namespace Relatude.DB.NodeServer.Settings;
@@ -281,9 +282,9 @@ public static class SettingsCatalog {
     };
 
     /// <summary>
-    /// What the imaging, file-to-text, translation and IP lookup provider types hold when they mean the hosted
+    /// What the imaging, file-to-text, translation, voice and IP lookup provider types hold when they mean the hosted
     /// Relatude service: nothing, or one of the service's two names - the ones <c>LateBindings.CreateImagingProvider</c>,
-    /// <c>CreateFileToTextProvider</c>, <c>CreateTranslationProvider</c> and <c>CreateIPLookupProvider</c> build the service for. The API key only a custom provider
+    /// <c>CreateFileToTextProvider</c>, <c>CreateTranslationProvider</c>, <c>CreateVoiceProvider</c> and <c>CreateIPLookupProvider</c> build the service for. The API key only a custom provider
     /// uses is hidden for exactly these; SettingsCatalogTests checks the two stay in step.
     /// </summary>
     static SettingVisibility relatudeImagingService() => new() {
@@ -297,6 +298,10 @@ public static class SettingsCatalog {
     static SettingVisibility relatudeTranslationService() => new() {
         Path = "TranslationSettings.TypeName",
         Values = ["", RelatudeServicesTranslationProvider.ShortName, nameof(RelatudeServicesTranslationProvider)],
+    };
+    static SettingVisibility relatudeVoiceService() => new() {
+        Path = "VoiceSettings.TypeName",
+        Values = ["", RelatudeServicesVoiceProvider.ShortName, nameof(RelatudeServicesVoiceProvider)],
     };
     static SettingVisibility relatudeIPLookupService() => new() {
         Path = "IPLookupSettings.TypeName",
@@ -1388,6 +1393,37 @@ public static class SettingsCatalog {
                         new() {
                             Path = "TranslationSettings.CacheType", Label = "Answer cache",
                             Help = "Keeps every text translated, and every language found, on this server, text by text, so a label or a product name is translated, and paid for, once. Native keeps them in a file beside the AI embedding cache for 90 days; Memory only until the database is closed; None asks the service every time.",
+                        },
+                    ],
+                },
+                new() {
+                    Id = "voice",
+                    Title = "Voice",
+                    Help = "Texts read aloud, as MP3 or WAV files, by a voice you choose or the service's own for a language - for your own code, which reaches it as NodeStore.Services.Voice. It is there without any settings, calling the hosted Relatude Voice service with this installation's license, and nothing is charged until code calls it. A sound you serve to visitors belongs in a file property: the cache below keeps only so much, and for 90 days.",
+                    Settings = [
+                        new() {
+                            Path = "VoiceSettings.TypeName", Label = "Provider type", Placeholder = RelatudeServicesVoiceProvider.ShortName,
+                            // the names LateBindings.CreateVoiceProvider knows; SettingsCatalogTests checks they stay in step
+                            Help = "Selects the provider implementation. The Relatude service is the only one built in, and what an empty value means: it calls the hosted Relatude Voice service and charges each call to this installation's license, from its \"voice\" credit account, so it needs no API key here. Anything else is taken as the full type name of a custom provider and resolved when the database opens, so a typo shows up as a start-up error.",
+                            Suggestions = [
+                                new() { Value = RelatudeServicesVoiceProvider.ShortName, Hint = "billed to your Relatude license, no vendor account" },
+                            ],
+                        },
+                        new() {
+                            Path = "VoiceSettings.ServiceUrl", Label = "Service URL", Placeholder = RelatudeServicesVoiceProvider.DefaultServiceUrl,
+                            Help = "Where the service is. Empty is the hosted Relatude Voice service; set it to call a self-hosted or test deployment of the service, or the endpoint a custom provider calls.",
+                        },
+                        new() {
+                            Path = "VoiceSettings.ApiKey", Label = "API key", Secret = true, HiddenWhen = relatudeVoiceService(),
+                            Help = "The key the custom provider sends with. Keep it in appsettings, an environment variable or user secrets rather than the settings file - configuration values are never written back to disk.",
+                        },
+                        new() {
+                            Path = "VoiceSettings.CacheType", Label = "Sound cache",
+                            Help = "Keeps the sound the service made on this server, so the same text in the same voice is read, and paid for, once. Native keeps it as files beside the AI embedding cache for 90 days; Memory only until the database is closed; None asks the service every time.",
+                        },
+                        new() {
+                            Path = "VoiceSettings.CacheMaxSizeInMb", Label = "Sound cache size", Unit = "MB",
+                            Help = "How much sound the Native cache keeps. The least lately used goes first. An hour of MP3 is about 43 MB, an hour of WAV about 170 MB.",
                         },
                     ],
                 },

@@ -214,6 +214,7 @@ internal sealed class SiteRootsPlugin : INodeTransactionPlugin {
     public void OnAfter(NodeKey id, ActionBase action, ResultingOperation resultingOperation) {
         SiteRoots.Registered(Database)?.Refresh(Database);
         InstallationSearchWords.Apply(Database); // the installation's stop words and replacements, where they changed
+        InstallationPronunciations.Apply(Database);
     }
     public void OnAfterError(NodeKey id, ActionBase action, Exception error) { }
     public void OnAfterFileUpload(FileValue fileValue, object node) { }

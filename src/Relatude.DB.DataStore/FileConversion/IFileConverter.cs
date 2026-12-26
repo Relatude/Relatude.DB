@@ -46,6 +46,8 @@ public interface IFileConverter { // just the conversion,  calling local image c
     int ThreadCount { get; set; }
     int CallDelayMs { get; set; }
     void Initialize(FileConversionEngine conversionEngine);
+    /// <summary>Whether it makes voice-overs (<see cref="FileAdjustmentVoiceOver"/>), and nothing else.</summary>
+    bool MakesVoiceOvers => false;
     bool SupportsConversion(FileType inBase, FileFormat inDetailed, FileType outBase, FileFormat outDetailed);
     Task<bool> CancelAsync(Guid key);
     Task<ConversionProgress> DoConvertWork(InputFileSource source, FileConversionInfo info);

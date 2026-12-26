@@ -213,9 +213,10 @@ public static class FileFormatUtil {
     public static bool? AsAttachement(string fileName) => AsAttachement(GetDetailedFormat(fileName));
 }
 public struct FormatPair : IEquatable<FormatPair> {
-    public FormatPair(FileFormat from, FileFormat to) {
+    public FormatPair(FileFormat from, FileFormat to, bool voiceOver = false) {
         From = from;
         To = to;
+        VoiceOver = voiceOver;
     }
     public FormatPair(FileFormat fromAndTo) {
         From = fromAndTo;
@@ -224,10 +225,12 @@ public struct FormatPair : IEquatable<FormatPair> {
 
     public FileFormat From { get; }
     public FileFormat To { get; }
+    /// <summary>A voice-over (FileAdjustmentVoiceOver), which another converter makes than one that converts a sound to the same format.</summary>
+    public bool VoiceOver { get; }
 
     // Strongly-typed equality (no boxing)
     public bool Equals(FormatPair other) {
-        return From.Equals(other.From) && To.Equals(other.To);
+        return From.Equals(other.From) && To.Equals(other.To) && VoiceOver == other.VoiceOver;
     }
 
     // Object override (required)
@@ -237,7 +240,7 @@ public struct FormatPair : IEquatable<FormatPair> {
 
     // Hash code (important for dictionaries, sets, etc.)
     public override int GetHashCode() {
-        return HashCode.Combine(From, To);
+        return HashCode.Combine(From, To, VoiceOver);
     }
 
     // Operator overloads

@@ -8,16 +8,17 @@
   const base = me && me.src ? new URL('.', me.src).pathname.replace(/\/$/, '') : '/relatude.web';
   const QUALITY_KEY = 'relatude.video.quality';
   const SUBTITLES_KEY = 'relatude.video.subtitles';
+  const VOICE_KEY = 'relatude.video.voice';
   const IDLE_AFTER = 2500;
 
   const WORDS = {
-    en: { play: 'Play', pause: 'Pause', mute: 'Mute', unmute: 'Unmute', volume: 'Volume', seek: 'Seek', subtitles: 'Subtitles', off: 'Off', quality: 'Quality', auto: 'Auto', original: 'Original', fullscreen: 'Full screen', exitFullscreen: 'Exit full screen', preparing: 'Preparing…', failed: 'Could not be made', player: 'Video player' },
-    nb: { play: 'Spill av', pause: 'Pause', mute: 'Lyd av', unmute: 'Lyd på', volume: 'Volum', seek: 'Spol', subtitles: 'Undertekster', off: 'Av', quality: 'Kvalitet', auto: 'Automatisk', original: 'Original', fullscreen: 'Fullskjerm', exitFullscreen: 'Avslutt fullskjerm', preparing: 'Forbereder…', failed: 'Kunne ikke lages', player: 'Videospiller' },
-    sv: { play: 'Spela', pause: 'Pausa', mute: 'Ljud av', unmute: 'Ljud på', volume: 'Volym', seek: 'Spola', subtitles: 'Undertexter', off: 'Av', quality: 'Kvalitet', auto: 'Automatisk', original: 'Original', fullscreen: 'Helskärm', exitFullscreen: 'Avsluta helskärm', preparing: 'Förbereder…', failed: 'Kunde inte skapas', player: 'Videospelare' },
-    da: { play: 'Afspil', pause: 'Pause', mute: 'Lyd fra', unmute: 'Lyd til', volume: 'Lydstyrke', seek: 'Spol', subtitles: 'Undertekster', off: 'Fra', quality: 'Kvalitet', auto: 'Automatisk', original: 'Original', fullscreen: 'Fuld skærm', exitFullscreen: 'Afslut fuld skærm', preparing: 'Forbereder…', failed: 'Kunne ikke laves', player: 'Videoafspiller' },
-    de: { play: 'Abspielen', pause: 'Pause', mute: 'Stumm', unmute: 'Ton an', volume: 'Lautstärke', seek: 'Spulen', subtitles: 'Untertitel', off: 'Aus', quality: 'Qualität', auto: 'Automatisch', original: 'Original', fullscreen: 'Vollbild', exitFullscreen: 'Vollbild beenden', preparing: 'Wird vorbereitet…', failed: 'Konnte nicht erstellt werden', player: 'Videoplayer' },
-    fr: { play: 'Lire', pause: 'Pause', mute: 'Couper le son', unmute: 'Activer le son', volume: 'Volume', seek: 'Avancer', subtitles: 'Sous-titres', off: 'Désactivés', quality: 'Qualité', auto: 'Automatique', original: 'Originale', fullscreen: 'Plein écran', exitFullscreen: 'Quitter le plein écran', preparing: 'Préparation…', failed: 'Impossible à créer', player: 'Lecteur vidéo' },
-    es: { play: 'Reproducir', pause: 'Pausa', mute: 'Silenciar', unmute: 'Activar sonido', volume: 'Volumen', seek: 'Buscar', subtitles: 'Subtítulos', off: 'Desactivados', quality: 'Calidad', auto: 'Automática', original: 'Original', fullscreen: 'Pantalla completa', exitFullscreen: 'Salir de pantalla completa', preparing: 'Preparando…', failed: 'No se pudo crear', player: 'Reproductor de vídeo' },
+    en: { play: 'Play', pause: 'Pause', mute: 'Mute', unmute: 'Unmute', volume: 'Volume', seek: 'Seek', subtitles: 'Subtitles', voice: 'Audio language', off: 'Off', quality: 'Quality', auto: 'Auto', original: 'Original', fullscreen: 'Full screen', exitFullscreen: 'Exit full screen', preparing: 'Preparing…', failed: 'Could not be made', player: 'Video player' },
+    nb: { play: 'Spill av', pause: 'Pause', mute: 'Lyd av', unmute: 'Lyd på', volume: 'Volum', seek: 'Spol', subtitles: 'Undertekster', voice: 'Lydspråk', off: 'Av', quality: 'Kvalitet', auto: 'Automatisk', original: 'Original', fullscreen: 'Fullskjerm', exitFullscreen: 'Avslutt fullskjerm', preparing: 'Forbereder…', failed: 'Kunne ikke lages', player: 'Videospiller' },
+    sv: { play: 'Spela', pause: 'Pausa', mute: 'Ljud av', unmute: 'Ljud på', volume: 'Volym', seek: 'Spola', subtitles: 'Undertexter', voice: 'Ljudspråk', off: 'Av', quality: 'Kvalitet', auto: 'Automatisk', original: 'Original', fullscreen: 'Helskärm', exitFullscreen: 'Avsluta helskärm', preparing: 'Förbereder…', failed: 'Kunde inte skapas', player: 'Videospelare' },
+    da: { play: 'Afspil', pause: 'Pause', mute: 'Lyd fra', unmute: 'Lyd til', volume: 'Lydstyrke', seek: 'Spol', subtitles: 'Undertekster', voice: 'Lydsprog', off: 'Fra', quality: 'Kvalitet', auto: 'Automatisk', original: 'Original', fullscreen: 'Fuld skærm', exitFullscreen: 'Afslut fuld skærm', preparing: 'Forbereder…', failed: 'Kunne ikke laves', player: 'Videoafspiller' },
+    de: { play: 'Abspielen', pause: 'Pause', mute: 'Stumm', unmute: 'Ton an', volume: 'Lautstärke', seek: 'Spulen', subtitles: 'Untertitel', voice: 'Audiosprache', off: 'Aus', quality: 'Qualität', auto: 'Automatisch', original: 'Original', fullscreen: 'Vollbild', exitFullscreen: 'Vollbild beenden', preparing: 'Wird vorbereitet…', failed: 'Konnte nicht erstellt werden', player: 'Videoplayer' },
+    fr: { play: 'Lire', pause: 'Pause', mute: 'Couper le son', unmute: 'Activer le son', volume: 'Volume', seek: 'Avancer', subtitles: 'Sous-titres', voice: 'Langue audio', off: 'Désactivés', quality: 'Qualité', auto: 'Automatique', original: 'Originale', fullscreen: 'Plein écran', exitFullscreen: 'Quitter le plein écran', preparing: 'Préparation…', failed: 'Impossible à créer', player: 'Lecteur vidéo' },
+    es: { play: 'Reproducir', pause: 'Pausa', mute: 'Silenciar', unmute: 'Activar sonido', volume: 'Volumen', seek: 'Buscar', subtitles: 'Subtítulos', voice: 'Idioma del audio', off: 'Desactivados', quality: 'Calidad', auto: 'Automática', original: 'Original', fullscreen: 'Pantalla completa', exitFullscreen: 'Salir de pantalla completa', preparing: 'Preparando…', failed: 'No se pudo crear', player: 'Reproductor de vídeo' },
   };
   WORDS.no = WORDS.nn = WORDS.nb;
   const pageLanguage = () => (document.documentElement.lang || 'en').toLowerCase().split('-')[0];
@@ -119,6 +120,47 @@
     return frames[low];
   }
 
+  /**
+   * Keeps a sound with the video it is heard in place of: plays, pauses, seeks and goes at its speed. `sounding` is told
+   * once the sound can be heard, so the video is silenced only then, and when it no longer can. Returns what ends it.
+   */
+  function followVideo(video, sound, sounding) {
+    const near = 0.06, far = 0.35;
+    let heard = false;
+    const tell = on => { if (heard !== on) sounding(heard = on); };
+    const play = () => {
+      if (video.paused || video.ended || video.seeking || sound.readyState < 3) return;
+      if (Math.abs(sound.currentTime - video.currentTime) > near) sound.currentTime = video.currentTime;
+      sound.playbackRate = video.playbackRate;
+      tell(true);
+      Promise.resolve(sound.play()).catch(e => { if (!e || e.name !== 'AbortError') tell(false); });
+    };
+    const pause = () => sound.pause();
+    // a small drift is made up for by the speed, a large one by a jump
+    const keepUp = () => {
+      if (sound.paused || video.paused || video.seeking) return;
+      const ahead = sound.currentTime - video.currentTime, off = Math.abs(ahead);
+      if (off > far) sound.currentTime = video.currentTime;
+      sound.playbackRate = video.playbackRate * (off <= near || off > far ? 1 : ahead > 0 ? 0.96 : 1.04);
+    };
+    const failed = () => { pause(); tell(false); };
+    // a sound can play again after every seek too, those made here among them
+    const ready = () => { tell(true); if (sound.paused) play(); };
+    const all = [
+      [video, 'playing', play], [video, 'seeked', play], [video, 'pause', pause], [video, 'waiting', pause], [video, 'seeking', pause],
+      [video, 'ended', pause], [video, 'emptied', pause], [video, 'ratechange', keepUp], [sound, 'canplay', ready], [sound, 'error', failed],
+    ];
+    for (const [on, event, act] of all) on.addEventListener(event, act);
+    const timer = setInterval(keepUp, 500);
+    if (sound.readyState >= 3) ready();
+    return () => {
+      for (const [on, event, act] of all) on.removeEventListener(event, act);
+      clearInterval(timer);
+      pause();
+      tell(false);
+    };
+  }
+
   /** Seconds as m:ss, or h:mm:ss for an hour and more. */
   function clock(seconds) {
     if (!isFinite(seconds) || seconds < 0) seconds = 0;
@@ -138,6 +180,7 @@
     volume: '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/>',
     muted: '<path d="M3 9v6h4l5 5V4L7 9H3zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z"/>',
     cc: '<path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1z"/>',
+    voice: '<path d="M9 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5zM9 13.5c-3.9 0-7 2.1-7 4.8V20h14v-1.7c0-2.7-3.1-4.8-7-4.8zM15.2 4.6l-1 1.7a3.6 3.6 0 0 1 0 3l1 1.7a5.7 5.7 0 0 0 0-6.4zM18.6 2.4l-1 1.7a7.7 7.7 0 0 1 0 7.4l1 1.7a9.9 9.9 0 0 0 0-10.8z"/>',
     gear: '<path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3.3h-4l-.3 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/>',
     full: '<path d="M5 5h5v2H7v3H5zm9 0h5v5h-2V7h-3zM5 14h2v3h3v2H5zm12 3v-3h2v5h-5v-2z"/>',
     exit: '<path d="M8 5h2v5H5V8h3zm6 0h2v3h3v2h-5zM5 14h5v5H8v-3H5zm9 0h5v2h-3v3h-2z"/>',
@@ -216,7 +259,9 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
     disconnectedCallback() {
       clearTimeout(this._idle);
       clearTimeout(this._poll);
+      clearTimeout(this._voicePoll);
       clearTimeout(this._settle);
+      if (this._unfollow) this._unfollow();
       this._dropFrames();
     }
 
@@ -278,6 +323,7 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
         + '<button class="mute" aria-label="' + t.mute + '">' + icon('volume') + '</button>'
         + '<input class="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="' + t.volume + '">'
         + '<button class="cc" aria-label="' + t.subtitles + '" aria-haspopup="menu" hidden>' + icon('cc') + '</button>'
+        + '<button class="vo" aria-label="' + t.voice + '" aria-haspopup="menu" hidden>' + icon('voice') + '</button>'
         + '<button class="hd" aria-label="' + t.quality + '" aria-haspopup="menu">' + icon('gear') + '</button>'
         + '<button class="fs" aria-label="' + t.fullscreen + '">' + icon('full') + '</button>'
         + '</div><div class="menu" role="menu" hidden></div></div>';
@@ -311,6 +357,15 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
         if (pick) this._showSubtitles(pick.code);
       }
 
+      // its sound in another language, where that is made
+      this._voice = 'original';
+      const track = this._track = document.createElement('audio');
+      track.preload = 'auto';
+      track.addEventListener('volumechange', () => this._update());
+      $('.vo').hidden = !this._voices().length;
+      const spokenLast = this._voices().find(l => l.voice.url && l.code === stored(VOICE_KEY));
+      if (spokenLast) this._setVoice(spokenLast.code);
+
       // events
       const toggle = () => v.paused ? this._play() : v.pause();
       $('.big').addEventListener('click', toggle);
@@ -323,9 +378,10 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
       v.addEventListener('progress', () => this._tick());
       v.addEventListener('loadedmetadata', () => this._tick());
       v.addEventListener('volumechange', () => this._update());
-      $('.mute').addEventListener('click', () => { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; });
-      $('.vol').addEventListener('input', e => { v.volume = +e.target.value; v.muted = v.volume === 0; });
+      $('.mute').addEventListener('click', () => { const s = this._heard(); s.muted = !s.muted; if (!s.muted && s.volume === 0) s.volume = 0.5; });
+      $('.vol').addEventListener('input', e => { const s = this._heard(); s.volume = +e.target.value; s.muted = s.volume === 0; });
       $('.cc').addEventListener('click', e => this._openMenu('subtitles', e.currentTarget));
+      $('.vo').addEventListener('click', e => this._openMenu('voice', e.currentTarget));
       $('.hd').addEventListener('click', e => this._openMenu('quality', e.currentTarget));
       $('.fs').addEventListener('click', () => this._fullscreen());
       document.addEventListener('fullscreenchange', () => this._update());
@@ -408,7 +464,7 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
       box.addEventListener('pointerleave', () => { if (!v.paused && this._menu.hidden) box.classList.add('idle'); });
       this.addEventListener('keydown', e => this._key(e, awake));
       this._root.addEventListener('pointerdown', e => {
-        if (!this._menu.hidden && !this._menu.contains(e.target) && !e.target.closest('.cc,.hd')) this._closeMenu();
+        if (!this._menu.hidden && !this._menu.contains(e.target) && !e.target.closest('.cc,.vo,.hd')) this._closeMenu();
       });
 
       if (this.hasAttribute('autoplay')) {
@@ -423,6 +479,57 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
       if (d.subtitles) list.push({ code: d.subtitles.language, label: d.subtitles.label, url: d.subtitles.url, spoken: true });
       for (const l of d.languages || []) list.push({ code: l.code, label: l.label, url: l.url });
       return list;
+    }
+
+    /** The languages it can be heard in besides the one spoken. */
+    _voices() { return (this._data.languages || []).filter(l => l.voice); }
+
+    /** What is heard: the video, or the sound in its place. The other one is silent. */
+    _heard() { return this._voiced ? this._track : this._video; }
+
+    _setVoice(code) {
+      const v = this._video, track = this._track, lang = this._voices().find(l => l.code === code);
+      if (this._unfollow) { this._unfollow(); this._unfollow = null; }
+      this._voice = lang ? code : 'original';
+      store(VOICE_KEY, this._voice);
+      if (lang && lang.voice.url) {
+        if (track.getAttribute('src') !== lang.voice.url) track.src = lang.voice.url;
+        this._unfollow = followVideo(v, track, on => {
+          const from = on ? v : track, to = on ? track : v;
+          to.volume = from.volume;
+          to.muted = from.muted;
+          this._voiced = on;
+          if (on) v.muted = true;
+          this._update();
+        });
+      } else if (lang) {
+        this._prepareVoice(lang);
+      }
+      this._update();
+    }
+
+    // asks the server to make the sound in that language, and asks again until it is made
+    _prepareVoice(lang) {
+      const key = 'voice ' + lang.code;
+      if (this._pending[key] && this._pending[key] !== 'failed') return;
+      this._pending[key] = 'working';
+      const failed = () => { this._pending[key] = 'failed'; if (this._voice === lang.code) this._voice = 'original'; this._update(); };
+      const ask = () => fetch(base + '/video/voice?src=' + encodeURIComponent(this.getAttribute('src') || this._data.original.url) + '&language=' + encodeURIComponent(lang.code),
+        { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(r => r.json())
+        .then(answer => {
+          if (answer.state === 'ready' && answer.url) {
+            delete this._pending[key];
+            lang.voice.url = answer.url;
+            if (this._voice === lang.code) this._setVoice(lang.code);
+          } else if (answer.state === 'working') {
+            this._pending[key] = answer.percent > 0 ? answer.percent + '%' : 'working';
+            this._voicePoll = setTimeout(ask, 2000);
+          } else failed();
+          this._renderMenu();
+        })
+        .catch(() => { failed(); this._renderMenu(); });
+      ask();
     }
 
     _sourceFor(choice) {
@@ -532,12 +639,18 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
           const state = this._pending[l.code];
           items.push({ value: l.code, label: l.label, checked: this._subtitle === l.code, note: state === 'working' ? t.preparing : state === 'failed' ? t.failed : '' });
         }
+      } else if (this._menuKind === 'voice') {
+        items.push({ value: 'original', label: this._data.subtitles.label, checked: this._voice === 'original', note: t.original });
+        for (const l of this._voices()) {
+          const state = this._pending['voice ' + l.code];
+          items.push({ value: l.code, label: l.label, checked: this._voice === l.code, note: !state ? '' : state === 'failed' ? t.failed : t.preparing + (state === 'working' ? '' : ' ' + state) });
+        }
       } else {
         items.push({ value: 'auto', label: t.auto, checked: this._quality === 'auto' });
         for (const q of (this._data.qualities || []).filter(q => q.ready).sort((a, b) => b.height - a.height)) items.push({ value: String(q.height), label: q.label, checked: this._quality === String(q.height) });
         items.push({ value: 'original', label: t.original, checked: this._quality === 'original' });
       }
-      menu.innerHTML = '<h3>' + (this._menuKind === 'subtitles' ? t.subtitles : t.quality) + '</h3>';
+      menu.innerHTML = '<h3>' + (this._menuKind === 'subtitles' ? t.subtitles : this._menuKind === 'voice' ? t.voice : t.quality) + '</h3>';
       for (const item of items) {
         const b = document.createElement('button');
         b.setAttribute('role', 'menuitemradio');
@@ -546,6 +659,7 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
         if (item.note) { const small = document.createElement('small'); small.textContent = item.note; b.appendChild(small); }
         b.addEventListener('click', () => {
           if (this._menuKind === 'subtitles') this._showSubtitles(item.value);
+          else if (this._menuKind === 'voice') this._setVoice(item.value);
           else this._setQuality(item.value);
           this._renderMenu();
         });
@@ -561,7 +675,7 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
 
     _key(e, awake) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const v = this._video, path = e.composedPath();
+      const v = this._video, s = this._heard(), path = e.composedPath();
       const inMenu = !this._menu.hidden && path.includes(this._menu);
       if (e.key === 'Escape' && !this._menu.hidden) { e.preventDefault(); this._closeMenu(); return; }
       if (inMenu) {
@@ -582,11 +696,11 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
         case 'k': case 'K': v.paused ? this._play() : v.pause(); break;
         case 'ArrowLeft': if (onVolume) handled = false; else v.currentTime = Math.max(0, v.currentTime - 5); break;
         case 'ArrowRight': if (onVolume) handled = false; else v.currentTime = Math.min(v.duration || 0, v.currentTime + 5); break;
-        case 'ArrowUp': if (onVolume) handled = false; else { v.volume = Math.min(1, v.volume + 0.1); v.muted = false; } break;
-        case 'ArrowDown': if (onVolume) handled = false; else v.volume = Math.max(0, v.volume - 0.1); break;
+        case 'ArrowUp': if (onVolume) handled = false; else { s.volume = Math.min(1, s.volume + 0.1); s.muted = false; } break;
+        case 'ArrowDown': if (onVolume) handled = false; else s.volume = Math.max(0, s.volume - 0.1); break;
         case 'Home': if (onSlider) v.currentTime = 0; else handled = false; break;
         case 'End': if (onSlider && isFinite(v.duration)) v.currentTime = v.duration; else handled = false; break;
-        case 'm': case 'M': v.muted = !v.muted; break;
+        case 'm': case 'M': s.muted = !s.muted; break;
         case 'c': case 'C': this._toggleSubtitles(); break;
         case 'f': case 'F': this._fullscreen(); break;
         default: handled = false;
@@ -637,10 +751,11 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
       const play = $('.play');
       play.innerHTML = icon(v.paused ? 'play' : 'pause');
       play.setAttribute('aria-label', v.paused ? t.play : t.pause);
-      const mute = $('.mute');
-      mute.innerHTML = icon(v.muted || v.volume === 0 ? 'muted' : 'volume');
-      mute.setAttribute('aria-label', v.muted ? t.unmute : t.mute);
-      $('.vol').value = v.muted ? 0 : v.volume;
+      const mute = $('.mute'), sound = this._heard();
+      mute.innerHTML = icon(sound.muted || sound.volume === 0 ? 'muted' : 'volume');
+      mute.setAttribute('aria-label', sound.muted ? t.unmute : t.mute);
+      $('.vol').value = sound.muted ? 0 : sound.volume;
+      $('.vo').classList.toggle('on', this._voice !== 'original');
       $('.cc').classList.toggle('on', this._subtitle !== 'off');
       $('.cc').setAttribute('aria-pressed', this._subtitle !== 'off' ? 'true' : 'false');
       const full = document.fullscreenElement === this, fs = $('.fs');
@@ -650,6 +765,6 @@ input[type=range]{width:70px;accent-color:var(--relatude-video-accent,#3b82f6)}
     }
   }
 
-  RelatudeVideo.core = { parseTime, parseVtt, cueText, chooseQuality, clock, readFrames, frameAt };
+  RelatudeVideo.core = { parseTime, parseVtt, cueText, chooseQuality, clock, readFrames, frameAt, followVideo };
   customElements.define('relatude-video', RelatudeVideo);
 })();

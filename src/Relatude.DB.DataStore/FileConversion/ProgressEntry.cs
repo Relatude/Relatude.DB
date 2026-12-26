@@ -47,6 +47,7 @@ public class FileConversion {
         FileName = entry.FileInfo.FileName;
         FromFormat = entry.FileInfo.FromFormat;
         ToFormat = entry.FileInfo.ToFormat;
+        Formats = entry.FileInfo.Formats;
         FromType = FileFormatUtil.GetFileType(entry.FileInfo.FromFormat);
         ToType = FileFormatUtil.GetFileType(entry.FileInfo.ToFormat);
         Property = entry.FileInfo.IdWithAdjustment.PropertyPath;
@@ -64,6 +65,7 @@ public class FileConversion {
     public DateTime? Started { get; set; } = null;
     public FileFormat FromFormat { get; } = FileFormat.Unknown;
     public FileFormat ToFormat { get; } = FileFormat.Unknown;
+    internal FormatPair Formats { get; }
     public FileType FromType { get; } = FileType.Unknown;
     public FileType ToType { get; } = FileType.Unknown;
     public PropertyPath? Property { get; } = null;

@@ -1,6 +1,7 @@
 using Relatude.DB.Common;
 using Relatude.DB.Nodes;
 using Relatude.DB.NodeServer;
+using Relatude.DB.Voice;
 using Relatude.DB.Web.Models;
 
 namespace Relatude.DB.Web;
@@ -48,10 +49,20 @@ public static class InstallationSearchWords {
     }
 }
 
-/// <summary>Has every database with an installation search by its words from the open on.</summary>
+/// <summary>How a voice says words, as the installation node has them (<see cref="IInstallation.Pronunciations"/>): given to the database when it is written and when the database opens.</summary>
+public static class InstallationPronunciations {
+    public static Pronunciation[] Read(NodeStore db) => Pronunciations.Parse(InstallationSearchWords.Node(db)?.Pronunciations);
+
+    public static void Apply(NodeStore db) {
+        if (db.Services.HasVoice) db.Services.VoicePronunciations = Read(db);
+    }
+}
+
+/// <summary>Has every database with an installation search, and speak, by its words from the open on.</summary>
 internal sealed class SearchWordsOpenHandler : IStoreOpenHandler {
     public Task OpenedAsync(NodeStore store) {
         InstallationSearchWords.Apply(store);
+        InstallationPronunciations.Apply(store);
         return Task.CompletedTask;
     }
 }

@@ -10,6 +10,7 @@ using Relatude.DB.Imaging;
 using Relatude.DB.IPLookup;
 using Relatude.DB.SMS;
 using Relatude.DB.Tasks;
+using Relatude.DB.Voice;
 using Relatude.DB.Translation;
 using System.Reflection;
 
@@ -181,6 +182,18 @@ public static class LateBindings {
             return new RelatudeServicesTranslationProvider(translationSettings, licenseApiKey);
         }
         return create<ITranslationProvider>(translationSettings.TypeName, null, null, [translationSettings]);
+    }
+    /// <summary>
+    /// The provider a database reads texts aloud with: the hosted Relatude service, which is also what no
+    /// settings and an empty type name mean, for the same reasons as <see cref="CreateImagingProvider"/>, or
+    /// a custom provider by its full type name, constructed with the settings.
+    /// </summary>
+    public static IVoiceProvider CreateVoiceProvider(VoiceProviderSettings? voiceSettings, Func<string?>? licenseApiKey = null) {
+        voiceSettings ??= new();
+        if (string.IsNullOrWhiteSpace(voiceSettings.TypeName) || RelatudeServicesVoiceProvider.IsProviderName(voiceSettings.TypeName)) {
+            return new RelatudeServicesVoiceProvider(voiceSettings, licenseApiKey);
+        }
+        return create<IVoiceProvider>(voiceSettings.TypeName, null, null, [voiceSettings]);
     }
     /// <summary>
     /// The provider a database looks up addresses and user agents with. One implementation so

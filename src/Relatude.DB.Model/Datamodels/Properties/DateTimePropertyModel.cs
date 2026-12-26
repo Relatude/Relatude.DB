@@ -25,8 +25,7 @@ public class DateTimePropertyModel : PropertyModel, IPropertyModelUniqueContrain
         //if (value is double) return (int)value;
         //if (value is float) return (int)value;
         if (value is string sv) {
-            if (DateTime.TryParse(sv, CultureInfo.InvariantCulture, out var v)) {
-                if (v.Kind != DateTimeKind.Utc) return DateTime.SpecifyKind(v, DateTimeKind.Utc);
+            if (DateTime.TryParse(sv, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var v)) {
                 return v;
             } else if (long.TryParse(sv, CultureInfo.InvariantCulture, out var lv)) {
                 return new DateTime(lv, DateTimeKind.Utc);

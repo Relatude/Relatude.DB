@@ -15,6 +15,7 @@ using Relatude.DB.Query;
 using Relatude.DB.SMS;
 using Relatude.DB.Tasks;
 using Relatude.DB.Transactions;
+using Relatude.DB.Voice;
 using Relatude.DB.Translation;
 using Relatude.DB.Web;
 using System.Collections.Frozen;
@@ -113,7 +114,7 @@ public class NodeStore : IDisposable {
     /// <summary>
     /// The services the database offers application code beside its data: <see cref="NodeStoreServices.AI"/>,
     /// <see cref="NodeStoreServices.Imaging"/>, <see cref="NodeStoreServices.FileToText"/>,
-    /// <see cref="NodeStoreServices.Translation"/>, <see cref="NodeStoreServices.IPLookup"/>, <see cref="NodeStoreServices.SMS"/>
+    /// <see cref="NodeStoreServices.Translation"/>, <see cref="NodeStoreServices.Voice"/>, <see cref="NodeStoreServices.IPLookup"/>, <see cref="NodeStoreServices.SMS"/>
     /// and <see cref="NodeStoreServices.Email"/>.
     /// <code>var norwegian = await db.Services.Translation.TranslateAsync("Good morning", "nb");</code>
     /// </summary>
@@ -202,12 +203,15 @@ public class NodeStore : IDisposable {
     /// Last, after <paramref name="settings"/>, so a call that gives the others by position is not changed by it.</param>
     /// <param name="aiAnswers">Where AI answers a request asks to keep are kept (<see cref="AIChatRequest.CacheAnswer"/>),
     /// for <see cref="NodeStoreServices.WithAnswerCache"/>. Null on a database without; disposed with this store.</param>
+    /// <param name="voice">What reads texts aloud for this database, for <see cref="NodeStoreServices.Voice"/>. Null on a database without; disposed with this store.</param>
     public NodeStore(IDataStore datastore, ISMSProvider? sms = null, IImagingProvider? imaging = null, IFileToTextProvider? fileToText = null, ITranslationProvider? translation = null,
-        IIPLookupProvider? ipLookup = null, ICustomSettingsSource? settings = null, IEmailProvider? email = null, IServiceAnswerCache? aiAnswers = null) {
+        IIPLookupProvider? ipLookup = null, ICustomSettingsSource? settings = null, IEmailProvider? email = null, IServiceAnswerCache? aiAnswers = null,
+        IVoiceProvider? voice = null) {
         Datastore = datastore;
-        Services = new NodeStoreServices(datastore, sms, imaging, fileToText, translation, ipLookup, email, aiAnswers);
+        Services = new NodeStoreServices(datastore, sms, imaging, fileToText, translation, ipLookup, email, aiAnswers, voice);
         datastore.UseFileAnalysisProviders(imaging, fileToText);
         datastore.UseTranscriptTranslation(translation);
+        datastore.UseVoiceOver(Services.HasVoice ? Services.Voice : null);
         Settings = new NodeStoreSettings(settings);
         _ownsProviders = true;
         var sw = Stopwatch.StartNew();

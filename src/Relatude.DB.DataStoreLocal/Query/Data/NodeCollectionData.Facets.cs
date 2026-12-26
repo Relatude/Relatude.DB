@@ -85,7 +85,7 @@ namespace Relatude.DB.Query.Data {
             if (parallel && counted.Count > 1) Parallel.ForEach(counted, countFacets);
             else foreach (var prop in counted) countFacets(prop);
             foreach (var prop in relevantProps.Skip(counted.Count)) result.Remove(prop.Id);
-            filteredSource = new NodeCollectionData(_db, _ctx, _metrics, innerSet, this._nodeType, _includeBranches);
+            filteredSource = narrowedTo(innerSet);
             if (pageSize.HasValue) {
                 filteredSource = (NodeCollectionData)filteredSource.Page(pageIndex, pageSize.Value);
             }
@@ -104,7 +104,7 @@ namespace Relatude.DB.Query.Data {
                 if (!facets.HasSelected()) continue;
                 innerSet = prop.FilterFacets(facets, innerSet, ctx);
             }
-            return new NodeCollectionData(_db, _ctx, _metrics, innerSet, _nodeType, _includeBranches);
+            return narrowedTo(innerSet);
         }
         // named first, then what the scopes add - the result's own types unless told otherwise - minus the excluded
         IEnumerable<Property> facetProperties(Dictionary<Guid, Facets> givenById, FacetDiscovery discovery, IdSet ids, QueryContext ctx) {

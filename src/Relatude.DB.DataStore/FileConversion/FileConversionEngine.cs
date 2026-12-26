@@ -217,7 +217,8 @@ public class FileConversionEngine : IDisposable {
         }
         if (_conversions.TryGet(key, out var entry)) {
             if (startIfNotFound && firstInQueue) _conversions.MoveFirst(key);
-            progressInfo = entry.ProgressInfo;
+            progressInfo = _conversions.DoingWorkNow(entry) && _fileConverters.TryGetConverter(info.Formats, out var converter) && converter.TryGetLiveStatus(key, out var live)
+                ? live : entry.ProgressInfo;
             return true;
         }
         if (startIfNotFound) {
@@ -415,7 +416,7 @@ public class FileConversionEngine : IDisposable {
     }
     Stream getStatusDataStream(FileValue fileValue, FileAdjustmentBase adj, FileConversionProgressInfo status) {
         var baseRequestedFormat = FileFormatUtil.GetFileType(fileValue.Format);
-        if (!_fileConverters.TryGetConverter(new FormatPair(fileValue.Format, adj.RequestedFormat), out var converter)) {
+        if (!_fileConverters.TryGetConverter(adj.FormatsFrom(fileValue.Format), out var converter)) {
             throw new Exception(
                 $"File format {fileValue.Format.ToString().ToUpper()} cannot be converted to {adj.RequestedFormat.ToString().ToUpper()}."
                 + " There are no converters loaded that support this conversion. ");
@@ -517,7 +518,7 @@ public class FileConversionEngine : IDisposable {
     public FileConversions GetConversions() {
         var running = _conversions.GetAll();
         foreach (var conversion in running) {
-            if (_fileConverters.TryGetConverter(new FormatPair(conversion.FromFormat, conversion.ToFormat), out var converter)) {
+            if (_fileConverters.TryGetConverter(conversion.Formats, out var converter)) {
                 if (converter.TryGetLiveStatus(conversion.Id, out var status)) {
                     if (status.Message != null) conversion.Description = status.Message;
                     conversion.ProgressPercentage = status.ProgressPercentage;
@@ -536,6 +537,7 @@ public class FileConversionEngine : IDisposable {
     public bool CanConvert(FileFormat format, FileFormat requestedFormat) {
         return _fileConverters.TryGetConverter(new FormatPair(format, requestedFormat), out _);
     }
+    public bool CanConvert(FileFormat format, FileAdjustmentBase adjustment) => _fileConverters.TryGetConverter(adjustment.FormatsFrom(format), out _);
     /// <summary>
     /// Converts a file that is not one of the database's own - one code holds, such as a video whose
     /// sound the FileToText provider sends - now, by the converter that does the conversion: not queued
@@ -558,7 +560,7 @@ public class FileConversionEngine : IDisposable {
     /// </summary>
     public async Task<string> ConvertFileAsync(string inputPath, FileFormat from, FileAdjustmentBase adjustment, IProgress<FileConversionProgressInfo>? progress, CancellationToken cancellationToken = default) {
         var adj = adjustment.Normalized();
-        if (!_fileConverters.TryGetConverter(new FormatPair(from, adj.RequestedFormat), out var converter)) {
+        if (!_fileConverters.TryGetConverter(adj.FormatsFrom(from), out var converter)) {
             throw new NotSupportedException($"No file converter here converts {from.ToString().ToUpper()} to {adj.RequestedFormat.ToString().ToUpper()}. ");
         }
         // an id of its own, for no file and no property, under which the converter runs this once

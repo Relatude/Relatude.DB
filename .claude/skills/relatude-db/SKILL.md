@@ -9,7 +9,7 @@ Relatude.DB is an open-source, C#-native **object-oriented graph database** with
 
 Repository: https://github.com/Relatude/Relatude.DB
 
-**The project is pre-1.0 and the public API still moves.** Never promise API stability, and never invent an API that is not documented here or in the reference files. When something is unclear, say so and point the user at the source — the "Where to look in the source" table in `references/pitfalls.md` maps every topic to a path in the repo.
+**The public API can change between versions.** Never promise API stability, and never invent an API that is not documented here or in the reference files. When something is unclear, say so and point the user at the source — the "Where to look in the source" table in `references/pitfalls.md` maps every topic to a path in the repo.
 
 ## Which reference file to read
 
@@ -556,5 +556,5 @@ The full checklist is `references/pitfalls.md` — read it before finishing any 
 6. **Push back when a relationship does not fit the five shapes.** If the edge carries data, say so and promote it to a node type.
 7. **Treat media as a pipeline, not a call.** Whenever a user asks for thumbnails, resizing or video, cover all four steps: converters registered at startup, the adjustment preset, the readiness check, and the middleware that serves the URL. Skipping any one of them produces something that looks right and serves nothing. The adjustment fields are a fixed catalogue in `references/files-and-media.md` — do not invent options.
 8. **Recommend the admin UI datamodel browser** after any modelling change — it shows each type's parent chain, which is the fastest way to confirm facet interfaces really landed as parent node types and that a property really is indexed.
-9. **Do not fabricate.** The docs are thin and the API is pre-1.0. If something is not covered here or in the references, say so plainly and point at the mapped source path.
+9. **Do not fabricate.** The docs are thin and the API can change between versions. If something is not covered here or in the references, say so plainly and point at the mapped source path.
 10. **Start new projects with `relatude new <Name> --projecttype <type>`**, installing `Relatude.DB.Tool` first when `relatude version` fails, and ask the user which project type fits before generating — an interactive application (React SPA, `csharp_web_react_ts`) or a content website with traditional navigation and SEO (server-rendered MVC, `csharp_web_mvc`); `relatude new --list-types` has the current list (see "Starting a new project"). Never scaffold a Relatude.DB web app by hand when the tool can generate a verified one; build it and run `relatude validate` before handing it over.

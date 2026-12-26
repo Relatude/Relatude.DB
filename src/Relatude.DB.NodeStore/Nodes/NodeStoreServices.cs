@@ -6,6 +6,7 @@ using Relatude.DB.FileToText;
 using Relatude.DB.Imaging;
 using Relatude.DB.IPLookup;
 using Relatude.DB.SMS;
+using Relatude.DB.Voice;
 using Relatude.DB.Translation;
 
 namespace Relatude.DB.Nodes;
@@ -18,6 +19,7 @@ namespace Relatude.DB.Nodes;
 /// var cutout = await db.Services.Imaging.RemoveBackgroundAsync(photo);
 /// var text = await db.Services.FileToText.ExtractTextAsync(bytes, "contract.pdf", ["nb", "en"]);
 /// var norwegian = await db.Services.Translation.TranslateAsync("Good morning", "nb");
+/// var spoken = await db.Services.Voice.SpeakAsync(article.Body, "nb");
 /// await db.Services.SMS.SendAsync("+4712345678", "Your code is 1234");
 /// await db.Services.Email.SendAsync("kari@example.com", "Your order", "Thank you for your order.");
 /// var visitor = await db.Services.IPLookup.LookUpAsync(request.Ip, request.UserAgent);
@@ -41,9 +43,10 @@ public sealed class NodeStoreServices {
     readonly IIPLookupProvider? _ipLookup;
     readonly IEmailProvider? _email;
     readonly IServiceAnswerCache? _aiAnswers;
+    readonly PronouncingVoiceProvider? _voice;
 
     internal NodeStoreServices(IDataStore datastore, ISMSProvider? sms, IImagingProvider? imaging, IFileToTextProvider? fileToText, ITranslationProvider? translation,
-        IIPLookupProvider? ipLookup, IEmailProvider? email, IServiceAnswerCache? aiAnswers = null) {
+        IIPLookupProvider? ipLookup, IEmailProvider? email, IServiceAnswerCache? aiAnswers = null, IVoiceProvider? voice = null) {
         _datastore = datastore;
         _sms = sms;
         _imaging = imaging;
@@ -52,6 +55,7 @@ public sealed class NodeStoreServices {
         _ipLookup = ipLookup;
         _email = email;
         _aiAnswers = aiAnswers;
+        _voice = voice == null ? null : new PronouncingVoiceProvider(voice);
     }
 
     /// <summary>
@@ -131,6 +135,26 @@ public sealed class NodeStoreServices {
     public bool HasTranslation => _translation != null;
 
     /// <summary>
+    /// Texts read aloud, as sound files to store or play - as configured for this database. On a server it is
+    /// always there, calling the hosted Relatude Voice service with the installation's license unless
+    /// the database's VoiceSettings name another.
+    /// <para>Throws when no voice provider was given, so check <see cref="HasVoice"/> first on a
+    /// path that has to work either way.</para>
+    /// </summary>
+    public IVoiceProvider Voice => _voice ?? throw new Exception("No voice provider is configured for this database. A database on a server has the Relatude Voice service; a store built from code is given one in its constructor. ");
+    /// <summary>Whether a voice provider is configured, and <see cref="Voice"/> can therefore be used.</summary>
+    public bool HasVoice => _voice != null;
+
+    /// <summary>
+    /// How words are said in everything the database has read aloud, voice-overs too. Kept for as long as the store is open:
+    /// set it as the store opens. With Relatude.DB.Web, the installation node's list is set here.
+    /// </summary>
+    public IReadOnlyList<Pronunciation> VoicePronunciations {
+        get => _voice?.Words ?? [];
+        set { if (_voice != null) _voice.Words = value; }
+    }
+
+    /// <summary>
     /// Who is behind a request - where its address is, whether it is a bot's, what its user agent says,
     /// and what the visitor's browser said about itself on the page (the bot check, <see cref="IIPLookupProvider.GetBotScriptTag"/>) -
     /// and the icons of sites, for code that logs or analyses traffic. On a server it is always there,
@@ -144,7 +168,7 @@ public sealed class NodeStoreServices {
     public bool HasIPLookup => _ipLookup != null;
 
     /// <summary>
-    /// Empties the answer caches of the Imaging, FileToText and Translation providers that keep one
+    /// Empties the answer caches of the Imaging, FileToText, Translation and Voice providers that keep one
     /// (see <see cref="ICachingServiceProvider"/>) and the AI answers kept (<see cref="AIChatRequest.CacheAnswer"/>),
     /// so every question goes to the service again. The AI embedding cache is the data store's, and is cleared with it.
     /// Done by <c>NodeStore.MaintenanceAsync(MaintenanceAction.ClearAiCache)</c>.
@@ -153,6 +177,7 @@ public sealed class NodeStoreServices {
         (_imaging as ICachingServiceProvider)?.ClearCache();
         (_fileToText as ICachingServiceProvider)?.ClearCache();
         (_translation as ICachingServiceProvider)?.ClearCache();
+        (_voice as ICachingServiceProvider)?.ClearCache();
         _aiAnswers?.ClearAll();
     }
 
@@ -166,7 +191,9 @@ public sealed class NodeStoreServices {
                     try { _fileToText?.Dispose(); } finally {
                         try { _translation?.Dispose(); } finally {
                             try { _ipLookup?.Dispose(); } finally {
-                                _aiAnswers?.Dispose();
+                                try { _voice?.Dispose(); } finally {
+                                    _aiAnswers?.Dispose();
+                                }
                             }
                         }
                     }

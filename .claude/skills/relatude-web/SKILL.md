@@ -127,7 +127,9 @@ public interface IArticle : IPage {
   `SearchStopWords`, a language a line (`en: the, and`), left out of the text index and of searches, and
   `SearchReplacements`, a rule a line (`bike, bicycle` has either find both, `colour => color` the first look for the
   second). The database is given them when the node is saved and when it opens (`InstallationSearchWords.Apply`); with
-  no installation node it gets a short English and Norwegian list (`InstallationSearchWords.DefaultStopWords`). `IReusableBlock` is a
+  no installation node it gets a short English and Norwegian list (`InstallationSearchWords.DefaultStopWords`). Its
+  `Pronunciations`, a word a line (`SQL = sequel`, `en: tomato = /təˈmeɪtoʊ/`), are how a voice says words in everything
+  the database has read aloud. `IReusableBlock` is a
   shared block ([Shared blocks](#shared-blocks-ireusableblock)).
 - `ITemplate` and its kinds, `IRazorViewTemplate`, `IMvcControllerTemplate` and `IRazorPageTemplate`, are templates as
   data: a page may name one. A template's `Sites` (references to sites) say which sites it is for; none is every
@@ -490,6 +492,10 @@ frame), `width` (the widest it is, in CSS pixels; none fills its box), `autoplay
   never by a visitor. Translations of it are offered in the request's site's languages and its `SubtitleLanguages`, when
   the database has a translation service; the first visitor who chooses a language has it translated, once for the
   video and language, and everyone after gets the translation kept.
+- **Heard in another language**: with a voice service on the license, the player offers the same languages as its
+  sound, where there is a voice for them (`FileAdjustmentVoiceOver`: the translated transcript read aloud over the
+  original, which is turned down while somebody speaks). Made, and paid for, once for the video and language, when the
+  first visitor chooses it. `o.Voices = false` leaves it out.
 
 ## Timing a request
 

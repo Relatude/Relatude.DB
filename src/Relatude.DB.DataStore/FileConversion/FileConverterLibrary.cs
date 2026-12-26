@@ -27,7 +27,7 @@ public class FileConverterLibrary {
                 // pick first match:
                 var fromBase = FileFormatUtil.GetFileType(key.From);
                 var toBase = FileFormatUtil.GetFileType(key.To);
-                if (c.SupportsConversion(fromBase, key.From, toBase, key.To)) {
+                if (c.MakesVoiceOvers == key.VoiceOver && c.SupportsConversion(fromBase, key.From, toBase, key.To)) {
                     converter = c;
                     break;
                 }

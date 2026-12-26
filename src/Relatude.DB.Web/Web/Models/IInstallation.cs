@@ -24,4 +24,10 @@ public interface IInstallation : IItem {
     /// </summary>
     [StringProperty(StringType = StringValueType.MultiLineText, TextLines = 4, Title = "Search: word replacements", ExcludeFromTextIndex = true)]
     string SearchReplacements { get; set; }
+    /// <summary>
+    /// How a voice says words, a word a line: "SQL = sequel", "en: tomato = /təˈmeɪtoʊ/" (<see cref="Voice.Pronunciations"/>).
+    /// The database is given them when this is saved.
+    /// </summary>
+    [StringProperty(StringType = StringValueType.MultiLineText, TextLines = 4, Title = "Voice: how words are said", ExcludeFromTextIndex = true)]
+    string Pronunciations { get; set; }
 }

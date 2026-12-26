@@ -14,6 +14,7 @@ using Relatude.DB.FileToText;
 using Relatude.DB.Imaging;
 using Relatude.DB.IPLookup;
 using Relatude.DB.SMS;
+using Relatude.DB.Voice;
 using Relatude.DB.Translation;
 using Relatude.DB.Tasks;
 using Relatude.DB.Web;
@@ -375,6 +376,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
         IImagingProvider? imaging = null;
         IFileToTextProvider? fileToText = null;
         ITranslationProvider? translation = null;
+        IVoiceProvider? voice = null;
         IIPLookupProvider? ipLookup = null;
         IServiceAnswerCache? aiAnswers = null;
         IDataStore? datastore = null;
@@ -459,8 +461,8 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
                 email = LateBindings.CreateEmailProvider(settings.EmailSettings, () => server.Settings.ApiKey,
                     (sender, cancellationToken) => server.LicenseLogin.CheckEmailSenderAsync(sender, cancellationToken));
             }
-            // Image AI, the text of files and translation, for application code alone as well
-            // (NodeStore.Services.Imaging, .FileToText, .Translation). Unlike SMS they are there without settings: there is no sender to
+            // Image AI, the text of files, translation and voice, for application code alone as well
+            // (NodeStore.Services.Imaging, .FileToText, .Translation, .Voice). Unlike SMS they are there without settings: there is no sender to
             // choose, the hosted Relatude services need nothing but this installation's license, read
             // at every call like the SMS provider's, and nothing is charged until code calls them.
             // The settings are for a self-hosted service or a custom provider, which is resolved here
@@ -472,15 +474,17 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
             fileToText = LateBindings.CreateFileToTextProvider(settings.FileToTextSettings, () => server.Settings.ApiKey,
                 () => (datastore as DataStoreLocal)?.FileConversion);
             translation = LateBindings.CreateTranslationProvider(settings.TranslationSettings, () => server.Settings.ApiKey);
+            voice = LateBindings.CreateVoiceProvider(settings.VoiceSettings, () => server.Settings.ApiKey);
             // who is behind a request, for code that logs traffic (NodeStore.Services.IPLookup); free, and
             // without a cache: what browsers report about an address changes after the first question. Its bot
             // check tags point at the server's info path, read when a tag is made, like the license key
             ipLookup = LateBindings.CreateIPLookupProvider(settings.IPLookupSettings, () => server.Settings.ApiKey, () => server.Settings.InfoUrlPath);
-            // what the three services answered is kept on this machine, beside the AI embedding cache, so
+            // what the first four services answered is kept on this machine, beside the AI embedding cache, so
             // the same question is not sent, nor paid for, twice. Custom providers get the cache as well.
             imaging = ServiceCaches.Wrap(imaging, settings.ImagingSettings?.CacheType ?? ServiceCacheType.Native, aiFolder, cacheOwner, cacheWarnings);
             fileToText = ServiceCaches.Wrap(fileToText, settings.FileToTextSettings?.CacheType ?? ServiceCacheType.Native, aiFolder, cacheOwner, cacheWarnings);
             translation = ServiceCaches.Wrap(translation, settings.TranslationSettings?.CacheType ?? ServiceCacheType.Native, aiFolder, cacheOwner, cacheWarnings);
+            voice = ServiceCaches.Wrap(voice, settings.VoiceSettings, aiFolder, cacheOwner);
 
             List<string> toLog = new();
             var indexFolderPath = resolveIndexFolderPath(local, localDiskFolder);
@@ -531,7 +535,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
             // is most of an open when there is little to replay
             _openingStep = "Preparing the object mappers";
             // db.Settings: the custom settings the application registers, this database's and the server's
-            Store = new NodeStore(datastore, sms, imaging, fileToText, translation, ipLookup, server?.CustomSettings.SourceFor(settings.Id), email, aiAnswers);
+            Store = new NodeStore(datastore, sms, imaging, fileToText, translation, ipLookup, server?.CustomSettings.SourceFor(settings.Id), email, aiAnswers, voice);
             _datastoreBeingBuilt = null;
             server?.RaiseEventStoreInit(this, Store);
         } catch {
@@ -556,6 +560,7 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
                 try { imaging?.Dispose(); } catch { }
                 try { fileToText?.Dispose(); } catch { }
                 try { translation?.Dispose(); } catch { }
+                try { voice?.Dispose(); } catch { }
                 try { ipLookup?.Dispose(); } catch { }
                 try { aiAnswers?.Dispose(); } catch { } // the engine's provider does not own it
             }

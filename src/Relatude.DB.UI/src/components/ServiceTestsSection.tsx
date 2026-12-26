@@ -19,6 +19,7 @@ import {
   IconSparkles,
   IconTrash,
   IconUpload,
+  IconVolume,
   IconWand,
   IconWorldSearch,
   IconX,
@@ -29,6 +30,7 @@ import {
   fetchFileToTextFormats,
   fetchImagingOperations,
   fetchIPLookupBotScript,
+  fetchSpeechVoices,
   fetchTranslationLanguages,
   licenseAccount,
   licenseCarriesAccount,
@@ -39,6 +41,7 @@ import {
   licenseCarriesImaging,
   licenseCarriesIPLookup,
   licenseCarriesSms,
+  licenseCarriesVoice,
   licenseCarriesTranslation,
   licenseEmailSenders,
   licenseMayUseAnyEmailSender,
@@ -49,6 +52,7 @@ import {
   runFileToTextTest,
   runIPLookupTest,
   runImagingTest,
+  runSpeechTest,
   runTranslationTest,
   sendTestEmail,
   sendTestSms,
@@ -77,6 +81,8 @@ import {
   type ImagingMetaResult,
   type LicenseStatus,
   type SmsReceipt,
+  type SpeechTestResult,
+  type SpeechVoice,
 } from "../server/license";
 import { formatBytes } from "../format";
 import { Loading } from "./Loading";
@@ -91,7 +97,7 @@ import { Account, Field, headline, portalLinks, useLicenseStatus } from "./Licen
  * page on it, and the switch at the top is nothing more than those ids - picking one there is the
  * same operation as picking it in the rail, as in Storage.
  */
-export type ServiceTestView = "services-sms" | "services-email" | "services-ai" | "services-imaging" | "services-filetotext" | "services-translation" | "services-iplookup";
+export type ServiceTestView = "services-sms" | "services-email" | "services-ai" | "services-imaging" | "services-filetotext" | "services-translation" | "services-voice" | "services-iplookup";
 
 interface ServiceTest {
   id: ServiceTestView;
@@ -159,6 +165,14 @@ const serviceTests: ServiceTest[] = [
     sub: "real texts translated by the Relatude Translation service, charged to the license",
     icon: IconLanguage,
     accounts: [{ key: serviceAccounts.translation, pays: "translations" }],
+  },
+  {
+    id: "services-voice",
+    label: "Voice",
+    title: "Test voice",
+    sub: "a real text read aloud by the Relatude Voice service, charged to the license",
+    icon: IconVolume,
+    accounts: [{ key: serviceAccounts.voice, pays: "speech" }],
   },
   {
     id: "services-iplookup",
@@ -233,6 +247,8 @@ export function ServiceTestsSection({
         return <FileToTextTest credit={credit} configuredUrl={status.fileToTextServiceUrl ?? ""} allowed={licenseCarriesFileToText(status)} />;
       case "services-translation":
         return <TranslationTest credit={credit} configuredUrl={status.translationServiceUrl ?? ""} allowed={licenseCarriesTranslation(status)} />;
+      case "services-voice":
+        return <VoiceTest credit={credit} configuredUrl={status.voiceServiceUrl ?? ""} allowed={licenseCarriesVoice(status)} />;
       case "services-iplookup":
         return <IPLookupTest credit={credit} configuredUrl={status.ipLookupServiceUrl ?? ""} allowed={licenseCarriesIPLookup(status)} />;
     }
@@ -2429,6 +2445,203 @@ function TranslationView({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const sameLanguage = (a: string, b: string) => a.toLowerCase() === b.toLowerCase() || a.toLowerCase().startsWith(b.toLowerCase() + "-");
+
+const capitalized = (word: string) => word.slice(0, 1).toUpperCase() + word.slice(1);
+
+/**
+ * A real text read aloud through the Relatude Voice service, so whoever set up the license can hear its
+ * voices before code depends on them. Laid out as the Translation test is: the text and who reads it on the left,
+ * the sound beside it.
+ */
+function VoiceTest({ credit, configuredUrl, allowed }: { credit: ReactNode; configuredUrl: string; allowed: boolean }) {
+  const url = configuredUrl.trim();
+  const offer = useServiceInfo(url, fetchSpeechVoices);
+  const info = offer?.info;
+  const [text, setText] = useState("Good morning, and welcome.");
+  const [language, setLanguage] = useState("en-GB");
+  const [voiceId, setVoiceId] = useState("");
+  const [hd, setHd] = useState(false);
+  const [wav, setWav] = useState(false);
+  const [speed, setSpeed] = useState("1");
+  const [fresh, setFresh] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<SpeechTestResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const charged = useContext(Charged);
+
+  const voices = useMemo(() => info?.voices ?? [], [info]);
+  const languages = useMemo(() => {
+    const names = new Map(voices.map((v) => [v.language, v.languageName]));
+    return [...names].map(([code, name]) => ({ value: code, label: `${code} · ${name}` }));
+  }, [voices]);
+  const asked = language.trim();
+  const code = Object.entries(info?.aliases ?? {}).find(([from]) => from.toLowerCase() === asked.toLowerCase())?.[1] ?? asked;
+  // those whose own language it is first, then those that speak it beside their own
+  const speaking = useMemo(() => {
+    if (!code) return voices;
+    const own = voices.filter((v) => sameLanguage(v.language, code));
+    return [...own, ...voices.filter((v) => !own.includes(v) && v.moreLanguages.some((l) => sameLanguage(l, code)))];
+  }, [voices, code]);
+  const voiceChoices = useMemo(
+    () => speaking.map((v) => ({ value: v.id, label: `${v.name} · ${v.language}`, hint: [v.gender, v.hd ? "HD" : null].filter(Boolean).join(", ") })),
+    [speaking],
+  );
+  const chosen = voices.find((v) => v.id.toLowerCase() === voiceId.trim().toLowerCase());
+  const own = speaking.filter((v) => sameLanguage(v.language, code));
+  const hasHd = own.some((v) => v.hd);
+  const readsHd = chosen ? chosen.hd : hd && hasHd && !voiceId.trim();
+  const reader = chosen ?? own.find((v) => (readsHd ? v.default && v.hd : v.chosen));
+  const takesSpeed = reader?.takesSpeed ?? true;
+  const pace = Number(speed.replace(",", "."));
+  const paceWrong = takesSpeed && !(pace >= (info?.minSpeed ?? 0.1) && pace <= (info?.maxSpeed ?? 10));
+  const characters = text.trim().length;
+  const price = info ? Math.max(1, Math.ceil(characters / (reader?.charsPerCredit ?? (readsHd ? info.hdCharsPerCredit : info.charsPerCredit)))) : null;
+  const missing = !characters ? "Write a text to read aloud" : !asked && !voiceId.trim() ? "Choose a language or a voice" : paceWrong ? "The speed is out of range" : null;
+
+  async function go() {
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      setResult(await runSpeechTest({ serviceUrl: url, text, voice: voiceId.trim(), language: asked, hd: readsHd && !chosen, wav, speed: takesSpeed ? pace : 1, fresh }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+      charged();
+    }
+  }
+
+  return (
+    <>
+      <ServiceBar credit={credit}>
+        <ServiceOfferRow>
+          <ServiceOffer answer={offer}>
+            {info && (
+              <span>
+                {info.charsPerCredit.toLocaleString()} characters a credit, {[...new Set(voices.filter((v) => v.hd).map((v) => v.charsPerCredit))].sort((a, b) => b - a).map((n) => n.toLocaleString()).join(" or ") || info.hdCharsPerCredit.toLocaleString()} read by an HD voice,{" "}
+                {info.cachedCharsPerCredit > 0 ? info.cachedCharsPerCredit.toLocaleString() + " read before" : "those read before free"} · up to {info.maxTextChars.toLocaleString()} characters a call
+                · {voices.length.toLocaleString()} voices, {voices.filter((v) => v.hd).length.toLocaleString()} of them HD, in {languages.length.toLocaleString()} languages
+              </span>
+            )}
+          </ServiceOffer>
+        </ServiceOfferRow>
+      </ServiceBar>
+      <TestBody allowed={allowed} className="license-bench">
+        <div className="license-bench-side">
+          <section className="panel">
+            <h3 className="license-bench-head">Input</h3>
+            <div className="license-bench-fields">
+              <Field label="Text" hint={`${characters.toLocaleString()} ${characters === 1 ? "character" : "characters"}${price && characters ? ", " + credits(price) : ""}`} locked={false}>
+                <textarea className="text-input license-translation-input" rows={8} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
+              </Field>
+              <Field label="Language" locked={false}>
+                <Combo
+                  label="Language"
+                  placeholder="the voice's own"
+                  options={languages}
+                  value={language}
+                  disabled={busy}
+                  onChange={(v) => {
+                    setLanguage(String(v ?? ""));
+                    setVoiceId("");
+                  }}
+                />
+              </Field>
+              <Field label="Voice" locked={false}>
+                <Combo label="Voice" placeholder={reader ? `${reader.name}, the service's choice` : "the service's choice"} options={voiceChoices} value={voiceId} disabled={busy} onChange={(v) => setVoiceId(String(v ?? ""))} />
+              </Field>
+              <Field label="Speed" hint={takesSpeed ? `1 is the voice's own${info ? `, from ${info.minSpeed} to ${info.maxSpeed}` : ""}` : "This voice has one speed."} locked={false}>
+                <input className="text-input" type="number" step="0.1" min={info?.minSpeed} max={info?.maxSpeed} value={takesSpeed ? speed : "1"} disabled={busy || !takesSpeed} onChange={(e) => setSpeed(e.target.value)} />
+              </Field>
+              <div className="license-translation-toggles">
+                <label className="license-toggle" title={voiceId.trim() ? "A voice has its own quality" : hasHd ? "Have the service choose an HD voice" : "There is no HD voice for the language"}>
+                  <input type="checkbox" checked={readsHd} disabled={busy || !!voiceId.trim() || !hasHd} onChange={(e) => setHd(e.target.checked)} />
+                  <span>HD voice</span>
+                </label>
+                <label className="license-toggle" title="WAV rather than MP3">
+                  <input type="checkbox" checked={wav} disabled={busy} onChange={(e) => setWav(e.target.checked)} />
+                  <span>WAV</span>
+                </label>
+                <label className="license-toggle" title="Read the text again, and pay for it again, rather than take what was read before">
+                  <input type="checkbox" checked={fresh} disabled={busy} onChange={(e) => setFresh(e.target.checked)} />
+                  <span>Read anew</span>
+                </label>
+              </div>
+            </div>
+            <div className="license-save license-bench-run">
+              <button className="action-button primary" onClick={() => void go()} disabled={busy || !allowed || missing !== null} title={missing ?? undefined}>
+                <IconVolume size={15} stroke={1.8} />
+                {busy ? "Reading…" : "Read aloud"}
+              </button>
+            </div>
+          </section>
+        </div>
+        <section className="panel license-bench-main">
+          <SpeechView result={result} busy={busy} error={error} voices={voices} />
+        </section>
+      </TestBody>
+    </>
+  );
+}
+
+function SpeechView({ result, busy, error, voices }: { result: SpeechTestResult | null; busy: boolean; error: string | null; voices: SpeechVoice[] }) {
+  const src = useObjectUrl(result?.sound ?? null);
+  const voice = voices.find((v) => v.id === result?.voice);
+  const caption = result
+    ? [
+        `${result.characters.toLocaleString()} ${result.characters === 1 ? "character" : "characters"}`,
+        result.cached ? "read before" : null,
+        `${credits(result.credits)} · ${result.creditsLeft.toLocaleString()} left`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : busy
+      ? "Waiting for the service"
+      : "Nothing sent yet";
+  const extension = result?.sound.type.includes("wav") ? "wav" : "mp3";
+  return (
+    <div className="license-text-view">
+      <div className="iv-bar">
+        <span className="license-stage-name">Speech</span>
+        <span className="iv-spacer" />
+        {src && (
+          <a className="icon-button" href={src} download={`speech.${extension}`} title={`Download the ${extension.toUpperCase()}, ${formatBytes(result!.sound.size)}`}>
+            <IconDownload size={14} stroke={1.8} />
+          </a>
+        )}
+      </div>
+      <span className="license-stage-caption" title={caption}>
+        {caption}
+      </span>
+      <div className="license-text-result empty">
+        {busy ? (
+          <div className="license-answer-busy" role="status">
+            <div className="progress-bar indeterminate">
+              <div className="progress-fill" />
+            </div>
+            <span className="license-muted">The service is reading it…</span>
+          </div>
+        ) : error ? (
+          <div className="license-error">{error}</div>
+        ) : !result ? (
+          <span className="license-muted">Write a text and have it read aloud: the sound plays here.</span>
+        ) : (
+          <div className="license-speech">
+            <span className="license-speech-voice">{voice?.name ?? result.voice}</span>
+            <span className="license-muted">
+              {[result.language, voice ? capitalized(voice.gender) : null, voice?.hd ? "HD" : null, playTime(Math.floor(result.seconds))].filter(Boolean).join(" · ")}
+            </span>
+            {src && <audio controls autoPlay src={src} />}
+            <code className="license-muted">{result.voice}</code>
           </div>
         )}
       </div>

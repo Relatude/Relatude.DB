@@ -79,7 +79,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
     // What is left of this collection, in the order an OrderBy gave it: an intersection does not keep that order,
     // a difference keeps the order of the set it is taken from, so a ∩ b is taken as a - (a - b).
     NodeCollectionData narrowedTo(IdSet ids) {
-        if (_ordered) ids = _def.Sets.Difference(_ids, _def.Sets.Difference(_ids, ids));
+        if (_ordered && !ReferenceEquals(ids, _ids)) ids = _def.Sets.Difference(_ids, _def.Sets.Difference(_ids, ids));
         return new NodeCollectionData(_db, _ctx, _metrics, ids, _nodeType, _includeBranches) { _ordered = _ordered };
     }
     public ObjectData ToObjectCollection() {

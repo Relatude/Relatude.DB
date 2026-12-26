@@ -15,7 +15,7 @@ Relatude.DB. The reader should finish thinking "that's easy, I can start today."
 - Show only what a first web app needs. Skip cultures, revisions, access control,
   multipart uploads, transaction plugins unless asked — mention them once in a
   closing "what you also get" list.
-- Say it is pre-1.0 once, at the end. Do not promise API stability.
+- Do not promise API stability.
 - Every code sample below is verified against the source. Do **not** invent API beyond
   it — if unsure, point at `src/Relatude.DB.NodeStore/` or the examples folder.
 
@@ -315,5 +315,5 @@ Then the closing line: `relatude new MyApp` — or add the NuGet, write the clas
 `relatude.db.json` at their namespace — then run: the admin UI is already there and the data is
 already searchable.
 
-> Pre-1.0 — the API still moves in small ways. Source and examples:
+> Source and examples:
 > https://github.com/Relatude/Relatude.DB

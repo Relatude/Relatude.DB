@@ -326,7 +326,7 @@ package and changing a few calls. Facts that shape the code:
   browser and leaves the plain video when its data cannot be read. `MapRelatudeWeb()` maps, under
   `VideoPlayerSettings.Path` (`/relatude.web`): `GET video.js` (immutable at `?v={VideoPlayer.ScriptHash}`),
   `GET video?src=` (JSON, no-store: name, title, duration, size, poster, original, `qualities`, `subtitles`, `languages`)
-  and `POST video/subtitles?src=&language=`. `src` is parsed by the store's URL manager and read as the visitor (else as
+  and `POST video/subtitles?src=&language=` (and `video/voice`, see Voice-overs). `src` is parsed by the store's URL manager and read as the visitor (else as
   the `IRequestFileReader` user, the CMS's preview), a stored video with no adjustment, else 404. Qualities are
   `FileAdjustmentVideo` MP4s below the video's shorter side (`VideoPlayerSettings.Qualities`), queued by the data request,
   offered once made, as is the poster (its URL would answer the waiting picture before); the size is ffprobe's display size when FFmpeg is ready and the file is on disk, else the stored one.
@@ -489,6 +489,67 @@ code (tests: `EncryptionAtRestTests` in the CMS repository's `Relatude.DB.Tests`
   `store.logFileReadable` is asked before the database is closed.
 - **Not built**: encryption of indexes, caches and the conversion cache; SingleFile stores; a key for hosted apps
   (Relatude.DB.Services); benchmarks with encryption on.
+
+## How words are said (`Pronunciation`, `src/Relatude.DB.DataStore/Voice/`)
+
+A word list for the voice, and tags in a text (26 Dec 2026, as the user asked for phonetics; the manual's §34.5; tests:
+`PronunciationTests` in the CMS repository's `Relatude.DB.Tests`, and in Relatude.DB.Services'). Facts that shape the code:
+
+- **The Voice service does the work** (its `Pronunciation.cs`): it finds the words in the text and writes the vendor's
+  tags itself, after the text is escaped. A database sends `pronunciations` and `markup` as they are. A service from
+  before says so by `SpeechVoices.MaxPronunciations` 0, and refuses a call with either: publish the service first. It has
+  words of its own for every customer, written in the license server's backoffice (Voice), said after a call's own.
+- **`PronouncingVoiceProvider`** is put round every provider by `NodeStoreServices`, so `Services.Voice` is always one
+  and voice-overs go through it (`UseVoiceOver`). It adds the database's words (`Services.VoicePronunciations`, in memory
+  alone) to a call, those of the call going before the same word of its own. Only words the text may have are sent, as
+  `CachingVoiceProvider` keys by them: a word more has no other text read again. Past the wrappers, `IVoiceProvider.Service`
+  is the provider that does the work: use it, not a test for `CachingVoiceProvider`.
+- **Kept as text**, a word a line (`Pronunciations.Parse`, `ToText`), on Web's `IInstallation.Pronunciations`;
+  `InstallationPronunciations.Apply` gives them to the store at a write of the node and at the open, beside the search words.
+- **What is wrong with a spelling** is `Pronunciations.ProblemOf`, for whoever saves one. The service passes a bad one over
+  rather than refuse a call, as a site sends its list with every text, and says `X-Ipa: skipped` (`SpeechAudio.IpaSkipped`).
+- **A female or a male voice** (`SpeechOptions.Gender`, 26 Dec 2026, as the user asked) is a wish the service answers with
+  the voice staff set for the language in the license server's backoffice (Voice, *Languages*), else one of its own choice.
+  It is sent only where no `Voice` is named, and a service from before it refuses the call (400): publish the service
+  first. `CachingVoiceProvider` keys by the gender, not by the voice it came to, so a sound kept is as it was when staff
+  choose another. Voice-overs ask for none.
+- **The service has several vendors** (Azure and, since 26 Dec 2026, Gradium), and staff prefer one, set a voice for a
+  language and choose the voices offered, in the same backoffice. So the voice of a language may be an HD one at a price of
+  its own: `SpeechVoice.Chosen` and `CharsPerCredit`, not `Default` and the two prices of `SpeechVoices`. Only `Hd` is sent
+  as a quality; `Standard` leaves the choice to the service.
+- **Voice-overs are not made again** for a word more: their key has the language and the transcript's mark alone.
+
+## Voice-overs (`FileAdjustmentVoiceOver`, `src/Relatude.DB.DataStore/Voice/`)
+
+A recording heard in another language: its transcript, translated, read aloud over its own sound (24 Dec 2026; the
+manual's §34.5; tests: `FileAnalysisTests.VoiceOver.cs`, `VoiceProviderWireTests`, `VideoPlayerTests`,
+`FileAnalysisTests` in the CMS repository). Facts that shape the code:
+
+- **A conversion to MP3 with a converter of its own.** Converters are found by `FormatPair`, and MP4 to MP3 is the
+  native video converter's, so the pair carries `VoiceOver` and `IFileConverter.MakesVoiceOvers` says which converter
+  makes them. `FileAdjustmentBase.FormatsFrom(format)` gives an adjustment's pair: use it, not `new FormatPair`.
+- **`VoiceOverConverter`** checks what is free first (a transcript made, a provider, a voice for the language, not the
+  language spoken), then has the translated transcript made through `ConvertAsync`, reads it in parts
+  (`VoiceOverSound.PartsOf`: 900 s and 15,000 characters at most, cut at the longest pause) and mixes with ffmpeg.
+  `VoiceOverSound.PhrasesOf` joins subtitle lines into sentences and drops what is in brackets.
+- **The gain is a sound of its own** (`WriteGain`, 8 kHz): the original is multiplied by it, 0.14 while the original or
+  the translation speaks, pauses under 1.5 s talked through. It runs past the length, as `amultiply` ends with the
+  shorter. A mono original is made stereo by `pan`, as ffmpeg's own upmix takes 3 dB off it.
+- **Keyed by the transcript's mark** (`MadeFrom`, as a translation's `TranslatedFrom`), never started by a URL
+  (`notStarted`), and answered with `VoiceOverConverter.Silence` until made. `ClearFailedConversion` forgets a failure,
+  and its transcript's, which are otherwise kept an hour.
+- **`IVoiceProvider.SpeakTrackAsync`** is the call behind it, `POST /api/voice/track` of the Voice service: one charge
+  for every line, as each call costs a credit at least. A provider that has it says so by `SpeechVoices.MaxTrackSeconds`,
+  0 from a service from before it. `CachingVoiceProvider` keeps no tracks. The store is handed the provider by
+  `UseVoiceOver` (`NodeStore`'s constructor).
+- **`TryGetProgressInfo` answers a running converter's live status** now, for every conversion.
+- **On a site** (`VideoPlayer`, `VideoVoices.cs`): the player's data gives each language a `voice` (`{ url }`, null where
+  there is no voice), and `POST {Path}/video/voice` starts one, the other place a visitor's choice spends credits.
+  `VideoVoices` keeps the languages half an hour, asked for behind the visitors, and none where the license lacks the
+  `voice` account. `video.js`'s `followVideo` keeps an `<audio>` with the muted video; the CMS's
+  `media/voiceTrack.ts` is the same code and one test runs both. A sound says `canplay` after every seek, so only a
+  paused one is started there: it once sought itself thousands of times a second. The sound and its volume are
+  `_heard()`'s, the video's or the voice's.
 
 ## Usage data in the heartbeat (`NodeServer/Usage/UsageMeter.cs`)
 

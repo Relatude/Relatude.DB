@@ -42,6 +42,7 @@ public enum FileAdjustmentType { // the first byte of ToBytes: fixed numbers, li
     Meta = 2,
     Audio = 3,
     Transcript = 4,
+    VoiceOver = 5,
 }
 public abstract class FileAdjustmentBase {
     public FileFormat RequestedFormat { get; set; }
@@ -49,6 +50,8 @@ public abstract class FileAdjustmentBase {
     /// the key, so a temporary request never decides whether a persistent one of the same picture is kept.</summary>
     public bool Temporary { get; set; } = false;
     public abstract FileAdjustmentType GetAdjustmentType();
+    /// <summary>What a converter is found by, for a file of the format.</summary>
+    public FormatPair FormatsFrom(FileFormat format) => new(format, RequestedFormat, this is FileAdjustmentVoiceOver);
     /// <summary>
     /// The key of the adjustment as it is now. Computed on every call rather than kept: the properties
     /// are settable, and a key kept from before a change would name another picture (an adjustment
@@ -79,6 +82,7 @@ public abstract class FileAdjustmentBase {
             FileAdjustmentType.Meta => FileAdjustmentMeta.FromBytes(bytes),
             FileAdjustmentType.Audio => FileAdjustmentAudio.FromBytes(bytes),
             FileAdjustmentType.Transcript => FileAdjustmentTranscript.FromBytes(bytes),
+            FileAdjustmentType.VoiceOver => FileAdjustmentVoiceOver.FromBytes(bytes),
             _ => throw new NotSupportedException($"Unsupported adjustment type: {adjustmentType}")
         };
     }
@@ -583,7 +587,7 @@ public class FileAdjustmentTranscript : FileAdjustmentBase {
         if (RequestedFormat != FileFormat.Txt) Timestamps = true; // only text leaves them out: one key for the others
     }
     public override FileAdjustmentType GetAdjustmentType() => FileAdjustmentType.Transcript;
-    static string? markOf(string? mark) => !string.IsNullOrEmpty(mark) && mark.Length <= 32 && mark.All(char.IsAsciiLetterOrDigit) ? mark : null;
+    internal static string? markOf(string? mark) => !string.IsNullOrEmpty(mark) && mark.Length <= 32 && mark.All(char.IsAsciiLetterOrDigit) ? mark : null;
     // version 2 adds TranslateTo, written only for a translation, so every other transcript keeps its bytes and URL tokens;
     // version 3 adds TranslatedFrom, written only when set
     const int CURRENT_VERSION = 3;
@@ -645,5 +649,49 @@ public class FileAdjustmentTranscript : FileAdjustmentBase {
             obj.TranslatedFrom = fromLength == 0 ? null : Encoding.ASCII.GetString(s.Slice(p, fromLength));
         }
         return obj;
+    }
+}
+/// <summary>
+/// The sound of a video or a recording with its transcript read aloud in another language over it, the original turned down
+/// while somebody speaks. As long as the file, so a player gives it in place of the file's own sound. Made by the database's
+/// voice provider from the transcript translated (<see cref="FileAdjustmentTranscript.TranslateTo"/>), and paid for once a
+/// language. A URL never starts one: code asking the store does.
+/// </summary>
+public class FileAdjustmentVoiceOver : FileAdjustmentBase {
+    public FileAdjustmentVoiceOver() {
+        RequestedFormat = FileFormat.Mp3;
+    }
+    /// <summary>The language to speak, a code of two or three letters such as "nb".</summary>
+    public string? SpeakIn { get; set; }
+    /// <summary>The language of the recording, as <see cref="FileAdjustmentTranscript.Language"/>.</summary>
+    public string? Language { get; set; }
+    /// <summary>Which transcript it is made from, as <see cref="FileAdjustmentTranscript.TranslatedFrom"/>. Not a caller's to set.</summary>
+    public string? MadeFrom { get; set; }
+    /// <summary>The transcript it reads aloud.</summary>
+    public FileAdjustmentTranscript AsTranscript() => new() { Language = Language, TranslateTo = SpeakIn, TranslatedFrom = MadeFrom };
+    public override void BasicSanitization() {
+        RequestedFormat = FileFormat.Mp3;
+        Language = FileAdjustmentTranscript.LanguageCodeOf(Language);
+        SpeakIn = FileAdjustmentTranscript.TranslationCodeOf(SpeakIn);
+        MadeFrom = SpeakIn == null ? null : FileAdjustmentTranscript.markOf(MadeFrom);
+    }
+    public override FileAdjustmentType GetAdjustmentType() => FileAdjustmentType.VoiceOver;
+    protected override string GenerateStringKey() => "VoiceOver1|" + Language + "|" + SpeakIn + "@" + MadeFrom + (Temporary ? "Tmp" : "");
+    public override byte[] ToBytes() {
+        var texts = new[] { FileAdjustmentTranscript.LanguageCodeOf(Language), FileAdjustmentTranscript.TranslationCodeOf(SpeakIn), FileAdjustmentTranscript.markOf(MadeFrom) }
+            .Select(t => Encoding.ASCII.GetBytes(t ?? "")).ToArray();
+        // the type, the version of these bytes, and then each text with its length before it
+        return [(byte)FileAdjustmentType.VoiceOver, 1, (byte)(Temporary ? 1 : 0), .. texts.SelectMany(t => t.Prepend((byte)t.Length))];
+    }
+    static public new FileAdjustmentVoiceOver FromBytes(byte[] bytes) {
+        if (bytes.Length < 6 || bytes[1] != 1) throw new ArgumentException("Not the bytes of a FileAdjustmentVoiceOver");
+        var at = 3;
+        string? next() {
+            int length = at < bytes.Length ? bytes[at++] : 0;
+            if (at + length > bytes.Length) throw new ArgumentException("Not the bytes of a FileAdjustmentVoiceOver");
+            at += length;
+            return length == 0 ? null : Encoding.ASCII.GetString(bytes, at - length, length);
+        }
+        return new() { Temporary = bytes[2] == 1, Language = next(), SpeakIn = next(), MadeFrom = next() };
     }
 }

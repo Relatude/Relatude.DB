@@ -230,10 +230,11 @@ sealed class UILicense(RelatudeDBServer server) {
             status.Installation,
             // where the AI test panel sends its calls, when a database here names an address of its own
             AiServiceUrl = ConfiguredAiServiceUrl(server),
-            // and the Imaging, FileToText, Translation and IP lookup test panels, likewise
+            // and the Imaging, FileToText, Translation, Voice and IP lookup test panels, likewise
             ImagingServiceUrl = UIServiceTests.ConfiguredImagingUrl(server),
             FileToTextServiceUrl = UIServiceTests.ConfiguredFileToTextUrl(server),
             TranslationServiceUrl = UIServiceTests.ConfiguredTranslationUrl(server),
+            VoiceServiceUrl = UIServiceTests.ConfiguredVoiceUrl(server),
             IPLookupServiceUrl = UIServiceTests.ConfiguredIPLookupUrl(server),
             // which of the fields the page offers are decided by configuration, and so cannot be
             // edited here: the same rule the settings page shows, on the same paths

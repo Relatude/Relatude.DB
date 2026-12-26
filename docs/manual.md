@@ -10,7 +10,7 @@ This manual shows how to shape your data, write it and get it back out, and cove
 services around the engine. It uses **one running example domain**, a venue-and-events platform, so
 each concept builds on the last.
 
-> Relatude.DB is pre-1.0, so the API may still change. The source is at
+> This manual describes version 1 of Relatude.DB. The source is at
 > [github.com/Relatude/Relatude.DB](https://github.com/Relatude/Relatude.DB).
 
 ---
@@ -64,7 +64,7 @@ each concept builds on the last.
 **Part V — APIs**
 
 33. [GraphQL endpoints](#33-graphql-endpoints) · [33.2 the definition file](#332-the-definition-file) · [33.4 querying](#334-querying) · [33.6 mutations](#336-mutations) · [33.9 code-first](#339-code-first-mapping-an-endpoint-in-programcs)
-34. [AI services](#34-ai-services) · [34.1 text](#341-text-embeddings-and-completions) · [34.2 images](#342-images) · [34.3 files to text](#343-files-to-text) · [34.4 translation](#344-translation) · [34.5 prices and errors](#345-prices-answers-kept-and-errors)
+34. [AI services](#34-ai-services) · [34.1 text](#341-text-embeddings-and-completions) · [34.2 images](#342-images) · [34.3 files to text](#343-files-to-text) · [34.4 translation](#344-translation) · [34.5 voice](#345-voice) · [34.6 prices and errors](#346-prices-answers-kept-and-errors)
 35. [Relatude Services](#35-relatude-services) · [35.1 a license is not needed](#351-a-license-is-not-needed) · [35.2 a provider of your own](#352-a-provider-of-your-own) · [35.3 the account](#353-the-account-at-servicesrelatudecom) · [35.4 connecting an installation](#354-connecting-an-installation) · [35.5 IP lookup](#355-who-is-behind-a-request-ip-lookup)
 
 **Part VI — Background work**
@@ -2739,7 +2739,7 @@ optional: without `ApiKey`, nothing is charged and nothing is reported.
 | `FileStoreSettings` | none | The file stores that hold `FileValue` bytes. See [below](#filestoresettings--where-file-bytes-live). |
 | `DatamodelSources` | none | Where the node types come from. See [Three ways to register a datamodel](#three-ways-to-register-a-datamodel). |
 | `AISettings` | null | The AI provider for embeddings and completions. Required for semantic search. See [below](#aisettings--embeddings-completions-and-the-vector-index). |
-| `ImagingSettings`, `FileToTextSettings`, `TranslationSettings`, `IPLookupSettings` | null | The providers behind `db.Services.Imaging`, `FileToText`, `Translation` and `IPLookup`. Null means the hosted Relatude service, used with the installation's license ([§34](#34-ai-services)). |
+| `ImagingSettings`, `FileToTextSettings`, `TranslationSettings`, `VoiceSettings`, `IPLookupSettings` | null | The providers behind `db.Services.Imaging`, `FileToText`, `Translation`, `Voice` and `IPLookup`. Null means the hosted Relatude service, used with the installation's license ([§34](#34-ai-services)). |
 | `SMSSettings` | null | The provider behind `db.Services.SMS` ([§35](#35-relatude-services)). Null means no SMS, and `db.Services.SMS` throws. |
 | `EmailSettings` | null | The provider behind `db.Services.Email` ([§35](#35-relatude-services)). Null means no e-mail, and `db.Services.Email` throws. |
 | `LocalSettings` | defaults | The engine settings. See [below](#localsettings--the-engine). |
@@ -4883,6 +4883,7 @@ given, the other follows the picture's shape and the mode does not matter.
 | `FileAdjustmentVideo` | A video in another format or size, made with FFmpeg. An MP4 is 8-bit H.264 with its index first, so every browser plays it before the whole file has come. | `RequestedFormat` (set it, as `Mp4` or `Webm`); `Width`, `Height` (rounded up to even; give one side to keep the shape, as two sides stretch it); `TargetBitRateInMbps` (0: the encoder's choice) |
 | `FileAdjustmentAudio` | The sound of a recording or a video. | `RequestedFormat` (`Mp3` by default), `Channels`, `SampleRate`, `BitRateKbps`, `StartMs`, `DurationMs`, `Speech` (tunes Opus for speech) |
 | `FileAdjustmentTranscript` | What is said in a recording or a video, as `Json`, `Txt`, `Vtt` or `Srt`. Costs AI credits, and a URL never starts one ([A stored recording's transcript](#a-stored-recordings-transcript)). | `RequestedFormat`, `Language`, `Timestamps`, `TranslateTo` |
+| `FileAdjustmentVoiceOver` | The sound of a recording or a video with its transcript read aloud in another language over it, as MP3. Costs credits, and a URL never starts one ([A recording heard in another language](#a-recording-heard-in-another-language)). | `SpeakIn`, `Language` |
 | `FileAdjustmentMeta` | The file's metadata as JSON: size, length, codecs. | none |
 
 #### A video's frames as a series
@@ -8812,7 +8813,7 @@ where one node has thousands of related nodes, query from the other side or use 
 
 ## 34. AI services
 
-`db.Services` gives your code four AI services. Each goes through a provider configured for the
+`db.Services` gives your code five AI services. Each goes through a provider configured for the
 database, so your code uses the installation's account and needs no vendor keys of its own.
 
 | Service | Reached through | What it does | Settings |
@@ -8821,8 +8822,9 @@ database, so your code uses the installation's account and needs no vendor keys 
 | **Images** | `db.Services.Imaging` | Creates and changes images, describes them and answers questions about them | `ImagingSettings` |
 | **Files to text** | `db.Services.FileToText` | The text of documents, PDFs, e-mails and pictures (by OCR), and transcripts of recordings | `FileToTextSettings` |
 | **Translation** | `db.Services.Translation` | Translates texts and detects their language | `TranslationSettings` |
+| **Voice** | `db.Services.Voice` | Reads texts aloud, as MP3 or WAV | `VoiceSettings` |
 
-On a server, images, files to text and translation work without any settings. They call the hosted
+On a server, all but text work without any settings. They call the hosted
 Relatude services and charge each call to the installation's license, which needs an API key
 ([§35.4](#354-connecting-an-installation)). Text needs `AISettings`, either for the hosted service
 or for your own OpenAI, Azure OpenAI or Anthropic account
@@ -8834,18 +8836,18 @@ The database also calls Images and Files to text itself when file analysis is tu
 the text of uploaded files and describes uploaded pictures, so they can be found by search
 ([§6.1](#61-file-analysis)).
 
-`ImagingSettings`, `FileToTextSettings` and `TranslationSettings` share four keys. On a server you
-usually set none of them:
+`ImagingSettings`, `FileToTextSettings`, `TranslationSettings` and `VoiceSettings` share these
+keys. On a server you usually set none of them:
 
 | Key | What it does |
 |---|---|
 | `TypeName` | Empty or `RelatudeServices` for the hosted service, otherwise your own provider's type |
 | `ServiceUrl` | Set it only for a self-hosted service |
 | `ApiKey` | Only where there is no license key: a store built from code, or your own provider |
-| `CacheType` | Where answers are kept on the server: `Native` (the default), `Memory` or `None` ([§34.5](#345-prices-answers-kept-and-errors)) |
+| `CacheType` | Where answers are kept on the server: `Native` (the default), `Memory` or `None`. Not in `VoiceSettings` ([§34.6](#346-prices-answers-kept-and-errors)) |
 
-`db.Services.HasAI`, `HasImaging`, `HasFileToText`, `HasTranslation`, `HasIPLookup`, `HasSMS` and
-`HasEmail` tell you whether a service is there. `db.Services.AI` and the others throw an exception
+`db.Services.HasAI`, `HasImaging`, `HasFileToText`, `HasTranslation`, `HasVoice`,
+`HasIPLookup`, `HasSMS` and `HasEmail` tell you whether a service is there. `db.Services.AI` and the others throw an exception
 saying how to configure the service when it is not, so check first on a path that has to work
 either way. A store built from code, without a server, is given its providers in the `NodeStore`
 constructor: `new NodeStore(datastore, imaging: new RelatudeServicesImagingProvider(settings))`.
@@ -9077,7 +9079,7 @@ await db.FileUploadAsync(venue, v => v.Photo, larger.Png, "venue.png");
 | `GetOperationsAsync()` | The operations offered, their price and the largest file allowed. Free |
 
 An image answer is an `ImagingImage`: the `Png`, its `Width`, `Height` and `Sha256`, and the price
-fields of [§34.5](#345-prices-answers-kept-and-errors).
+fields of [§34.6](#346-prices-answers-kept-and-errors).
 
 - **A mask** has the image's size. White or opaque marks what to change; black or transparent marks
   what to keep.
@@ -9258,11 +9260,120 @@ var found = await db.Services.Translation.DetectLanguageAsync("Hei på deg");   
   and `MaxTotalChars` in all. The provider does not split a call for you, so send larger work in
   several calls. `DetectLanguagesAsync` costs the same as translating the texts.
 
-### 34.5 Prices, answers kept, and errors
+### 34.5 Voice
+
+```csharp
+// the text read aloud, as an MP3
+SpeechAudio spoken = await db.Services.Voice.SpeakAsync(article.Body, "nb");
+await db.FileUploadAsync(article, a => a.Recording, spoken.Bytes, "article" + spoken.FileExtension);
+
+// a voice of your choosing, as WAV and a little slower
+var slow = await db.Services.Voice.SpeakAsync("Welcome aboard.", new SpeechOptions {
+    Voice = "en-GB-SoniaNeural", Format = SpeechFormat.Wav, Speed = 0.9,
+});
+```
+
+- **Language or voice.** Name the language of the text (`nb`, `en-GB`) and the service chooses a voice
+  for it, or name a `Voice`. With both, the voice reads the text in that language, if it speaks it.
+- **A female or a male voice.** Set `Gender = SpeechGender.Female` or `SpeechGender.Male` with the
+  language, and the service has one of each for most languages. It is a wish: another voice is taken
+  where a language has none of the kind. The one you get may be an HD voice, and is then priced as one
+  (`SpeechAudio.Voice` says which it was). A `Voice` is what it is, and `Gender` is then not used.
+- **`GetVoicesAsync()`** lists the voices for free, each with its language, the other languages it
+  speaks and its quality. `Chosen` marks the one the service takes for its language. It also gives the prices, the longest text one call takes
+  (`MaxTextChars`) and the range of `Speed`.
+- **HD voices** sound more natural and cost more, some more than others: `CharsPerCredit` of a voice is how many
+  characters a credit buys read by it. Set `Quality = SpeechQuality.Hd` to have the service
+  choose one. Not every language has an HD voice, and a call for one that is missing is refused with a
+  400 before anything is charged. An HD voice has one speed (`TakesSpeed` is false).
+- **`SpeakTrackAsync(cues, length, options)`** reads many texts at their times as one WAV: each
+  `SpeechCue` is heard from its `Start`, or as soon after it as the one before is done, and is read
+  faster only when it would run into the next. It is one call and one charge. `MaxTrackSeconds` of
+  `GetVoicesAsync()` is the longest track, and 0 for a provider that makes none.
+- **The text is plain text.** Markup is read out as it stands, so take the text out of HTML first. A
+  blank line is read as a new paragraph. A few tags can be turned on
+  ([How words are said](#how-words-are-said)).
+- **Store the sound you serve.** Each answer carries the whole sound file, with its `Duration`, the
+  `Voice` and the `Language`. Put it in a file property and play it from there. Your server keeps it
+  too, and answers the same call itself for nothing, but only 500 MB in all and for 90 days
+  ([§34.6](#346-prices-answers-kept-and-errors)).
+
+#### How words are said
+
+A voice gets some words wrong: names, abbreviations, words of another language. A `Pronunciation`
+says how a word is said, wherever it is in a text:
+
+```csharp
+var spoken = await db.Services.Voice.SpeakAsync("Ask the SQL server about tomatoes.", new SpeechOptions {
+    Language = "en",
+    Pronunciations = [
+        new("SQL") { Say = "sequel" },                          // in ordinary letters
+        new("tomatoes") { Ipa = "təˈmɑːtəʊz", Language = "en-GB" }, // by its sounds
+    ],
+});
+```
+
+- **`Say`** is the word in other letters, for any voice. **`Ipa`** is its sounds in the phonetic
+  alphabet, as dictionaries write them, which is more exact. Some voices take no `Ipa`
+  (`SpeechVoice.TakesIpa`), Icelandic ones for example. With both, `Say` is used there.
+- **A word is found whole**, in any case, unless it is written in capitals: `US` is not "us". The
+  longest word is taken first, and one for the text's own language before one for every language.
+- **A spelling that cannot be used is left out**, and the text is read all the same. `IpaSkipped` of
+  the answer says that it happened.
+- **For every call**, set `db.Services.VoicePronunciations` as the database opens. The words then
+  hold for everything the database has read aloud, voice-overs too, after those of the call itself.
+  A site keeps them on its installation node ([The other base types](#the-other-base-types)).
+  The Relatude service may have words of its own. Yours go before them.
+  Sound made before is kept as it is. A text with none of the words is not read again.
+
+With `Markup = true` the text itself can have three tags:
+
+```csharp
+await db.Services.Voice.SpeakAsync(
+    "The <sub alias=\"sequel\">SQL</sub> server <break time=\"500ms\"/> eats a <phoneme ph=\"təˈmeɪtoʊ\">tomato</phoneme>.",
+    new SpeechOptions { Language = "en", Markup = true });
+```
+
+`<sub>` says its `alias`, `<phoneme>` the sounds in `ph`, and `<break>` pauses for its `time`, 10
+seconds at most. Any other tag is refused with a 400. Write a `<` that begins no tag as `&lt;`. Tags
+count as characters of the text, and `SpeakTrackAsync` takes none.
+
+#### A recording heard in another language
+
+A video or a recording with a transcript can be heard in another language: the transcript is
+translated, read aloud, and laid over the original sound, which is turned down while somebody
+speaks and comes back up in between.
+
+```csharp
+var german = new FileAdjustmentVoiceOver { SpeakIn = "de" };
+db.Datastore.EnsureConversionRequested(path, german);     // starts it
+if (db.Datastore.TryGetConversionInfo(path, german, false, out var state) && state.Status == FileConversionStatus.Ready) {
+    string sound = db.GetUrl(talk.Recording, german);     // an MP3 as long as the recording
+}
+```
+
+- **It is a converted file**, kept with the others, so each language is made and paid for once. The
+  cost is that of the translation, unless it is kept from before, and of reading it: about 15
+  characters for a second of speech.
+- **It needs a transcript** ([A stored recording's transcript](#a-stored-recordings-transcript)),
+  which it never starts, a translation service and a voice for the language. What is missing is
+  found before anything is paid for, and is the `Message` of the failure. A failure is kept for an
+  hour; `ClearFailedConversion(path, german)` has it tried again.
+- **The voice** is the service's own choice for the language. What is in brackets in a transcript,
+  such as `[music]`, is not read.
+- **A URL never starts one**, as with a transcript. Until it is made, its URL is a second of
+  silence that is not cached.
+- **Made again** when the transcript is, at a new URL. A change of how words are said does not have
+  one made again.
+
+[The video player](#the-video-player) of a site offers it to visitors.
+
+### 34.6 Prices, answers kept, and errors
 
 This applies to every hosted Relatude service. Each call is charged to the license's credit account
 for the service, and every answer carries `Credits` (what the call cost) and `CreditsLeft` (what is
-left). `GetOperationsAsync`, `GetFormatsAsync` and `GetLanguagesAsync` give the prices for free.
+left). `GetOperationsAsync`, `GetFormatsAsync`, `GetLanguagesAsync` and `GetVoicesAsync` give the
+prices for free.
 
 | Service | Charged | Kept on your server |
 |---|---|---|
@@ -9271,6 +9382,7 @@ left). `GetOperationsAsync`, `GetFormatsAsync` and `GetLanguagesAsync` give the 
 | Images | The same price for every operation | Descriptions, answers to questions and "already upright". Not the images the service makes |
 | Files to text | Per file; a long recording per part | The text, by file content and languages |
 | Translation | By the characters sent | Each translation and each detected language, text by text |
+| Voice | By the characters of the text, more for an HD voice | The sound, by text, voice or language, quality, format, speed and how its words are said, up to a size. Not tracks |
 | IP lookup | Free | Nothing |
 | Text messages | Per message part | Nothing |
 | E-mail | Per recipient | Nothing |
@@ -9284,12 +9396,15 @@ answer, such as another take on a description; it is charged in full.
 
 - `CacheType` in the image, file and translation settings chooses where your server keeps their
   answers: `Native` (the default, a file beside the AI embedding cache), `Memory` or `None`. Answers
-  are kept for 90 days.
+  are kept for 90 days. The voice settings have it too: there `Native` keeps the sound as files in
+  a folder beside the others, and `CacheMaxSizeInMb` (500) says how much. The least lately used goes
+  first. An hour of MP3 is about 43 MB.
 - `db.MaintenanceAsync(MaintenanceAction.ClearAiCache)` empties these caches, the completions kept
   and the embedding cache.
 - A store built from code wraps its provider itself:
   `new CachingTranslationProvider(provider, new NativeKvServiceAnswerCache(path))`, and likewise
-  `CachingImagingProvider` and `CachingFileToTextProvider`.
+  `CachingImagingProvider` and `CachingFileToTextProvider`. For sound it is
+  `new CachingVoiceProvider(provider, new FolderServiceFileCache(folder, maxBytes))`.
 
 **Errors.** A refused call throws a `RelatudeServiceException` (namespace `Relatude.DB.Common`). Its
 message is the service's own reason, written for whoever configured the installation, so it can be
@@ -9323,8 +9438,8 @@ is acceptable.
 
 Relatude Services, run by Relatude at <https://services.relatude.com>, puts the third-party
 services an application tends to need behind one license: language models, image AI, text from
-files, translation, IP lookup, text messages and e-mail. Relatude holds the vendor agreements and
-keys. You hold one license and its API key, and pay for calls with credits on the license.
+files, translation, voice, IP lookup, text messages and e-mail. Relatude holds the vendor
+agreements and keys. You hold one license and its API key, and pay for calls with credits on the license.
 
 ### 35.1 A license is not needed
 
@@ -9334,8 +9449,8 @@ connects an installation to Relatude Services. The license is free; you pay for 
 hosted services use.
 
 Without an API key, nothing is charged and the installation does not report in. On a server,
-`db.Services.Imaging`, `FileToText`, `Translation` and `IPLookup` point at the hosted services from
-the start, but a call throws, saying why, before anything leaves the server. `db.Services.AI`,
+`db.Services.Imaging`, `FileToText`, `Translation`, `Voice` and `IPLookup` point at the hosted
+services from the start, but a call throws, saying why, before anything leaves the server. `db.Services.AI`,
 `db.Services.SMS` and `db.Services.Email` exist only when `AISettings`, `SMSSettings` and
 `EmailSettings` are set.
 
@@ -9349,14 +9464,15 @@ hardware or any code you like, and name your class in the database's settings
 | Image AI | `db.Services.Imaging` | `IImagingProvider` | `ImagingSettings` | `ai_image` |
 | Files to text, OCR included | `db.Services.FileToText` | `IFileToTextProvider` | `FileToTextSettings` | `filetotext` |
 | Translation | `db.Services.Translation` | `ITranslationProvider` | `TranslationSettings` | `translation` |
+| Voice | `db.Services.Voice` | `IVoiceProvider` | `VoiceSettings` | `voice` |
 | IP lookup and the bot check | `db.Services.IPLookup` | `IIPLookupProvider` | `IPLookupSettings` | free; the license needs the feature `iplookup` |
 | Text messages | `db.Services.SMS` | `ISMSProvider` | `SMSSettings` | `sms` |
 | E-mail | `db.Services.Email` | `IEmailProvider` | `EmailSettings` | `email` |
 | Admin UI sign-in with a Relatude account | the login page | none | `AllowLicenseeAdminLogin` | free |
 
 The interfaces are in the namespaces `Relatude.DB.AI`, `Relatude.DB.Imaging`,
-`Relatude.DB.FileToText`, `Relatude.DB.Translation`, `Relatude.DB.IPLookup`, `Relatude.DB.SMS` and
-`Relatude.DB.Email`.
+`Relatude.DB.FileToText`, `Relatude.DB.Translation`, `Relatude.DB.Voice`,
+`Relatude.DB.IPLookup`, `Relatude.DB.SMS` and `Relatude.DB.Email`.
 For embeddings and completions, `AISettings` also offers the built-in providers `AzureAI`, `OpenAI`
 (any OpenAI-compatible endpoint, a local Ollama included) and `Anthropic`
 ([§12.1](#aisettings--embeddings-completions-and-the-vector-index)). The admin UI always has the
@@ -9491,7 +9607,8 @@ The same rules apply to every service:
   opens. An empty `TypeName` or `RelatudeServices` means the hosted service, except in `AISettings`,
   where empty means Azure OpenAI.
 - **A public constructor takes the settings**: `AIProviderSettings`, `ImagingProviderSettings`,
-  `FileToTextProviderSettings`, `TranslationProviderSettings`, `IPLookupProviderSettings`,
+  `FileToTextProviderSettings`, `TranslationProviderSettings`, `VoiceProviderSettings`,
+  `IPLookupProviderSettings`,
   `SMSProviderSettings` or `EmailProviderSettings`. Your class gets `ServiceUrl`, `ApiKey` and the rest from the same settings,
   and the same settings page, as the built-in providers. Keep the key in the `RelatudeDB`
   configuration section ([§12.2](#appsettings-environment-variables-and-secrets)).
@@ -9510,10 +9627,11 @@ The same rules apply to every service:
   whose `SpeechAsync(start, duration, …)` gives the speech part by part, made once by the database's
   cached file conversions.
 - **Answers are cached** for your own imaging, file-to-text and translation providers too
-  ([§34.5](#345-prices-answers-kept-and-errors)).
+  ([§34.6](#346-prices-answers-kept-and-errors)).
 - **A store built from code** gets the provider in the `NodeStore` constructor:
   `new NodeStore(datastore, sms: new MyGatewaySmsProvider(settings))`. The other provider parameters are
-  `imaging`, `fileToText`, `translation`, `ipLookup` and `email`; `aiAnswers` takes the answer cache.
+  `imaging`, `fileToText`, `translation`, `voice`, `ipLookup` and `email`; `aiAnswers` takes the
+  answer cache.
 
 ### 35.3 The account at services.relatude.com
 
@@ -9532,7 +9650,7 @@ example one per customer or project. Each license has these pages:
 | **Access** | Who may see and use the license. They can all sign in to its installations where cloud sign-in is on, from the license's sign-in addresses |
 
 What calls cost and which errors may have been charged is the same for every hosted service; see
-[§34.5](#345-prices-answers-kept-and-errors).
+[§34.6](#346-prices-answers-kept-and-errors).
 
 ### 35.4 Connecting an installation
 
@@ -10554,7 +10672,8 @@ site and is read from every one.
 Two of a site's members are settings for what is built on it. `HtmlEditorStylesheet` is the path of
 a style sheet an editing system shows the site's HTML with; the web layer only keeps it.
 `SubtitleLanguages` lists language codes, such as `"de"` and `"fr"`, that
-[the video player](#the-video-player) offers subtitles in besides the site's own languages.
+[the video player](#the-video-player) offers subtitles, and voices, in besides the site's own
+languages.
 
 The installation node (`IInstallation`, one in a database) holds the words of searches:
 `SearchStopWords`, a language a line (`en: the, and`), and `SearchReplacements`, a rule a line
@@ -10562,6 +10681,10 @@ The installation node (`IInstallation`, one in a database) holds the words of se
 database is given them when the node is saved and when it opens (`InstallationSearchWords.Apply`).
 With no installation node it gets a short list of English and Norwegian stop words
 (`InstallationSearchWords.DefaultStopWords`), which a new installation node holds too.
+
+It also holds how a voice says words, in `Pronunciations`, a word a line: `SQL = sequel`,
+`en: tomato = /təˈmeɪtoʊ/`, or both, `nb: Relatude = rela-tyde /rɛlaˈtyːdə/`
+([How words are said](#how-words-are-said)). The database is given them at the same times.
 
 ### Shared blocks
 
@@ -11218,10 +11341,14 @@ Space or K, the arrows, M, C and F.
   site's `SubtitleLanguages`. The first visitor to choose a language has the transcript translated
   into it, which is charged once for that video and language; everyone after gets the one kept.
   Only these languages can be asked for.
+- **Heard in another language.** With a voice service on the license, the player has a choice of
+  audio language too: the same languages, where there is a voice for them. The first visitor to
+  choose one has [the voice-over](#a-recording-heard-in-another-language) made, charged once for
+  that video and language, and it plays when it is ready. `o.Voices = false` leaves it out.
 - **Its look** follows two CSS custom properties, `--relatude-video-accent` and
   `--relatude-video-bar`.
-- **Its addresses** are under `/relatude.web` (`o.Path`): `video.js`, `video` and
-  `video/subtitles`.
+- **Its addresses** are under `/relatude.web` (`o.Path`): `video.js`, `video`, `video/subtitles`
+  and `video/voice`.
 
 ### Options
 
@@ -12074,7 +12201,7 @@ answer a question, or does not match your build, start with these files in the
 | Server wiring and the admin UI | `src/Relatude.DB.NodeServer/`, `src/Relatude.DB.UI/` |
 | The command line tool | `src/Relatude.DB.Console/`, or run `relatude help all` |
 | GraphQL endpoints | `src/Relatude.DB.GraphQL/` |
-| AI and Relatude Services | The interfaces in `src/Relatude.DB.DataStore/` (`AI/`, `Imaging/`, `FileToText/`, `Translation/`, `IPLookup/`, `SMS/`, `Email/`); the hosted services' clients in `src/Relatude.DB.Providers/` |
+| AI and Relatude Services | The interfaces in `src/Relatude.DB.DataStore/` (`AI/`, `Imaging/`, `FileToText/`, `Translation/`, `Voice/`, `IPLookup/`, `SMS/`, `Email/`); the hosted services' clients in `src/Relatude.DB.Providers/` |
 | Tasks, jobs and the scheduler | The task queue and `TaskRunner<T>` in `src/Relatude.DB.DataStore/Tasks/`; jobs and schedules in `Tasks/Scheduling/`; the built-in jobs in `src/Relatude.DB.DataStoreLocal/DataStores/DataStoreLocal.Jobs.cs` |
 | Websites (Relatude.DB.Web) | `src/Relatude.DB.Web/Web/`: the setup calls in `WebExtensions.cs` and `Rendering/RenderingExtensions.cs`, the page model in `Models/`, the request in `RelatudeRequest.cs`, rendering in `Rendering/`, files answered in `FileHandler.cs` |
 

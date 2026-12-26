@@ -69,7 +69,7 @@ Full treatment in `files-and-media.md`.
 
 - **Writing many addresses one at a time costs a URL check each.** Each write of a node with an address checks its URL is unique, finding the nodes that could share it from the top of the tree down (a few steps for each level of the URL, however many nodes hold the address). For a whole copied branch, insert the nodes without addresses and give them their addresses with one `td.SetAddresses(nodes)`, top first: a node under a parent the same call addressed is compared with its siblings alone, and what the checks read is kept for the call.
 
-- **Take a backup from the admin UI before upgrading.** The project is pre-1.0.
+- **Take a backup from the admin UI before upgrading.**
 - **`UseRelatudeDB()` goes after your own `UseCors` / `UseHttpsRedirection` / `UseAuthentication`.**
 - **Call `UseRouting()` yourself, after `UseStaticFiles()`, when the app maps a catch-all route** such as `MapFallbackToFile` for a single page client. `UseRelatudeDB()` registers endpoints, so `WebApplication` inserts routing at the very start of the pipeline unless the app calls it: the catch-all then matches before the static files are reached, and `UseStaticFiles` skips itself whenever an endpoint is already selected. The symptom is the client's own js and css arriving as `index.html` with `Content-Type: text/html`, and a blank page.
 - **No admin user is created for you, and no credentials are printed anywhere.** Set `MasterUserName` / `MasterPassword` in `relatude.db.json` or — better — in the `RelatudeDB` configuration section (user secrets, environment variables); the stored user name must be lowercase. Set `TokenEncryptionSecret` too, or every restart logs everyone out.
@@ -89,7 +89,7 @@ Full treatment in `files-and-media.md`.
 
 ## Where to look in the source
 
-The public documentation is thin and the API is pre-1.0. **When something disagrees with the installed build, the source wins** — it is small and well commented. Point users here rather than guessing.
+The public documentation is thin and the API can change between versions. **When something disagrees with the installed build, the source wins** — it is small and well commented. Point users here rather than guessing.
 
 | Topic | Source path |
 |---|---|
