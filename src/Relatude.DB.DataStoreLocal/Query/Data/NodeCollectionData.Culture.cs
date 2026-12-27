@@ -10,11 +10,14 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
     /// user, whose read access the collection has already applied. So no node is read: the answer is a set operation,
     /// and the collection keeps its order.
     /// </summary>
-    public IStoreNodeDataCollection WherePublishedIn(string? culture, bool has) {
-        var readers = QueryContext.MasterAdmin.Hidden().CultureFallbacks(false).Now(_ctx.NowUtc);
+    public IStoreNodeDataCollection WherePublishedIn(string? culture, bool has, bool orNone = false) {
+        var none = QueryContext.MasterAdmin.Hidden().CultureFallbacks(false).Now(_ctx.NowUtc);
+        var readers = none;
         if (Guid.TryParse(culture, out var cultureId)) readers = readers.Culture(cultureId);
+        else if (culture == "*") readers = readers.CultureFallbacks(true);
         else if (!string.IsNullOrWhiteSpace(culture)) readers = readers.Culture(culture.Trim());
         var published = _def.GetAllIdsForType(_nodeType.Id, readers);
+        if (orNone && culture != "*" && !string.IsNullOrWhiteSpace(culture)) published = _def.Sets.Union(published, _def.GetAllIdsForType(_nodeType.Id, none));
         // a ∩ b as a - (a - b): a difference keeps the order of the set it is taken from, an intersection may not
         var without = _def.Sets.Difference(_ids, published);
         var ids = has ? _def.Sets.Difference(_ids, without) : without;

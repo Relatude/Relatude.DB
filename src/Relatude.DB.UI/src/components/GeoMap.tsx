@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { IconFocusCentered, IconGrid3x3, IconListDetails, IconMinus, IconPlus, IconRotate360, IconWorld } from "@tabler/icons-react";
 import { ColorField } from "./ColorField";
 import { BareButton, FullscreenButton, MaximizeButton } from "./DatamodelGraph";
-import { marqueeModeOf, selectModeOf, type MarqueeMode, type SelectMode } from "../selection";
-import { marqueeModeClass, marqueeThreshold, MarqueeBox, rectOf, untilEscape, useMarqueeMode, type Rect } from "../marquee";
+import { marqueeModeOf, selectModeOf, type MarqueeMode, type SelectMode, marqueeThreshold, rectOf, untilEscape, type Rect } from "../selection";
+import { marqueeModeClass, MarqueeBox, useMarqueeMode } from "../marquee";
 import { formatCount } from "../format";
 import type { MapDefinition, MapMarks as MarkKind, MapStyle as SavedStyle } from "../queryTabs";
 import { buildPalette, buildRamp, buildRodRamp, palettes, parseCssColor, type PaletteColor, type RGB } from "../visual/palette";

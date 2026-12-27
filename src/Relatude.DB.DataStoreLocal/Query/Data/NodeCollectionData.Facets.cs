@@ -11,7 +11,7 @@ namespace Relatude.DB.Query.Data {
             var counted = facetProperties(givenById, discovery, ids, ctx).ToList();
             var relevantProps = counted.ToList();
             foreach (var id in selection.Keys) // a selection filters whether or not its property is counted
-                if (!relevantProps.Any(p => p.Id == id) && _def.Properties.TryGetValue(id, out var added) && added.CanBeFacet()) relevantProps.Add(added);
+                if (!relevantProps.Any(p => p.Id == id) && _def.Properties.TryGetValue(id, out var added) && added.CanBeGrouped()) relevantProps.Add(added);
             var result = new Dictionary<Guid, Facets>();
             var innerSet = ids;
             var specialSetsForSelectedFacets = new Dictionary<Guid, IdSet>();
@@ -98,7 +98,7 @@ namespace Relatude.DB.Query.Data {
             var innerSet = _ids;
             foreach (var (propId, selected) in selection) {
                 if (innerSet.Count == 0) break; // empty stays empty: skip the remaining filters
-                if (!_def.Properties.TryGetValue(propId, out var prop) || !prop.CanBeFacet()) continue;
+                if (!_def.Properties.TryGetValue(propId, out var prop) || !prop.CanBeGrouped()) continue;
                 var facets = prop.GetDefaultFacets(givenById.TryGetValue(propId, out var g) ? g : null, ctx);
                 facets.SetSelected(selected.HasValues() ? selected.Values : null);
                 if (!facets.HasSelected()) continue;

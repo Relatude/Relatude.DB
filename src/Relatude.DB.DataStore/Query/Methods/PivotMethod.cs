@@ -27,13 +27,16 @@ public class PivotMethod : IExpression {
     List<PivotGroupSpec> axis(bool rows) => rows ? Spec.Rows : Spec.Columns;
     static string axisName(bool rows) => rows ? "row" : "column";
 
+    internal static void EnsureDate(Datamodels.Properties.PropertyModel property) {
+        if (property.PropertyType is Datamodels.Properties.PropertyType.DateTime or Datamodels.Properties.PropertyType.DateTimeOffset) return;
+        throw new Exception("A date interval can only be used on a DateTime or DateTimeOffset property. \"" + property.CodeName + "\" is " + property.PropertyType + ". ");
+    }
+
     // ── grouping ──
     public void AddGroup(bool rows, string property, bool? isRange, DateInterval interval, int bucketCount) {
         var id = propertyId(property);
         if (interval != DateInterval.None) {
-            var type = _dm.Properties[id].PropertyType;
-            if (type != Datamodels.Properties.PropertyType.DateTime && type != Datamodels.Properties.PropertyType.DateTimeOffset)
-                throw new Exception("A date interval can only be used on a DateTime or DateTimeOffset property. \"" + _dm.Properties[id].CodeName + "\" is " + type + ". ");
+            EnsureDate(_dm.Properties[id]);
             isRange = true;
         }
         axis(rows).Add(new PivotGroupSpec(id) { IsRange = isRange, Interval = interval, BucketCount = bucketCount });

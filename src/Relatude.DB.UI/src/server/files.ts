@@ -68,6 +68,14 @@ export function fetchNameMap(storeId: string): Promise<NameMap> {
   return send<NameMap>("server.nameMap", { storeId });
 }
 
+/** What each type a listing gives a file (FileInfo.description) is for, by the type's name. */
+export type FilePurposes = Record<string, string>;
+
+export async function fetchFilePurposes(): Promise<FilePurposes> {
+  const types = await send<{ name: string; purpose: string }[]>("io.fileTypes", {});
+  return Object.fromEntries(types.map((t) => [t.name, t.purpose]));
+}
+
 // a guid in either form: 8-4-4-4-12 hex, dashes optional
 const guidInName = /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi;
 

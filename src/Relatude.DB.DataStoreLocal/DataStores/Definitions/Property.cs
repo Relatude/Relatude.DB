@@ -158,7 +158,13 @@ namespace Relatude.DB.DataStores.Definitions {
             var facets = new Facets(Model);
             facets.CopyOptionsFrom(given);
             if (given != null && given.HasValues()) { // caller supplied the buckets (custom values or ranges)
-                foreach (var f in given.Values) facets.AddValue(f.Clone());
+                for (var i = 0; i < given.Values.Count; i++) {
+                    var f = given.Values[i].Clone();
+                    // ranges that meet: a value on the line between two is in the upper one, not in both
+                    if (i + 1 < given.Values.Count && f.Value2 != null && given.Values[i + 1] is { Value: { } next, Value2: not null }
+                        && ValueIndex<T>.comparer.Compare(coerce(f.Value2), coerce(next)) == 0) f.ToInclusive = false;
+                    facets.AddValue(f);
+                }
                 facets.IsRangeFacet = given.Values.Any(f => f.Value2 != null);
             } else if (useRangeBuckets(given, index)) {
                 addRangeBuckets(facets, index);
@@ -616,6 +622,9 @@ namespace Relatude.DB.DataStores.Definitions {
         public virtual void ValidateValue(object value, INodeData node, INodeData? stored) => ValidateValue(value, node);
         public abstract object ForceValueType(object value, out bool changed);
         public virtual bool CanBeFacet() => false;
+        // a facet, and the times a node was made and last changed: a facet of those would be a bucket per node, but
+        // they group well by date, and a selection of a range of them is a filter as good as any
+        public bool CanBeGrouped() => CanBeFacet() || NodeConstants.IsNodeDateProperty(Id);
         // Facets the query did not name (it asked for none, or asked for all of them with
         // AddAllFacets) skip properties that would produce one bucket per unique value when there are
         // too many of them: hundreds of string/guid/relation buckets are useless in a facet UI and

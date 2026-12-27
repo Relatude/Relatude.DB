@@ -46,11 +46,10 @@ export function Sidebar({
   const errors = databases.filter((db) => db.state === "Error").length;
   const conversions = activeDb?.conversionCount ?? 0;
   const tasks = activeDb?.taskCount ?? 0;
-  // live badges: how many databases failed, and what the two background queues still owe. The
-  // conversion count belongs to a view of the files page, so it is shown on the entry that opens it
+  // live badges: how many databases failed, and what the two background queues still owe
   const badgeFor = (s: Section) => {
     if (s.id === "server-databases" && errors > 0) return { text: errors === 1 ? "1 error" : `${errors} errors`, danger: true };
-    if (s.id === "storage" && conversions > 0) return { text: String(conversions), danger: false };
+    if (s.id === "conversions" && conversions > 0) return { text: String(conversions), danger: false };
     if (s.id === "tasks" && tasks > 0) return { text: tasks > 9999 ? Math.round(tasks / 1000) + "k" : String(tasks), danger: false };
     // No license is not an error - the database runs without one - so it is marked without the
     // danger colour; a license the server refuses or will not honour gets it.

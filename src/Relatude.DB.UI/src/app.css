@@ -91,6 +91,8 @@
   /* the database's own data: important enough to mark, but not an error - never the danger red */
   --data: #8a5a09;
   --data-soft: rgba(138, 90, 9, 0.12);
+  /* the folders holding it, solid in the file browser's tree */
+  --data-folder: #d97706;
   /* an open revert window: neither an error nor data, and it must not be mistaken for either */
   --revert: #7a3fb0;
   --revert-soft: rgba(122, 63, 176, 0.12);
@@ -185,6 +187,7 @@
   --select-box: #f5a524;
   --data: #e0a45c;
   --data-soft: rgba(224, 164, 92, 0.14);
+  --data-folder: #ffb020;
   --revert: #c49bf0;
   --revert-soft: rgba(196, 155, 240, 0.16);
   --override: #5fc9c2;
@@ -1470,7 +1473,6 @@ a {
 
 .content-body > .query,
 .content-body > .files,
-.content-body > .files-storage.fill,
 .content-body > .settings {
   flex: 1;
   min-height: 0;
@@ -2719,23 +2721,6 @@ a {
   background: var(--danger);
 }
 
-/* ---- files & storage ---- */
-
-/* The three views of what is on disk, under one switch (FilesStorageSection). Only the file browser
-   sizes itself against the window; the other two are ordinary pages that scroll, so the box around
-   them only fills when it is showing the browser. */
-.files-storage {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.files-storage.fill > .files {
-  flex: 1;
-  min-height: 0;
-}
-
 /* A switch that chooses which page of a module is open: the same control as the query section's view
    picker, one size up, because this one is the first thing on the page rather than a knob in a bar. */
 .module-switch {
@@ -2801,6 +2786,8 @@ a {
     flex: none;
   }
 }
+
+/* ---- files ---- */
 
 .files {
   position: relative;
@@ -2979,15 +2966,9 @@ a {
   position: relative;
 }
 
-/* the database's own data folders: the outline every folder has, filled with a wash of the same
-   colour, so the marking is a shape rather than a hue and follows the row's own colour. The first
-   path of a Tabler outline icon is its transparent 24x24 bounding box - filling that would paint a
-   solid square, hence the :not() */
-.tree-label .folder-data path:not([fill="none"]),
-.file-name .folder-data path:not([fill="none"]),
-.file-tile-frame .folder-data path:not([fill="none"]) {
-  fill: currentColor;
-  fill-opacity: 0.25;
+/* the database's own data folders */
+.tree-label .folder-data {
+  color: var(--data-folder);
 }
 
 .tree-chevron {
@@ -12164,6 +12145,34 @@ body.pg-resizing {
   grid-template-columns: 24px minmax(140px, 1.6fr) minmax(0, 1fr) 72px minmax(0, 150px) 56px;
 }
 
+/* What a file is over what it is for. One line each and one height for every row, as only the rows
+   on screen are built and the rest are counted by the height of one (virtualWindow.ts). */
+.file-table.described .file-row {
+  grid-template-columns: 24px minmax(140px, 1fr) minmax(0, 1.4fr) 72px minmax(0, 150px) 56px;
+}
+
+.file-table.described .file-row:not(.file-head) {
+  height: 44px;
+}
+
+.file-type {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.file-type > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-purpose {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
 /* the rows never grow past the panel: a narrow list loses the type and the date, not the name */
 .file-table {
   overflow-x: hidden;
@@ -12695,12 +12704,8 @@ body.pg-resizing {
    the page under the bar until its viewer is closed - the viewer is the whole point of opening it,
    and a third of a phone is no viewer. */
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
-  .content-body > .files-storage.fill,
-  .files-storage.fill > .files {
+  .content-body > .files {
     flex: none;
-  }
-
-  .files {
     height: auto;
   }
 
@@ -14062,6 +14067,7 @@ body.pg-resizing {
   cursor: grabbing;
 }
 
+.visual-canvases,
 .visual-canvas canvas {
   position: absolute;
   inset: 0;

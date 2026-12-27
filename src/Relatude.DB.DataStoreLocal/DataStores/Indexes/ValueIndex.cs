@@ -103,8 +103,10 @@ public sealed class ValueIndex<T> : IIndex, IRangeIndex, IValueIndex<T> where T 
         _valueById.Add(id, value);
         _idByValue.Index(value, id);
         _stateId.RegisterAddition(id, value);
-        if (!_hasMin || comparer.Compare(value, _min!) < 0) { _min = value; _hasMin = true; }
-        if (!_hasMax || comparer.Compare(value, _max!) > 0) { _max = value; _hasMax = true; }
+        // unknown, and not the only value: another held may be further out, which MinValue()/MaxValue() find out when asked
+        var only = _idByValue.ValueCount == 1;
+        if (_hasMin ? comparer.Compare(value, _min!) < 0 : only) { _min = value; _hasMin = true; }
+        if (_hasMax ? comparer.Compare(value, _max!) > 0 : only) { _max = value; _hasMax = true; }
     }
     void remove(int id, T value) {
         _changedSinceLastSave = true;

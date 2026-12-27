@@ -176,6 +176,8 @@ export interface CardField3D extends CardFieldCommon, FieldSurface {
    * the opening heading rather than at whatever the picture has been turned to.
    */
   home(bounds: Bounds, paddingPx: number, seconds: number): void;
+  /** The fit taken at a heading of the caller's: straight on, for a picture that is to look as the flat one does. */
+  fitFrom(bounds: Bounds, paddingPx: number, seconds: number, yaw: number, pitch: number): void;
   /** Where the camera is, so the view can put it back after a rebuild. */
   pose(): { yaw: number; pitch: number };
   setHeading(yaw: number, pitch: number): void;
@@ -1992,6 +1994,11 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
     home(next, paddingPx, seconds) {
       bounds = next;
       fitAt(next, paddingPx, seconds, homeHeading.yaw, homeHeading.pitch);
+    },
+    fitFrom(next, paddingPx, seconds, yaw, pitch) {
+      bounds = next;
+      // the short way round, however many turns it has made on its own
+      fitAt(next, paddingPx, seconds, yaw + Math.round((cam.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI, pitch);
     },
     hold(channel, cssX, cssY) {
       zoomTo = null;

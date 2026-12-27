@@ -23,6 +23,7 @@ export function FileTile(p: {
   ioId: string;
   file: FileInfo;
   name: string; // the display name, which may be a path when the list reaches into subfolders
+  about: string; // its tooltip: the key, what it is and what it is for
   scroller: RefObject<HTMLElement | null>; // the grid, which is what the tiles scroll inside
   selected: boolean;
   viewing: boolean;
@@ -45,7 +46,7 @@ export function FileTile(p: {
       draggable
       onDragStart={p.onDragStart}
       onClick={p.onClick}
-      title={p.file.key}
+      title={p.about}
     >
       <div className={"file-tile-frame" + (showPicture && kind === "video" ? " video" : "")}>
         {showPicture && kind === "image" && (

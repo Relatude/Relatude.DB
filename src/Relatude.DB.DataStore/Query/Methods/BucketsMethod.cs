@@ -9,7 +9,8 @@ namespace Relatude.DB.Query.Methods;
 /// The ids of a result and, per property asked for, which of that property's buckets each of them is
 /// in: a value per bucket, or a range of values, the way a facet has them (<see cref="IBucketSource"/>).
 /// Built up by the parsed chain - Buckets("A", "B") for the properties' own choice of values or
-/// ranges, AddValueBucket / AddRangeBucket to choose, SetBucketOptions for the ceiling, SortBy for
+/// ranges, AddValueBucket / AddRangeBucket to choose, AddBucket("A", "Month") for a calendar interval,
+/// AddBucketRange for ranges of the caller's own, SetBucketOptions for the ceiling, SortBy for
 /// the order the ids would come in by an indexed property - like <see cref="PivotMethod"/>, and
 /// evaluated against the collection it was chained onto, or the selection of a facet clause. What a
 /// picture that places and colours every node of a result needs, without one node being read.
@@ -25,9 +26,10 @@ public class BucketsMethod : IExpression, IBucketBuilder {
     public BucketsMethod(IExpression input, Datamodel dm, IEnumerable<string> properties) {
         _input = input;
         _dm = dm;
-        foreach (var property in properties) AddBucket(property, null);
+        foreach (var property in properties) AddBucket(property, null, DateInterval.None, 0);
     }
-    public void AddBucket(string property, bool? isRange) => _by.Add(new BucketBy(property, BucketGroups.PropertyId(_dm, property), isRange));
+    public void AddBucket(string property, bool? isRange, DateInterval interval, int bucketCount) => _by.Add(BucketGroups.By(_dm, property, isRange, interval, bucketCount));
+    public void AddBucketRange(string property, object from, object to, string? displayName) => BucketGroups.AddRange(_by, _dm, property, from, to, displayName);
     public void SetBucketOptions(int maxBuckets, bool includeMissing) {
         if (maxBuckets < 0) throw new ArgumentOutOfRangeException(nameof(maxBuckets), "Max buckets must be 0 (no limit) or more. ");
         _maxBuckets = maxBuckets;

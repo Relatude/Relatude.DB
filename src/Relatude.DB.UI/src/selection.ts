@@ -95,3 +95,31 @@ export function selectionCount(selection: PageSelection): number {
 export function selectedInts(selection: PageSelection): readonly number[] {
   return selection.kind === "ints" ? selection.ids : [];
 }
+
+// ---- the rectangle drag to select draws (see marquee.tsx, visual/picture.ts) ----
+
+/** A rectangle with x0 <= x1 and y0 <= y1, in whatever coordinates the caller works in. */
+export interface Rect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export function rectOf(ax: number, ay: number, bx: number, by: number): Rect {
+  return { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
+}
+
+/** How far the pointer moves before a press is a rectangle rather than a click, in css pixels. */
+export const marqueeThreshold = 4;
+
+/** Escape lets go of a rectangle being drawn; what comes back removes the listener. */
+export function untilEscape(cancel: () => void): () => void {
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    cancel();
+  };
+  window.addEventListener("keydown", onKey, true);
+  return () => window.removeEventListener("keydown", onKey, true);
+}

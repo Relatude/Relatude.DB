@@ -34,9 +34,39 @@ public static class RelatudeWebBuilderExtensions {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, VideoScriptStartupFilter>()); // the video player's script on pages with a player
         RelatudeWebBuilder.Options<SiteMetaOptions>(services);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, SiteMetaStartupFilter>()); // noindex headers, head tags and the site's own HTML
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, DynamicObjectStartupFilter>()); // the objects in texts, written as the page is
         // the sites as the URLs' roots, kept as they are written (SiteUrls.Manager)
         var web = new RelatudeWebBuilder(services).AddRendering();
         configure?.Invoke(RelatudeWebBuilder.Options<RelatudeRequestOptions>(services));
+        return web;
+    }
+}
+
+public static class RelatudeWebObjectExtensions {
+    /// <summary>
+    /// Adds an object editors can put in a text (<see cref="IDynamicObject"/>). It is made for each request that writes
+    /// one, so it may take the request's services. One with a key there is already takes its place.
+    /// </summary>
+    public static RelatudeWebBuilder AddDynamicObject<TObject>(this RelatudeWebBuilder web) where TObject : class, IDynamicObject {
+        web.Services.AddDynamicObject<TObject>();
+        return web;
+    }
+
+    /// <summary>Adds an object editors can put in a text (<see cref="IDynamicObject"/>).</summary>
+    public static IServiceCollection AddDynamicObject<TObject>(this IServiceCollection services) where TObject : class, IDynamicObject {
+        RelatudeWebBuilder.Options<DynamicObjectOptions>(services).Any = true;
+        return services.AddScoped<IDynamicObject, TObject>();
+    }
+
+    /// <summary>Adds an object editors can put in a text, made by the function given.</summary>
+    public static IServiceCollection AddDynamicObject(this IServiceCollection services, Func<IServiceProvider, IDynamicObject> make) {
+        RelatudeWebBuilder.Options<DynamicObjectOptions>(services).Any = true;
+        return services.AddScoped(make);
+    }
+
+    /// <summary>Sets how objects in texts are written: how long one may take, and whether pages are looked through for them.</summary>
+    public static T ConfigureDynamicObjects<T>(this T web, Action<DynamicObjectOptions> configure) where T : RelatudeWebBuilder {
+        configure(RelatudeWebBuilder.Options<DynamicObjectOptions>(web.Services));
         return web;
     }
 }

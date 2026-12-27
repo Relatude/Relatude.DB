@@ -124,8 +124,8 @@ public class QueryOfNodes<TNode, TInclude> : IQueryOfNodes<TNode, TInclude> {
         => fork(q => q.WhereHidden(include));
     public IQueryOfNodes<TNode, TInclude> WhereCultureFallback(bool include)
         => fork(q => q.WhereCultureFallback(include));
-    public IQueryOfNodes<TNode, TInclude> WherePublishedIn(string? cultureCode, bool has = true)
-        => fork(q => q.WherePublishedIn(cultureCode, has));
+    public IQueryOfNodes<TNode, TInclude> WherePublishedIn(string? cultureCode, bool has = true, bool orNone = false)
+        => fork(q => q.WherePublishedIn(cultureCode, has, orNone));
     public IQueryOfNodes<TNode, TInclude> WhereLinksTo(Guid nodeId)
         => fork(q => q.WhereLinksTo(nodeId));
     public IQueryOfNodes<TNode, TInclude> WhereLinksToUrl(string url)

@@ -38,6 +38,8 @@ export interface Bar {
 
 /** One row of the depth grouping: the group it holds, the z its cards stand on, and how many they are. */
 export interface Row {
+  /** in a flat picture, where the row is a lane: the baseline its bars stand on */
+  y?: number;
   group: number;
   z: number;
   count: number;
@@ -293,4 +295,69 @@ function sortWithin(order: Int32Array, starts: Int32Array, groupCount: number, w
     for (let k = s; k < e; k++) scratch[s + bandStarts[within[order[k]]]++] = order[k];
     order.set(scratch.subarray(s, e), s);
   }
+}
+
+/**
+ * The bar chart on two axes laid out flat: a lane a value of the second grouping, one over another, the first at the
+ * foot, as the front row is in the solid picture. Bars of the same group stand over one another, so the picture reads
+ * as a table does, across and up, with the cards themselves as its cells.
+ */
+export function laneLayout(count: number, groupOf: Uint16Array, groupCount: number, lanes: DepthGrouping, within: Uint16Array | null, aspect: number, cardOrder: Int32Array | null = null): Layout {
+  const laneCount = Math.max(1, lanes.groupCount);
+  const cells = new Int32Array(groupCount * laneCount);
+  const barTotals = new Int32Array(groupCount);
+  const laneTotals = new Int32Array(laneCount);
+  for (let i = 0; i < count; i++) {
+    cells[groupOf[i] * laneCount + lanes.groupOf[i]]++;
+    barTotals[groupOf[i]]++;
+    laneTotals[lanes.groupOf[i]]++;
+  }
+  const tallest = new Int32Array(laneCount);
+  let bars = 0;
+  let sum = 0;
+  let used = 0;
+  for (let g = 0; g < groupCount; g++) if (barTotals[g] > 0) bars++;
+  for (let l = 0; l < laneCount; l++) {
+    for (let g = 0; g < groupCount; g++) tallest[l] = Math.max(tallest[l], cells[g * laneCount + l]);
+    if (laneTotals[l] > 0) used++;
+    sum += tallest[l];
+  }
+  // as wide as it takes for the lanes together to be about as high as the picture is wide over its aspect
+  const width = Math.max(1, Math.round(Math.sqrt((Math.max(0.2, aspect) * sum * 1.25) / (Math.max(1, bars) * 1.35)) * 0.93));
+  const gap = Math.max(1, Math.round(width * 0.35));
+  const high = Array.from(tallest, (n) => Math.ceil(n / width));
+  const space = Math.max(2, Math.round((high.reduce((a, b) => a + b, 0) / Math.max(1, used)) * 0.22));
+
+  const yOf = new Int32Array(laneCount);
+  const slots: Row[] = [];
+  let top = 0;
+  for (let l = 0; l < laneCount; l++) {
+    if (laneTotals[l] === 0) continue;
+    yOf[l] = top;
+    slots.push({ group: l, z: 0, y: top, count: laneTotals[l] });
+    top -= high[l] + space;
+  }
+  top += space;
+  const xOf = new Int32Array(groupCount);
+  const result: Bar[] = [];
+  let x = 0;
+  for (let g = 0; g < groupCount; g++) {
+    if (barTotals[g] === 0) continue;
+    xOf[g] = x;
+    result.push({ group: g, x0: x, x1: x + width, top, count: barTotals[g] });
+    x += width + gap;
+  }
+  // the cards of a cell in bands of the colour grouping: they are placed in the order of their bands
+  const order = new Int32Array(count);
+  for (let k = 0; k < count; k++) order[k] = cardOrder === null ? k : cardOrder[k];
+  if (within !== null && count > 0) sortWithin(order, new Int32Array([0, count]), 1, within);
+  const filled = new Int32Array(groupCount * laneCount);
+  const positions = new Float32Array(count * 2);
+  for (let k = 0; k < count; k++) {
+    const i = order[k];
+    const n = filled[groupOf[i] * laneCount + lanes.groupOf[i]]++;
+    positions[i * 2] = xOf[groupOf[i]] + (n % width);
+    positions[i * 2 + 1] = yOf[lanes.groupOf[i]] - 1 - Math.floor(n / width);
+  }
+  return { positions, rows: null, bounds: { x0: 0, y0: top, x1: Math.max(1, x - gap), y1: 0 }, bars: result, rowSlots: slots, rowDepth: 1 };
 }

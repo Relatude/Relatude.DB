@@ -2459,15 +2459,19 @@ sealed partial class UIQuery {
     }
     /// <summary>
     /// The grouping clauses of a picture, chained onto Buckets() or Coordinates(): one Add*Bucket per
-    /// property (mode auto | values | ranges), the group ceiling the palette can take, and the
+    /// property (mode auto | values | ranges, or a calendar interval of a date), the group ceiling the palette can take, and the
     /// missing-value group kept. A property the picker has not settled on yet is left out.
     /// </summary>
     static string bucketClauses(Datamodel dm, VisualLevelPayload[]? levels) {
         var sb = new System.Text.StringBuilder();
         foreach (var level in (levels ?? []).DistinctBy(l => l.PropertyId)) {
             if (!dm.Properties.TryGetValue(level.PropertyId, out var property)) continue;
-            var method = (level.Mode ?? "auto").ToLowerInvariant() switch { "values" => "AddValueBucket", "ranges" => "AddRangeBucket", _ => "AddBucket" };
-            sb.Append('.').Append(method).Append('(').Append(propertyRef(property)).Append(')');
+            var mode = (level.Mode ?? "auto").ToLowerInvariant();
+            var method = mode switch { "values" => "AddValueBucket", "ranges" => "AddRangeBucket", _ => "AddBucket" };
+            sb.Append('.').Append(method).Append('(').Append(propertyRef(property));
+            if (property.PropertyType is PropertyType.DateTime or PropertyType.DateTimeOffset && Enum.TryParse<DateInterval>(mode, true, out var interval) && interval != DateInterval.None)
+                sb.Append(", \"").Append(interval).Append('"');
+            sb.Append(')');
         }
         sb.Append(".SetBucketOptions(").Append(maxVisualGroups).Append(", true)");
         return sb.ToString();
@@ -3209,7 +3213,7 @@ sealed partial class UIQuery {
     internal sealed record GroupByPayload(Guid StoreId, Guid? TypeId, string? Text, double? SemanticRatio, double? MinimumSimilarity, FacetSelection[]? Selections,
         PivotLevelPayload[]? Keys, PivotMeasurePayload[]? Measures, bool IncludeMissing = true, string? SortBy = null, bool Descending = true, int Page = 0, int PageSize = 200,
         string? Match = null, bool AnyWord = false);
-    /// <summary>A property the visual pivot groups by; Mode: auto | values | ranges.</summary>
+    /// <summary>A property the visual pivot groups by; Mode: auto | values | ranges, or a calendar interval on a date property.</summary>
     internal sealed record VisualLevelPayload(Guid PropertyId, string? Mode);
     internal sealed record VisualPayload(Guid StoreId, Guid? TypeId, string? Text, double? SemanticRatio, double? MinimumSimilarity, FacetSelection[]? Selections,
         VisualLevelPayload[]? Properties, int MaxCards = 0, Guid? SortBy = null, bool SortDescending = false,

@@ -553,42 +553,9 @@ public static class FileKeyUtility {
 
     #region STATIC helpers:
 
-    /// <summary>The description of a file, from the joined form of its key as listings carry it
-    /// (<see cref="FileMeta.Key"/>); folder browsers may pass a bare file name.</summary>
-    public static string FileTypeDescription(string fileKey) {
-        var key = fileKey.SplitKey();
-        if (key.Length == 0) return "-";
-        if (key.MatchesPattern(walFilePattern)) return "Primary database file";
-        if (key.MatchesPattern(walSecondaryFilePattern)) return "Secondary databasefile";
-        if (key.MatchesPattern(walFileBackupPatternKeepForever)) return "Backup [Never expiring]";
-        if (key.MatchesPattern(walFileBackupPattern)) return "Backup";
-        if (key.MatchesPattern(aiCacheNativeFilePattern)) return "AI Cache";
-        if (key.MatchesPattern([indexStoreFolderPattern, "native.embedding.*.cache.bin"])) return "AI Cache";
-        if (key.MatchesPattern([indexStoreFolderPattern, "native.ai.cache.bin"]) || key.MatchesPattern([indexStoreFolderPattern, "native.ai.*.cache.bin"])) return "AI Cache";
-        if (key.MatchesPattern([indexStoreFolderPattern, "native.*.cache.bin"])) return "Service answer cache";
-        if (key.MatchesPattern(criticalErrorLogFilePattern)) return "Critical error log";
-        if (key.MatchesPattern(autoRecoveryProcessRestartsFilePattern)) return "Auto-recovery process restarts";
-        if (key.MatchesPattern(processJournalFilePattern)) return "Process journal";
-        if (key.MatchesPattern(handoverRequestFilePattern)) return "Handover request";
-        if (key.MatchesPattern(mapperDllFilePattern)) return "Mapper DLL";
-        if (key.MatchesPattern(fileStorePattern)) return "Filestore";
-        if (key.MatchesPattern(stateFilePattern) || key.MatchesPattern(stateFileLegacyPattern)) return "State";
-        if (key.MatchesPattern([indexStoreFolderPattern])) return "Index Store";
-        if (key.MatchesPattern(queueFileKeyPattern)) return "Task queue";
-        if (key.IsSameKey(datamodelOverridesFileKey)) return "Datamodel overrides";
-        if (key.MatchesPattern(loggerDefinitionFilePattern) && Logger_IsDefinitionFileName(key.FileName())) return "Log definition";
-        if (key.MatchesPattern(loggerAllFilePattern)) return "Log file";
-        if (key.MatchesPattern(indexFilePattern)) return "Index";
-        // index engine files: unprefixed, inside their engine folder (see the region above); matched
-        // on the last segment so both bare names and folder qualified keys get a description
-        var name = key.FileName();
-        if (IndexEngine_GenerationOf(name, indexEngineNativeKvFile) > 0) return "Native index engine";
-        if (name == indexEngineFacetSetsFile) return "Facet cache";
-        if (name.EndsWith(indexEngineRebuildFlagSuffix)) return "Index engine rebuild requested";
-        if (name.EndsWith(indexEngineCorruptCopySuffix)) return "Corrupt index engine file, set aside";
-        if (name == "native.embedding.cache.bin" || name == "native.ai.cache.bin") return "AI Cache";
-        return "-";
-    }
+    /// <summary>What a file is, from the joined form of its key as listings carry it (<see cref="FileMeta.Key"/>):
+    /// the name of its <see cref="SystemFileType"/>, or "-" for a file the database knows nothing of.</summary>
+    public static string FileTypeDescription(string fileKey) => SystemFiles.Of(fileKey.SplitKey())?.Name ?? "-";
 
     /// <summary>The description of a folder, from its relative path in the joined form.</summary>
     /// <summary>What the folder at this relative path holds, in a few words, for listings. The
@@ -614,8 +581,12 @@ public static class FileKeyUtility {
             OverridesFolderName => "Changes made in the admin UI",
             InstallationFolderName => "This installation's id",
             ModelSourcesFolderName => "Data model files",
+            DatamodelsFolderName => "The datamodel editor's draft and the models there have been",
+            GraphQLFolderName => "GraphQL endpoints",
             var s when s.MatchesWildcard(indexStoreFolderPattern) => "Indexes",
             indexEngineNativeKvFolder => "Native index engine",
+            indexEngineTextIndexFolder => "Text indexes",
+            indexEngineVectorIndexFolder => "Vector indexes",
             var s when s.EndsWith(serviceFileCacheFolderSuffix) => "Service file cache",
             _ => "-",
         };

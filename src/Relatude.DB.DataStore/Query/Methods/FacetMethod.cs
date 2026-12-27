@@ -79,12 +79,12 @@ public class FacetMethod : IExpression {
     public void SetFacetValue(string propertyIdString, object value) {
         SetFacetValue(_dm.GetPropertyGuid(propertyIdString), value);
     }
-    public void SetFacetRangeValue(Guid propertyId, object from, object to) {
-        var fv = new FacetValue(from, to, null);
+    public void SetFacetRangeValue(Guid propertyId, object from, object to, bool toInclusive = true) {
+        var fv = new FacetValue(from, to, null) { ToInclusive = toInclusive };
         setFacetValue(propertyId, true, fv);
     }
-    public void SetFacetRangeValue(string propertyIdString, object from, object to) {
-        SetFacetRangeValue(_dm.GetPropertyGuid(propertyIdString), from, to);
+    public void SetFacetRangeValue(string propertyIdString, object from, object to, bool toInclusive = true) {
+        SetFacetRangeValue(_dm.GetPropertyGuid(propertyIdString), from, to, toInclusive);
     }
     public void SetFacetMissingValue(Guid propertyId) { // selects the missing-value bucket (nodes without a value)
         setFacetValue(propertyId, false, new FacetValue(null));

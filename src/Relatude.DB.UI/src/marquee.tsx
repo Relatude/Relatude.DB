@@ -17,22 +17,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { formatCount } from "./format";
-import { marqueeModeOf, type MarqueeMode } from "./selection";
-
-/** A rectangle with x0 <= x1 and y0 <= y1, in whatever coordinates the caller works in. */
-export interface Rect {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-export function rectOf(ax: number, ay: number, bx: number, by: number): Rect {
-  return { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
-}
-
-/** How far the pointer moves before a press is a rectangle rather than a click, in css pixels. */
-export const marqueeThreshold = 4;
+import { marqueeModeOf, marqueeThreshold, rectOf, untilEscape, type MarqueeMode, type Rect } from "./selection";
 
 /*
  * Nothing here asks before a rectangle is let go of, whatever it caught. It used to, past a hundred
@@ -84,17 +69,6 @@ export function useMarqueeMode(enabled: boolean): MarqueeMode {
 /** The class that puts the plus or the minus on the pointer, for the element the rectangle is drawn over. */
 export function marqueeModeClass(mode: MarqueeMode): string {
   return mode === "add" ? " marquee-add" : mode === "subtract" ? " marquee-subtract" : "";
-}
-
-/** Escape lets go of a rectangle being drawn; what comes back removes the listener. */
-export function untilEscape(cancel: () => void): () => void {
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    e.stopPropagation();
-    cancel();
-  };
-  window.addEventListener("keydown", onKey, true);
-  return () => window.removeEventListener("keydown", onKey, true);
 }
 
 /**

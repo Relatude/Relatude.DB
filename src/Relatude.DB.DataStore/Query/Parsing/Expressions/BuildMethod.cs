@@ -246,12 +246,14 @@ sealed class SetFacetValueMethodDef : MethodDef {
 }
 
 sealed class SetFacetRangeValueMethodDef : MethodDef {
+    // setfacetrangevalue(property, from, to[, toInclusive])
     public override string[] Names => ["setfacetrangevalue"];
     public override int MinArgs => 3;
-    public override MethodParamDef[] Params => [MethodParamDef.Required(MethodParamKind.Constant), MethodParamDef.Required(MethodParamKind.Constant), MethodParamDef.Required(MethodParamKind.Constant)];
+    public override int MaxArgs => 4;
+    public override MethodParamDef[] Params => [MethodParamDef.Required(MethodParamKind.Constant), MethodParamDef.Required(MethodParamKind.Constant), MethodParamDef.Required(MethodParamKind.Constant), MethodParamDef.Optional(MethodParamKind.Constant)];
     protected override IExpression Create(MethodCallToken e, Datamodel dm) {
         if (BuildSource(e, dm) is not FacetMethod fc) throw new Exception("Expected facet expression.");
-        fc.SetFacetRangeValue(((ValueConstantToken)e.Arguments[0]).GetStringValue(), ((ValueConstantToken)e.Arguments[1]).GetRawStringValue(), ((ValueConstantToken)e.Arguments[2]).GetRawStringValue());
+        fc.SetFacetRangeValue(((ValueConstantToken)e.Arguments[0]).GetStringValue(), ((ValueConstantToken)e.Arguments[1]).GetRawStringValue(), ((ValueConstantToken)e.Arguments[2]).GetRawStringValue(), e.Arguments.Count < 4 || PivotArgs.Bool(e, 3));
         return fc;
     }
 }
@@ -601,8 +603,8 @@ sealed class WhereCultureFallbackMethodDef : MethodDef {
 sealed class WherePublishedInMethodDef : MethodDef {
     public override string[] Names => ["wherepublishedin"];
     public override int MinArgs => 1;
-    public override int MaxArgs => 2;
-    public override MethodParamDef[] Params => [MethodParamDef.Nullable(MethodParamKind.Constant), MethodParamDef.Optional(MethodParamKind.Constant)];
+    public override int MaxArgs => 3;
+    public override MethodParamDef[] Params => [MethodParamDef.Nullable(MethodParamKind.Constant), MethodParamDef.Optional(MethodParamKind.Constant), MethodParamDef.Optional(MethodParamKind.Constant)];
     protected override IExpression Create(MethodCallToken e, Datamodel dm) {
         var culture = e.Arguments[0] is ValueConstantToken c ? c.DirectValue switch {
             null => null,
@@ -615,7 +617,7 @@ sealed class WherePublishedInMethodDef : MethodDef {
             string s when bool.TryParse(s, out var b) => b,
             _ => throw new Exception("WherePublishedIn's second argument is true or false. "),
         } : throw new Exception("WherePublishedIn's second argument is true or false. "));
-        return new WherePublishedInMethod(BuildSource(e, dm), culture, has);
+        return new WherePublishedInMethod(BuildSource(e, dm), culture, has, e.Arguments.Count > 2 && PivotArgs.Bool(e, 2));
     }
 }
 
@@ -786,7 +788,7 @@ sealed class PivotRowPagingMethodDef : MethodDef {
 // ── Id terminals ─────────────────────────────────────────────────────────────
 // Buckets(), Coordinates() and Words() answer from the ids of a result and its indexes, never from
 // a node - what a picture of a whole result needs. Their clauses chain the way the pivot's do:
-// AddBucket / AddValueBucket / AddRangeBucket and SetBucketOptions onto Buckets() or Coordinates(),
+// AddBucket / AddValueBucket / AddRangeBucket / AddBucketRange and SetBucketOptions onto Buckets() or Coordinates(),
 // SortBy onto Buckets(), IgnoreWords and ExcludeNumbers onto Words(). Property arguments are "guid|CodeName" or
 // "TypeName.PropertyName" strings, as for the pivot.
 
@@ -810,13 +812,35 @@ sealed class BucketsMethodDef : MethodDef {
     }
 }
 
+/// <summary>addbucket(property[, interval]) / addvaluebucket(property) / addrangebucket(property[, bucketCount])</summary>
 sealed class AddBucketMethodDef(string name, bool? isRange) : MethodDef {
     public override string[] Names => [name];
     public override int MinArgs => 1;
-    public override MethodParamDef[] Params => [MethodParamDef.Required(MethodParamKind.Constant)];
+    public override int MaxArgs => 2;
+    public override MethodParamDef[] Params => [MethodParamDef.Required(MethodParamKind.Constant), MethodParamDef.Optional(MethodParamKind.Constant)];
     protected override IExpression Create(MethodCallToken e, Datamodel dm) {
         var source = TerminalArgs.Source<IBucketBuilder>(e, dm, "Buckets() or Coordinates()");
-        source.AddBucket(PivotArgs.Str(e, 0), isRange);
+        var interval = DateInterval.None;
+        var bucketCount = 0;
+        if (e.Arguments.Count > 1) {
+            if (isRange == null) interval = PivotArgs.EnumValue<DateInterval>(e, 1);
+            else if (isRange == true) bucketCount = PivotArgs.Int(e, 1);
+            else throw new Exception($"'{name}' accepts at most 1 argument.");
+        }
+        source.AddBucket(PivotArgs.Str(e, 0), isRange, interval, bucketCount);
+        return (IExpression)source;
+    }
+}
+
+/// <summary>addbucketrange(property, from, to[, displayName])</summary>
+sealed class AddBucketRangeMethodDef : MethodDef {
+    public override string[] Names => ["addbucketrange"];
+    public override int MinArgs => 3;
+    public override int MaxArgs => 4;
+    public override MethodParamDef[] Params => [MethodParamDef.Required(MethodParamKind.Constant), MethodParamDef.Required(MethodParamKind.Constant), MethodParamDef.Required(MethodParamKind.Constant), MethodParamDef.Optional(MethodParamKind.Constant)];
+    protected override IExpression Create(MethodCallToken e, Datamodel dm) {
+        var source = TerminalArgs.Source<IBucketBuilder>(e, dm, "Buckets() or Coordinates()");
+        source.AddBucketRange(PivotArgs.Str(e, 0), PivotArgs.Str(e, 1), PivotArgs.Str(e, 2), PivotArgs.StrOrNull(e, 3));
         return (IExpression)source;
     }
 }
@@ -912,7 +936,7 @@ internal class BuildMethod {
         new PivotMeasureMethodDef("addmin", PivotFunction.Min), new PivotMeasureMethodDef("addmax", PivotFunction.Max), new PivotMeasureMethodDef("addmeasure", null),
         new PivotOptionsMethodDef("setrowoptions", true), new PivotOptionsMethodDef("setcolumnoptions", false),
         new PivotTotalsMethodDef(), new PivotLimitsMethodDef(), new PivotRowPagingMethodDef(),
-        new BucketsMethodDef(), new AddBucketMethodDef("addbucket", null), new AddBucketMethodDef("addvaluebucket", false), new AddBucketMethodDef("addrangebucket", true),
+        new BucketsMethodDef(), new AddBucketMethodDef("addbucket", null), new AddBucketMethodDef("addvaluebucket", false), new AddBucketMethodDef("addrangebucket", true), new AddBucketRangeMethodDef(),
         new SetBucketOptionsMethodDef(), new SortByMethodDef(), new CoordinatesMethodDef(), new WordsMethodDef(), new IgnoreWordsMethodDef(), new ExcludeNumbersMethodDef()
     );
 

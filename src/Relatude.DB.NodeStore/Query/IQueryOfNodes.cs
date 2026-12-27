@@ -59,9 +59,9 @@ public interface IQueryOfNodes<TNode, TInclude> : IQueryCollection<ResultSet<TNo
     /// <summary>
     /// The nodes that have (<paramref name="has"/>), or have not, a version published in the culture, released and not
     /// expired now: what its readers read as its own, without falling back to another culture. Null is no culture,
-    /// content in none. Answered from the meta index's cached id sets: no node is read.
+    /// content in none; "*" any or none. With <paramref name="orNone"/> content in no culture counts too. Answered from the meta index's cached id sets: no node is read.
     /// </summary>
-    [Pure] IQueryOfNodes<TNode, TInclude> WherePublishedIn(string? cultureCode, bool has = true);
+    [Pure] IQueryOfNodes<TNode, TInclude> WherePublishedIn(string? cultureCode, bool has = true, bool orNone = false);
     /// <summary>
     /// The nodes with a published version, in any language, that links to the node: by a Reference or References
     /// property, or by a link in HTML or Markdown to it, to an inner node of it or to a file of it. Answered from the

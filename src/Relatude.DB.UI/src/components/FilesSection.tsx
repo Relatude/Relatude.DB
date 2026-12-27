@@ -14,7 +14,9 @@ import {
   IconFileZip,
   IconFolder,
   IconFolderDown,
+  IconFolderFilled,
   IconFolderOpen,
+  IconFolderOpenFilled,
   IconFolderPlus,
   IconFolderUp,
   IconFolderX,
@@ -39,6 +41,7 @@ import {
   downloadFolderToDirectory,
   downloadUrl,
   downloadZipToSink,
+  fetchFilePurposes,
   fetchFolder,
   fetchFolderSize,
   fetchIoList,
@@ -59,6 +62,7 @@ import {
   zipFolderUrl,
   type DeepListing,
   type FileInfo,
+  type FilePurposes,
   type FolderListing,
   type FolderSize,
   type IoInfo,
@@ -145,6 +149,10 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
   // index files are named after the property they index, so most of the tree reads as guids until
   // this is on; the map comes from the database and the substitution is display only
   const [names, setNames] = useState<NameMap>({});
+  const [purposes, setPurposes] = useState<FilePurposes>({});
+  useEffect(() => {
+    fetchFilePurposes().then(setPurposes, () => {}); // without them the types are shown alone
+  }, []);
   const [friendly, setFriendly] = useState(() => localStorage.getItem(friendlyNamesKey) === "true");
   // the tick boxes on the folders, for gathering several into one delete: off until asked for, since
   // a box on every row of the tree is noise to everyone who is only browsing it
@@ -205,7 +213,7 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
   }
 
   // Where the view was left in this database: the storage and the folder come back when it opens again,
-  // after a switch to another view of the module or a reload. Held here until the folder is open again,
+  // after a visit to another page or a reload. Held here until the folder is open again,
   // and dropped as soon as the user opens something else.
   const restoring = useRef<FilesLocation | null>(null);
   // the providers of the active database; reset everything when the database changes
@@ -314,7 +322,16 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
   // extension and the notice is a different one
   const serverFolder = io?.kind === "folder";
   const rootName = serverFolder && io ? io.name : "the storage root";
-  const typeOf = useCallback((f: FileInfo) => (serverFolder ? displayType(fileName(f.key)) : (f.description ?? "")), [serverFolder]);
+  const typeOf = useCallback(
+    (f: FileInfo) => {
+      // outside the installation's own folders a server folder's files only look like the database's
+      const ours = !serverFolder || /^relatude\.(settings|data)\//i.test(f.key);
+      return ours && f.description && f.description !== "-" ? f.description : displayType(fileName(f.key));
+    },
+    [serverFolder],
+  );
+  const purposeOf = useCallback((f: FileInfo) => purposes[typeOf(f)] ?? "", [purposes, typeOf]);
+  const about = (f: FileInfo) => [f.key, typeOf(f), purposeOf(f)].filter((line) => line !== "").join("\n");
   // What a file is called in the list: its name, or - once the list reaches into the subfolders -
   // the path it sits at below the open folder, so two files with the same name are told apart and
   // the filter can be pointed at a folder ("images/*.png").
@@ -330,7 +347,18 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
   // A listing that reaches into the subfolders is often thousands of files and can be tens of
   // thousands: only the ones on screen are built, and two fillers stand in for the rest so the
   // scrollbar and the scroll position stay honest (see useVirtualWindow).
-  const listWindow = useVirtualWindow({ count: shownFiles.length, item: "[data-file-row]", layout: view });
+  // the viewer: exactly one file and no folder selected
+  const viewFile = selected.size === 1 && selectedFolders.size === 0 ? (files.find((f) => selected.has(f.key)) ?? null) : null;
+  // On a phone the tree, the list and the viewer cannot stand side by side: the tree goes over the
+  // list, the list keeps only the name and the size, and a file opened from it covers the page
+  // until its viewer is closed (app.css). The column widths dragged on a wider screen are left alone.
+  const phone = usePhone();
+  const compact = viewFile !== null || phone; // the viewer is open: the list keeps the name and the size
+  // Rows of two lines, a file's type and what it is for: all of them or none, as the window counts on
+  // every row being as high as the next.
+  const hasPurposes = useMemo(() => shownFiles.some((f) => purposeOf(f) !== ""), [shownFiles, purposeOf]);
+  const described = !compact && hasPurposes;
+  const listWindow = useVirtualWindow({ count: shownFiles.length, item: "[data-file-row]", layout: view + (described ? " described" : "") });
   const builtFiles = shownFiles.slice(listWindow.first, listWindow.last);
   // Two things want the scroller, so they share one callback - and the same one every render: an
   // inline ref would be a new function each time, which react reads as a different ref and hands the
@@ -345,8 +373,6 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
   const allSelected = shownFiles.length > 0 && shownFiles.every((f) => selected.has(f.key));
   // the open folder belongs to the database's own storage: everything in it is the real data
   const primaryData = listing?.isPrimaryData === true;
-  // the viewer: exactly one file and no folder selected
-  const viewFile = selected.size === 1 && selectedFolders.size === 0 ? (files.find((f) => selected.has(f.key)) ?? null) : null;
 
   // Gathers the open folder and everything below it, behind the progress dialog. Giving up (or a
   // failure, which the dialog has already reported) turns the switch off rather than leaving the
@@ -1189,11 +1215,6 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
   const deletable = files.filter((f) => selected.has(f.key)).length + [...selectedFolders].filter((f) => f !== "").length;
   // every storage, this one included: a move or a copy can go to another folder of the same storage
   const moveTargets = ios;
-  // On a phone the tree, the list and the viewer cannot stand side by side: the tree goes over the
-  // list, the list keeps only the name and the size, and a file opened from it covers the page
-  // until its viewer is closed (app.css). The column widths dragged on a wider screen are left alone.
-  const phone = usePhone();
-  const compact = viewFile !== null || phone; // the viewer is open: the list keeps the name and the size
   // the viewer may take everything but the tree, the bars and a readable list: a stored width from
   // a wider window is cut down to that here, and the drag never grows it past it
   const listMinWidth = 340; // room for the compact columns (name, size, actions) without clipping
@@ -1444,7 +1465,7 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
             </div>
           )}
           <div
-            className={view === "thumbnails" ? "file-grid" : "file-table" + (compact ? " compact" : "")}
+            className={view === "thumbnails" ? "file-grid" : "file-table" + (compact ? " compact" : "") + (described ? " described" : "")}
             ref={attachList}
             tabIndex={0}
             onKeyDown={onListKeyDown}
@@ -1471,7 +1492,7 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
                   onClick={(e) => onRowClick(e, f)}
                 >
                   <input type="checkbox" checked={selected.has(f.key)} onChange={() => toggleOne(f.key)} onClick={(e) => e.stopPropagation()} />
-                  <span className="file-name" title={f.key}>
+                  <span className="file-name" title={about(f)}>
                     <IconFile size={14} stroke={1.6} />
                     {show(rowName(f.key))}
                     {(f.readers > 0 || f.writers > 0) && (
@@ -1480,7 +1501,12 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
                       </span>
                     )}
                   </span>
-                  {!compact && <span className="muted">{typeOf(f)}</span>}
+                  {!compact && (
+                    <span className="file-type" title={[typeOf(f), purposeOf(f)].filter(Boolean).join("\n")}>
+                      <span>{typeOf(f)}</span>
+                      {purposeOf(f) && <span className="file-purpose">{purposeOf(f)}</span>}
+                    </span>
+                  )}
                   <span className="num">{formatBytes(f.size)}</span>
                   {!compact && <span className="muted">{formatTime(f.lastModifiedUtc)}</span>}
                   <span className="file-actions" onClick={(e) => e.stopPropagation()}>
@@ -1503,6 +1529,7 @@ export function FilesSection({ db }: { db: DatabaseInfo }) {
                   ioId={ioId}
                   file={f}
                   name={show(rowName(f.key))}
+                  about={about(f)}
                   scroller={listRef}
                   selected={selected.has(f.key)}
                   viewing={viewFile?.key === f.key}
@@ -1760,14 +1787,18 @@ function FolderNode(p: FolderNodeProps) {
           onClick={() => p.onOpen(p.path)}
           title={p.isPrimaryData ? `${p.name} — ${note ?? "the database's own data"}. ${primaryDataTip}` : note ? `${p.name} — ${note}` : p.name}
         >
-          {/* the database's own data keeps the outline every other folder has and is filled with a
-              light wash of it (see .folder-data): a marking that reads at a glance in a tree of empty
-              folders, survives a colour-blind reader and a greyscale screenshot, and does not look
-              like a warning for something that is simply what the folder is */}
-          {p.currentPath === p.path ? (
-            <IconFolderOpen size={15} stroke={1.7} className={p.isPrimaryData ? "folder-data" : undefined} />
+          {/* the database's own data is a solid folder in a colour of its own, among outlines: a shape
+              as well as a colour, so a colour-blind reader and a greyscale screenshot have it too */}
+          {p.isPrimaryData ? (
+            p.currentPath === p.path ? (
+              <IconFolderOpenFilled size={15} className="folder-data" />
+            ) : (
+              <IconFolderFilled size={15} className="folder-data" />
+            )
+          ) : p.currentPath === p.path ? (
+            <IconFolderOpen size={15} stroke={1.7} />
           ) : (
-            <IconFolder size={15} stroke={1.7} className={p.isPrimaryData ? "folder-data" : undefined} />
+            <IconFolder size={15} stroke={1.7} />
           )}
           <span>{name}</span>
         </button>

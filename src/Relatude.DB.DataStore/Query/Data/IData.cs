@@ -31,10 +31,10 @@ public interface IStoreNodeDataCollection : ICollectionData, IIncludeBranches {
     IStoreNodeDataCollection WhereInIds(IEnumerable<Guid> values);
     /// <summary>
     /// The nodes that have (<paramref name="has"/>), or have not, a version published in the culture (a code or an id;
-    /// null or "" for no culture), released and not expired at the time the collection was read at: what readers of the
+    /// null or "" for no culture, "*" for any or none; with orNone also content in no culture), released and not expired at the time the collection was read at: what readers of the
     /// culture read as its own, without falling back to another. In the collection's order.
     /// </summary>
-    IStoreNodeDataCollection WherePublishedIn(string? culture, bool has);
+    IStoreNodeDataCollection WherePublishedIn(string? culture, bool has, bool orNone = false);
     /// <summary>
     /// The nodes with a published version, in any language, that links to the node (<paramref name="nodeId"/>) or to the
     /// URL: from the link index, no node is read. In the collection's order.
@@ -110,15 +110,15 @@ public sealed class ValueBucket {
 /// </summary>
 public interface IBucketSource : IStoreNodeDataCollection {
     /// <summary>
-    /// Buckets the nodes of this collection by a property the way a facet does: one bucket per value,
-    /// or ranges when <paramref name="isRange"/> says so (null lets the property decide, as the
+    /// Buckets the nodes of this collection by a property the way a pivot level does: one bucket per value,
+    /// ranges, given ranges or calendar intervals, as the group says (IsRange null lets the property decide, as the
     /// automatic facets do - a scalar with many distinct values gets ranges). Nodes without a value
-    /// form a bucket of their own when <paramref name="includeMissing"/>. Empty buckets are left out.
+    /// form a bucket of their own when IncludeMissing. Empty buckets are left out.
     /// When there are more buckets than <paramref name="maxBuckets"/> (0 = no limit) the largest are
     /// kept, so a node may end up in no bucket at all. Buckets come in the property's natural order:
     /// values sorted, ranges as generated, the missing bucket last.
     /// </summary>
-    IReadOnlyList<ValueBucket> Bucket(Guid propertyId, bool? isRange, bool includeMissing, int maxBuckets, QueryContext ctx);
+    IReadOnlyList<ValueBucket> Bucket(PivotGroupSpec group, int maxBuckets, QueryContext ctx);
 }
 /// <summary>
 /// Where the nodes of a collection are: their coordinates, and nothing else about them. A node

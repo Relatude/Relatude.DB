@@ -110,12 +110,13 @@ public static class FileOpenRetry {
         var name = Path.GetFileName(path);
         var metUtc = DateTime.UtcNow;
         string? heldBy = null;
+        var explained = false;
         var firstError = "";
         return Retry.Run(open, IsSharingViolation, budget,
             onWaitStarted: (_, err) => {
                 ReleaseUnreachableHandles();
                 metUtc = DateTime.UtcNow;
-                heldBy = FileLockHolders.Describe(path);
+                heldBy = FileLockHolders.Describe(path, out explained);
                 firstError = err.Message;
                 log?.Invoke("\"" + name + "\" is held by another process, waiting up to "
                     + budget.TotalSeconds.ToString("0") + " s for it to be released. " + heldBy + err.Message);
@@ -127,15 +128,18 @@ public static class FileOpenRetry {
                 report(new FileLockEvent(path, metUtc, elapsed, attempts, true, heldBy, firstError));
             },
             onExhausted: (err, attempts, elapsed) => {
-                var holders = FileLockHolders.Describe(path, out var explained);
-                report(new FileLockEvent(path, metUtc, elapsed, attempts, false, holders ?? heldBy, err.Message));
+                // asked again only after a long wait: the question can take seconds, more than a short wait itself
+                if (DateTime.UtcNow - metUtc > askAgainAfter && FileLockHolders.Describe(path, out var explainedNow) is string now) (heldBy, explained) = (now, explainedNow);
+                report(new FileLockEvent(path, metUtc, elapsed, attempts, false, heldBy, err.Message));
                 return new FileLockedException(
                     "\"" + path + "\" is held by another process and was still held after "
-                    + elapsed.TotalSeconds.ToString("0.0") + " s over " + attempts + " attempt(s). " + holders
+                    + elapsed.TotalSeconds.ToString("0.0") + " s over " + attempts + " attempt(s). " + heldBy
                     + (explained ? "" : "On a host that recycles with the processes overlapping, such as Azure App Service, the previous "
                     + "process may not have finished stopping. ") + err.Message, err);
             });
     }
+
+    static readonly TimeSpan askAgainAfter = TimeSpan.FromSeconds(15);
 
     static readonly AsyncLocal<Action<FileLockEvent>?> _listener = new();
     /// <summary>

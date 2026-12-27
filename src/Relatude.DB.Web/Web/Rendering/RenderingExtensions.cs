@@ -28,6 +28,8 @@ public static class RelatudeWebRenderingExtensions {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStoreInitializer, RedirectsInitializer>()); // the redirects, kept as pages move
         RelatudeWebBuilder.Options<SiteMetaOptions>(services);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStoreInitializer, SiteMetaInitializer>()); // the sites' Meta settings and sitemaps
+        RelatudeWebBuilder.Options<DynamicObjectOptions>(services);
+        services.TryAddScoped<DynamicObjects>(); // the objects in texts
         services.AddHostedService<TemplateCheckService>();
         return web;
     }
@@ -40,6 +42,7 @@ public static class RelatudeWebRenderingExtensions {
             if (!manager.ApplicationParts.OfType<AssemblyPart>().Any(p => p.Assembly == assembly)) manager.ApplicationParts.Add(new AssemblyPart(assembly));
         });
         web.Services.TryAddScoped<MvcContentRouteTransformer>();
+        web.Services.TryAddEnumerable(ServiceDescriptor.Scoped<IObjectViews, RazorObjectViews>());
         return web;
     }
 
@@ -48,6 +51,7 @@ public static class RelatudeWebRenderingExtensions {
         web.AddRendering();
         web.Services.AddRazorPages();
         web.Services.TryAddScoped<PageContentRouteTransformer>();
+        web.Services.TryAddEnumerable(ServiceDescriptor.Scoped<IObjectViews, RazorObjectViews>());
         return web;
     }
 }

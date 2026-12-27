@@ -478,10 +478,11 @@ internal sealed class QueryStringBuilder {
         _sb.Append(url.ToStringLiteral());
         _sb.Append(')');
     }
-    internal void WherePublishedIn(string? cultureCode, bool has) {
+    internal void WherePublishedIn(string? cultureCode, bool has, bool orNone) {
         _sb.Append(".WherePublishedIn(");
         _sb.Append(cultureCode == null ? "null" : cultureCode.ToStringLiteral());
-        _sb.Append(has ? ", true)" : ", false)");
+        _sb.Append(has ? ", true" : ", false");
+        _sb.Append(orNone ? ", true)" : ")");
     }
 }
 

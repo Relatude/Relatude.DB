@@ -85,6 +85,7 @@ each concept builds on the last.
 46. [Field marks](#46-field-marks)
 47. [HTML utilities](#47-html-utilities)
 48. [Search engines and AI](#48-search-engines-and-ai) · [whether a site is indexed](#whether-a-site-is-indexed) · [head tags](#head-tags) · [the sitemap on a large site](#the-sitemap-on-a-large-site) · [turning it off](#turning-it-off)
+49. [Objects in a text](#49-objects-in-a-text)
 
 ---
 ---
@@ -3960,7 +3961,9 @@ What you find in it. The menu has a group for the database chosen at the top, an
 | **Datamodel** | The model as the engine built it (every node type with its parents, properties and relations), and the model editor. |
 | **Query** | Search, inspect and edit nodes. While modelling, create a node by hand to check its shape. |
 | **Activity** | What the database records about itself: queries, transactions, tasks, metrics and the system trace. |
-| **Storage** | Backups (take one before you upgrade Relatude.DB), the database file, stored files and their conversions, and a storage benchmark. |
+| **Storage** | Backups (take one before you upgrade Relatude.DB), the database file and its maintenance, the file storage as a whole, and a storage benchmark. |
+| **Files** | The files in each of the database's storages and in the server's own folders. The **Type** column says what each of the database's files is and what it is for. The folders that hold the only copy of your data, `data` and `files`, are solid orange. |
+| **Conversions** | The queue that resizes pictures, converts video and sound and reads text out of files: what is running, waiting and recently done. |
 | **Logs** | Your own logs ([§32](#32-logs--recording-what-the-application-does)). |
 | **Tasks** | The task queue and the **Scheduler** ([§36](#36-background-tasks-and-the-scheduler)). |
 | **API** | GraphQL endpoints ([§33](#33-graphql-endpoints)). |
@@ -7050,6 +7053,10 @@ No node is read: the answer comes from the meta index, cached per type and cultu
 date as nodes are written. The query keeps its order, so `WherePublishedIn` may come before or after
 `OrderBy`. As a string: `IArticle.WherePublishedIn("nb-NO", false)`.
 
+`"*"` is any culture or none, so `.WherePublishedIn("*", false)` finds what was never published, or was taken down.
+With `orNone: true` content in no culture counts as published in the culture too, which is what its
+readers see: `.WherePublishedIn("nb-NO", false, orNone: true)` is the two calls above in one.
+
 ### Release, expiry and the deleted mark
 
 Three meta fields decide whether a node is there for a reader, whatever its revisions. All are
@@ -10019,6 +10026,7 @@ It is MIT licensed and comes in the NuGet package `Relatude.DB.Server`, beside t
 | Rendering | a URL to a page, rendered by a view, a controller, a Razor Page or an `IResult` | `Relatude.DB.Web.Rendering` | [42](#42-what-renders-a-page)–[45](#45-reading-the-content) |
 | Field marks | `relatude-for` and `RelatudeField`: where a page shows each field | `Relatude.DB.Web` | [46](#46-field-marks) |
 | HTML utilities | a fast HTML reader and rewriter | `Relatude.DB.Web.Html` | [47](#47-html-utilities) |
+| Objects in a text | things such as a list of links, written out as the page is read | `Relatude.DB.Web` | [49](#49-objects-in-a-text) |
 
 Content types are C# interfaces, relations are small marker classes, and every read and write goes
 through a `NodeStore`, as in the rest of this manual. This part assumes Parts I to III.
@@ -12184,6 +12192,56 @@ builder.AddRelatudeWeb().ConfigureSiteMeta(o => {
 The settings also hold HTML of the site's own for the head and the start and end of the body, security.txt, and
 IndexNow (pages published, changed or taken down are told to IndexNow, off until switched on). The code fields can only
 be written by an administrator. A site of its own making answers a page's Markdown with an `IPageMarkdown` service.
+
+---
+
+## 49. Objects in a text
+
+A text can hold an object that is written out as the page is read, such as a list of links or the week's opening hours. In the
+stored HTML it is an element with its kind and its settings:
+
+```html
+<relatude-object kind="openingHours" settings="{&quot;days&quot;:5}"></relatude-object>
+```
+
+An object is a class with a class for its settings:
+
+```csharp
+public sealed class OpeningHoursSettings {
+    [Display(Name = "Heading")] public string Heading { get; set; } = "Opening hours";
+    [Display(Name = "Days ahead"), Range(1, 30)] public int Days { get; set; } = 7;
+}
+
+public sealed class OpeningHours : DynamicObject<OpeningHoursSettings> {
+    public override string Key => "openingHours";
+    public override string Title => "Opening hours";
+    protected override async ValueTask<IHtmlContent?> RenderAsync(OpeningHoursSettings settings, DynamicObjectContext context) {
+        var days = context.Db.Query<IOpeningDay>().OrderBy(d => d.Date).Take(settings.Days).Execute();
+        if (!days.Any()) return null;
+        return await context.ViewAsync("OpeningHours", days) ?? context.Text(settings.Heading);
+    }
+}
+```
+
+```csharp
+builder.AddRelatudeWeb().AddDynamicObject<OpeningHours>();
+```
+
+- **Finding them**: a page that is written with `Html.Raw(article.Body)` needs nothing more. The site looks for the element in the HTML it
+  answers and puts what the object makes in its place, once per object and in the order they come. Pages without one are
+  sent as they are. HTML that goes elsewhere, such as an e-mail, goes through `DynamicObjects.RenderAsync(html)`, a
+  service of the request.
+- **`context.Db`** is the store as whoever reads the page reads it, so nobody is shown what they may not read. `Page` is the page the text
+  is on, and `IsPreview` says that an editor is looking.
+- **`context.ViewAsync(name, model)`** renders the site's own view, `Views/Shared/Objects/{name}.cshtml` or
+  `Pages/Shared/Objects/{name}.cshtml`, and is null when there is none.
+- **One that fails** leaves the rest of the page as it is: visitors see nothing in its place, the error is logged, and an editor's
+  preview and Development say what went wrong. Each has two seconds. `ConfigureDynamicObjects(o => o.Timeout = …)` changes
+  that, and `o.InPages = false` leaves pages alone.
+- **Settings** are read by name in any case, each left at the class's default when it is not said. `[Display]`, `[Description]`,
+  `[Range]`, `[Required]` and enums are what an editing interface makes its form of, as Relatude.CMS does.
+
+---
 
 ## Where to look when this manual runs out
 

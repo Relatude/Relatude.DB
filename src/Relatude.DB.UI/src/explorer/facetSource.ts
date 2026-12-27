@@ -2,7 +2,8 @@
 // (server side: NodeServer/GraphQL/GraphQLFacetSearch.cs). The answers have the shapes of the admin UI's query
 // commands, so the same visual pivot draws them - only the types and properties the endpoint exposes take part.
 
-import { readCardImages, type CardImageItem, type CardInfo, type Facet, type FacetSelection, type PivotModel, type VisualRequest, type VisualResult } from "../server/query";
+import { readCardImages } from "../visual/cardImages";
+import { type CardImageItem, type CardInfo, type Facet, type FacetSelection, type PivotModel, type VisualRequest, type VisualResult } from "../server/query";
 import type { VisualSource } from "../visual/visualSource";
 
 export interface FacetTypeInfo {

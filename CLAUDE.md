@@ -52,6 +52,13 @@ site's own models go in `Relatude.Models/` (namespace `<Site>.Relatude.Models`).
   by the project's `<AssemblyName>`), with `AddCmsContentModel()` or `AddWebModel()` before them when the project
   references Relatude.CMS or Relatude.DB.Web, as the site adds them in code. `--no-convention` leaves them out.
 
+- **A file the database keeps is described.** `SystemFiles` (`src/Relatude.DB.IO/IO/SystemFiles.cs`) has every kind of
+  file in a storage, and in `Relatude.Settings` and `Relatude.Data`, with a name and a purpose of one line, told by its
+  key; the admin UI's Files page shows them in the Type column (`io.fileTypes`, by the name, so a name has one purpose).
+  A new file the engine or Web writes gets an entry there; a library built on them describes its own with
+  `SystemFiles.Add` and `AddSettings`, as the CMS does in `CmsStorageFiles` (`SystemFilesTests`,
+  `CmsStorageFilesTests` in the CMS repository).
+
 Tests for the server's convention, folder names and generated classes are in the CMS repository:
 `Relatude.DB.Tests/Server/ModelsByConventionTests.cs`.
 
@@ -219,8 +226,19 @@ package and changing a few calls. Facts that shape the code:
   site of pages on Web; `csharp_web_react_ts` serves files and its API through Web. `examples/WebApp.Mvc` and
   `examples/WebApp.Empty` are the templates generated, referencing `src/Relatude.DB.Web` by project: keep them in step.
 - **Docs.** `src/Relatude.DB.Web/README.md` and its skill (`.claude/skills/relatude-web/SKILL.md`, the README under
-  front matter) say the same; edit one, edit the other. The manual's Part VII, Websites (chapters 37–48), is the full
+  front matter) say the same; edit one, edit the other. The manual's Part VII, Websites (chapters 37–49), is the full
   guide. Manuals describe the current state only.
+- **Objects in a text** (`Web/Objects/`; `DynamicObjectTests` in the CMS repository's `Relatude.DB.Web.Tests`; 27 Dec 2026): `<relatude-object
+  kind settings uses>` in stored HTML is written out as the page is, by an `IDynamicObject` (`DynamicObject<TSettings>`, `AddDynamicObject<T>()`). Facts
+  that shape the code:
+  - **Found in what is answered, not where it is written**, so a view that says `Html.Raw(Body)` needs nothing: `DynamicObjectMiddleware` wraps GET
+    responses in `ObjectStream`, which scans the bytes for the element (not in scripts or comments), holding only what may be the start of one. No
+    object added, no page looked through (`DynamicObjectOptions.Any`). A page with a Content-Length is held whole.
+  - **`DynamicObjects`** (scoped) is the way without a page: `RenderAsync(html)`, `RenderObjectAsync`, `Write`, `WithUses` (the `uses` attribute, links to
+    the nodes the settings name, which is what the link index and a deletion's warning go by).
+  - One that fails, takes longer than `Timeout` or is of a kind nobody added writes nothing to a visitor and a box saying why in a preview and in
+    Development.
+  - `IObjectViews` are asked in turn for the site's own view: Razor's here, the CMS adds the design library's templates.
 - **Redirects** (`Web/Models/IRedirect.cs`, `Web/Redirects/`: `RedirectKeys.cs`, `Redirects.cs`, `RedirectPlugins.cs`;
   `RedirectTests` in the CMS repository's `Relatude.DB.Web.Tests`; 18 Dec 2026). Nothing in the engine was changed for
   them. Facts that shape the code:
@@ -410,6 +428,21 @@ The tool as a page in the browser; for now it publishes a project to Relatude ho
   deployed a site to the real service from GitHub Actions on 9 Dec 2026; `--source` and the page have run against
   the stand-in alone.
 
+## The visual pivot's drawing (`src/Relatude.DB.UI/src/visual/picture.ts`)
+
+`CardPicture` draws the nodes of a query as blocks in groups, flat or in 3D (26 Dec 2026, taken out of `VisualPivotView.tsx`, as Relatude.CMS's
+content lists draw theirs with it too, by an alias to this repository). Facts that shape the code:
+
+- **No React and nothing of the admin UI in it.** It is given a stage, a source of pictures (`CardSource`), a theme and callbacks, and
+  told what to draw by `show(content)`. What a block opens, the panels and the settings are the view's. `cardField.ts`, `cardField3d.ts`,
+  `layouts.ts` and `cardImages.ts` are its own; keep imports from the rest of the admin UI out of all of them.
+- **Flat to 3D is one movement** up to 250,000 blocks, the flat picture taking over once the camera is straight above.
+- **Its two users are both looked at after a change**: the admin UI's visual pivot, and *Chart* in a content list of the CMS.
+- **What the engine was given for it**: `Buckets()` cuts dates by calendar step and numbers at given places with the pivot's own code
+  (`GroupBuckets.cs`), `IdTerminals` answers changed and created times, `WherePublishedIn("*", …)` and its `orNone`.
+- **A min or max of an index** is found again when the last node with the lowest or highest value goes (`ValueIndex`); it was kept before,
+  so a range facet could start at a value no node had. Tests: `IdTerminalTests`, `PublishedInTests` in the CMS repository.
+
 ## Opening while another process holds the files
 
 A host that starts the new process before it has stopped the old one (Azure App Service's overlapped recycle) makes
@@ -430,6 +463,8 @@ in the CMS repository's `Relatude.DB.Tests`):
   (`NetworkStorage.IsNetworkPath`: UNC, a network drive, App Service's `%HOME%`, cifs/nfs/fuse mounts; unknown counts
   as a share) unless `BPlusTreeEngineOptions.MemoryMap` says. `SettingsLocal.MemoryMapIndexFiles` (Auto, On, Off) is
   the database's say for its index engine and state store; the service caches follow the disk.
+- **Asking who holds a file is slow.** `FileLockHolders` goes through every open handle on the machine: 2 s here with
+  two million. `FileOpenRetry` asks as a wait begins, and again as it ends only when it took over 15 s.
 - **What is said.** `FileOpenRetry.Listen` hands every held file an open meets to a listener (`FileLockEvent`; one
   with `Waiting` when a wait begins); `DataStoreLocal` collects them in its constructor and in `Open` and writes one
   critical log entry (`DataStoreLocal.HeldFiles.cs`), a failed open's once an hour a file. An engine's

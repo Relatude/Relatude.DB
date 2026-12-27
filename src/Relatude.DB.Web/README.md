@@ -454,6 +454,52 @@ The settings also hold HTML of the site's own for the head and the start and end
 IndexNow (pages published, changed or taken down are told to IndexNow, off until switched on). The code fields can only
 be written by an administrator. A site of its own making answers a page's Markdown with an `IPageMarkdown` service.
 
+## Objects in a text
+
+A text can hold an object that is written out as the page is read, such as a list of links or the week's opening hours. In the
+stored HTML it is an element with its kind and its settings:
+
+```html
+<relatude-object kind="openingHours" settings="{&quot;days&quot;:5}"></relatude-object>
+```
+
+An object is a class with a class for its settings:
+
+```csharp
+public sealed class OpeningHoursSettings {
+    [Display(Name = "Heading")] public string Heading { get; set; } = "Opening hours";
+    [Display(Name = "Days ahead"), Range(1, 30)] public int Days { get; set; } = 7;
+}
+
+public sealed class OpeningHours : DynamicObject<OpeningHoursSettings> {
+    public override string Key => "openingHours";
+    public override string Title => "Opening hours";
+    protected override async ValueTask<IHtmlContent?> RenderAsync(OpeningHoursSettings settings, DynamicObjectContext context) {
+        var days = context.Db.Query<IOpeningDay>().OrderBy(d => d.Date).Take(settings.Days).Execute();
+        if (!days.Any()) return null;
+        return await context.ViewAsync("OpeningHours", days) ?? context.Text(settings.Heading);
+    }
+}
+```
+
+```csharp
+builder.AddRelatudeWeb().AddDynamicObject<OpeningHours>();
+```
+
+- **Finding them**: a page that is written with `Html.Raw(article.Body)` needs nothing more. The site looks for the element in the HTML it
+  answers and puts what the object makes in its place, once per object and in the order they come. Pages without one are
+  sent as they are. HTML that goes elsewhere, such as an e-mail, goes through `DynamicObjects.RenderAsync(html)`, a
+  service of the request.
+- **`context.Db`** is the store as whoever reads the page reads it, so nobody is shown what they may not read. `Page` is the page the text
+  is on, and `IsPreview` says that an editor is looking.
+- **`context.ViewAsync(name, model)`** renders the site's own view, `Views/Shared/Objects/{name}.cshtml` or
+  `Pages/Shared/Objects/{name}.cshtml`, and is null when there is none.
+- **One that fails** leaves the rest of the page as it is: visitors see nothing in its place, the error is logged, and an editor's
+  preview and Development say what went wrong. Each has two seconds. `ConfigureDynamicObjects(o => o.Timeout = …)` changes
+  that, and `o.InPages = false` leaves pages alone.
+- **Settings** are read by name in any case, each left at the class's default when it is not said. `[Display]`, `[Description]`,
+  `[Range]`, `[Required]` and enums are what an editing interface makes its form of, as Relatude.CMS does.
+
 ## Videos
 
 `current.GetVideoPlayerHtml(article.Video, new VideoPlayerOptions { Width = 800, Captions = true })` (or

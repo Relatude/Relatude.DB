@@ -5,7 +5,8 @@ import { DatabasesSection } from "./components/DatabasesSection";
 import { DatamodelSection } from "./components/DatamodelSection";
 import { DialogHost } from "./components/DialogHost";
 import { ChangesHost } from "./components/ChangesDialog";
-import { FilesStorageSection, type FilesStorageView } from "./components/FilesStorageSection";
+import { ConversionsSection } from "./components/ConversionsSection";
+import { FilesSection } from "./components/FilesSection";
 import { Header } from "./components/Header";
 import { LicenseSection } from "./components/LicenseSection";
 import { Loading } from "./components/Loading";
@@ -18,6 +19,7 @@ import { reopenSecretsWarning } from "./components/SecretsWarning";
 import { isServiceTestView, ServiceTestsSection } from "./components/ServiceTestsSection";
 import { SettingsSection } from "./components/SettingsSection";
 import { Sidebar } from "./components/Sidebar";
+import { StorageSection } from "./components/StorageSection";
 import { TasksModule, type TasksView } from "./components/TasksModule";
 import { customSettingsSectionId, sections, setCustomSettingsSections } from "./navigation";
 import { clearAddressTarget, openInDatamodel, peekDatamodelTarget, peekQueryTarget, peekSearchTarget, peekSettingsTarget, readAddressTarget, useNavigationRequest } from "./navigate";
@@ -34,16 +36,14 @@ const forceLogin = new URLSearchParams(window.location.search).has("login");
 
 type AuthState = "checking" | "login" | "ready";
 
-/** The section ids the files page owns: it is one page in three views (FilesStorageSection). */
-const isFilesStorage = (id: string): id is FilesStorageView => id === "files" || id === "storage" || id === "conversions";
 /** The section ids the tasks page owns: the queue and the scheduler (TasksModule). */
 const isTasks = (id: string): id is TasksView => id === "tasks" || id === "scheduler";
 
 // The view of a module that was open last, for the modules with views (Section.parentId). The rail's
-// entry opens the module on it, so someone who works in the file browser comes back to the file
-// browser, and someone trying out a service to that service's test; the switch on the page and the
-// global search still open the view they name.
-const rememberedViewKeys: Record<string, string> = { storage: "storageView", tasks: "tasksView", "services-tests": "servicesTestView" };
+// entry opens the module on it, so someone who works with the schedules comes back to the scheduler,
+// and someone trying out a service to that service's test; the switch on the page and the global
+// search still open the view they name.
+const rememberedViewKeys: Record<string, string> = { tasks: "tasksView", "services-tests": "servicesTestView" };
 // A module that is not a view itself opens on one of its views: Test services is its four tests, so
 // its entry - in the rail or the global search - lands on the one open last, or else on this one.
 const landingViews: Record<string, string> = { "services-tests": "services-sms" };
@@ -321,9 +321,12 @@ export function App() {
             <CustomLogsSection key={activeDb.id} db={activeDb} />
           ) : activeSectionId === "query" && activeDb ? (
             <QuerySection key={activeDb.id} db={activeDb} />
-          ) : isFilesStorage(activeSectionId) && activeDb ? (
-            // three views of one page; the switch on it picks the section, exactly as the rail does
-            <FilesStorageSection db={activeDb} view={activeSectionId} onSelectView={setActiveSectionId} />
+          ) : activeSectionId === "storage" && activeDb ? (
+            <StorageSection key={activeDb.id} db={activeDb} />
+          ) : activeSectionId === "files" && activeDb ? (
+            <FilesSection key={activeDb.id} db={activeDb} />
+          ) : activeSectionId === "conversions" && activeDb ? (
+            <ConversionsSection key={activeDb.id} db={activeDb} />
           ) : isTasks(activeSectionId) && activeDb ? (
             // the queue and the scheduler, as views of one page whose switch picks the section
             <TasksModule key={activeDb.id} db={activeDb} view={activeSectionId} onSelectView={setActiveSectionId} />

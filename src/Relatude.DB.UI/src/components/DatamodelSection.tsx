@@ -1008,7 +1008,7 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
         {/* two rows on purpose rather than one that wraps where it happens to: the first is how
             the model is looked at and what can be done to it, the second is what of it is shown */}
         <div className="dm-toolbar-row">
-          {/* the same segmented control the storage module uses (module-switch, app.css); the
+          {/* the same segmented control the tasks module uses (module-switch, app.css); the
               per-view class stays, since the narrow layout hides one of them by it */}
           <div className="dm-tabs module-switch" role="tablist">
             {/* the matrix has no tab of its own until it is what is on screen: opened from the ⋯ menu,

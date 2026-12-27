@@ -9,8 +9,8 @@ import type { DatabaseInfo } from "../server/serverInfo";
  * The database's background work, under one entry in the rail: the queue - what is waiting and
  * running now - and the scheduler, which puts jobs into that queue at set intervals.
  *
- * Like the storage module, each view keeps its own section id, so the global search finds
- * "Scheduler" and opens the page on it, and the rail's entry opens the view that was open last.
+ * Each view keeps its own section id, so the global search finds "Scheduler" and opens the page on
+ * it, and the rail's entry opens the view that was open last.
  * The scheduler's schedules are settings saved on THIS SERVER, so that view carries the module's
  * Move to shared button at the top right; the queue saves nothing.
  */

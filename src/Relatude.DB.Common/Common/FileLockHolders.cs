@@ -51,9 +51,10 @@ public static class FileLockHolders {
         if (RmStartSession(out var session, 0, key) != 0) return null;
         try {
             if (RmRegisterResources(session, 1, [path], 0, null, 0, null) != 0) return null;
-            uint count = 0;
+            // room from the start: each call goes through every open handle on the machine, which can take seconds
+            uint count = 8;
             uint reasons = 0;
-            RM_PROCESS_INFO[]? infos = null;
+            var infos = new RM_PROCESS_INFO[count];
             var listed = false;
             for (var attempt = 0; attempt < 3 && !listed; attempt++) {
                 var result = RmGetList(session, out var needed, ref count, infos, ref reasons);
@@ -66,7 +67,7 @@ public static class FileLockHolders {
             }
             if (!listed) return null;
             var list = new List<(int, string, DateTime?)>();
-            for (var i = 0; i < count && infos != null && i < infos.Length; i++) {
+            for (var i = 0; i < count && i < infos.Length; i++) {
                 var info = infos[i];
                 var pid = info.Process.dwProcessId;
                 DateTime? started = null;

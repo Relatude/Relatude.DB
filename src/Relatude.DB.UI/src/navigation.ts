@@ -87,11 +87,10 @@ export const sections: Section[] = [
   // shades of one green, so they read as related wherever they stand. The ids stay what they were
   // when these were "System logs" and "Custom logs", so every hand-off still finds them
   { id: "logs", label: "Activity", scope: "database", icon: IconFileText, tone: "green-dark" },
-  // one page in three views (FilesStorageSection): everything about what is on disk. The entry is
-  // the storage view; the other two are its views and are reached from the switch on the page
+  // the three pages about what is on disk, in one colour so they read as related
   { id: "storage", label: "Storage", scope: "database", icon: IconArchive, tone: "orange" },
-  { id: "files", label: "Files", scope: "database", icon: IconFolders, parentId: "storage", tone: "orange" },
-  { id: "conversions", label: "Conversions", scope: "database", icon: IconTransform, parentId: "storage", tone: "orange" },
+  { id: "files", label: "Files", scope: "database", icon: IconFolders, tone: "orange" },
+  { id: "conversions", label: "Conversions", scope: "database", icon: IconTransform, tone: "orange" },
   { id: "custom-logs", label: "Logs", scope: "database", icon: IconFileAnalytics, tone: "green-light" },
   // one page in two views (TasksModule): the queue, which is the entry, and the scheduler that feeds it
   { id: "tasks", label: "Tasks", scope: "database", icon: IconChecklist, tone: "yellow" },

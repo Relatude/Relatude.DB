@@ -1098,6 +1098,8 @@ public sealed class UIServer {
                 CriticalErrorLogs = _criticalErrorLog.List(containers),
             };
         });
+        // what each type a listing gives a file is for: once, by the type's name, rather than with every file
+        Commands.Register("io.fileTypes", ctx => (object?)SystemFiles.All);
         // What the guids inside file and folder names stand for, so the files section can offer to
         // show names instead: property, node type and relation ids (index files and their folders are
         // named after the property they index) and the index engine ids naming the folders below

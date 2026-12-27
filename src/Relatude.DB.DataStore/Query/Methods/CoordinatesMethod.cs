@@ -31,7 +31,8 @@ public class CoordinatesMethod : IExpression, IBucketBuilder {
         if (type != PropertyType.GeoCoordinate)
             throw new Exception("Coordinates() needs a GeoCoordinate property to place the nodes by; \"" + dm.Properties[_propertyId].CodeName + "\" holds " + type + ". ");
     }
-    public void AddBucket(string property, bool? isRange) => _by.Add(new BucketBy(property, BucketGroups.PropertyId(_dm, property), isRange));
+    public void AddBucket(string property, bool? isRange, DateInterval interval, int bucketCount) => _by.Add(BucketGroups.By(_dm, property, isRange, interval, bucketCount));
+    public void AddBucketRange(string property, object from, object to, string? displayName) => BucketGroups.AddRange(_by, _dm, property, from, to, displayName);
     public void SetBucketOptions(int maxBuckets, bool includeMissing) {
         if (maxBuckets < 0) throw new ArgumentOutOfRangeException(nameof(maxBuckets), "Max buckets must be 0 (no limit) or more. ");
         _maxBuckets = maxBuckets;

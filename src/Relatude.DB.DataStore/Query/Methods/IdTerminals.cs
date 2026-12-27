@@ -30,12 +30,13 @@ internal static class TerminalSource {
     }
 }
 
-/// <summary>One property a result is bucketed by, and how: by its values, by ranges of them, or as the property prefers (null).</summary>
-public sealed record BucketBy(string Property, Guid PropertyId, bool? IsRange);
+/// <summary>One property a result is bucketed by, as the query named it, and how (see <see cref="PivotGroupSpec"/>).</summary>
+public sealed record BucketBy(string Property, PivotGroupSpec Group);
 
 /// <summary>A clause that buckets its result by properties: Buckets() itself, and Coordinates() for the colours of its points.</summary>
 internal interface IBucketBuilder {
-    void AddBucket(string property, bool? isRange);
+    void AddBucket(string property, bool? isRange, DateInterval interval, int bucketCount);
+    void AddBucketRange(string property, object from, object to, string? displayName);
     void SetBucketOptions(int maxBuckets, bool includeMissing);
 }
 
@@ -50,6 +51,24 @@ internal static class BucketGroups {
         return id;
     }
 
+    public static BucketBy By(Datamodel dm, string property, bool? isRange, DateInterval interval, int bucketCount) {
+        var id = PropertyId(dm, property);
+        if (interval != DateInterval.None) {
+            PivotMethod.EnsureDate(dm.Properties[id]);
+            isRange = true;
+        }
+        return new BucketBy(property, new PivotGroupSpec(id) { IsRange = isRange, Interval = interval, BucketCount = bucketCount });
+    }
+    /// <summary>One given range; consecutive ones of the same property are one set of buckets.</summary>
+    public static void AddRange(List<BucketBy> by, Datamodel dm, string property, object from, object to, string? displayName) {
+        var id = PropertyId(dm, property);
+        if (by.LastOrDefault() is not { } last || last.Group.PropertyId != id || last.Group.Values.Count == 0) {
+            last = new BucketBy(property, new PivotGroupSpec(id) { IsRange = true });
+            by.Add(last);
+        }
+        last.Group.Values.Add(new FacetValue(from, to, string.IsNullOrEmpty(displayName) ? null : displayName));
+    }
+
     /// <summary>
     /// The buckets of the collection by each property asked for, with the ids of every bucket
     /// materialized: the answer is plain data, read while the lock is held, and none of the
@@ -60,10 +79,12 @@ internal static class BucketGroups {
         if (nodes is not IBucketSource source) throw new Exception(method + "() cannot bucket this collection without reading its nodes. ");
         var result = new PropertyBuckets[by.Count];
         for (var i = 0; i < by.Count; i++) {
-            var buckets = source.Bucket(by[i].PropertyId, by[i].IsRange, includeMissing, maxBuckets, ctx);
+            var group = by[i].Group.Clone();
+            group.IncludeMissing = includeMissing;
+            var buckets = source.Bucket(group, maxBuckets, ctx);
             var copied = new ValueBucket[buckets.Count];
             for (var b = 0; b < buckets.Count; b++) copied[b] = new ValueBucket(buckets[b].Value, buckets[b].Ids.ToArray(), buckets[b].Count);
-            result[i] = new PropertyBuckets(by[i].PropertyId, copied);
+            result[i] = new PropertyBuckets(group.PropertyId, copied);
         }
         return result;
     }
@@ -72,8 +93,22 @@ internal static class BucketGroups {
     public static string Clauses(IReadOnlyList<BucketBy> by, int maxBuckets, bool includeMissing) {
         var sb = new System.Text.StringBuilder();
         foreach (var b in by) {
-            sb.Append(b.IsRange switch { null => ".AddBucket(", false => ".AddValueBucket(", true => ".AddRangeBucket(" });
-            sb.Append(b.Property.ToStringLiteral()).Append(')');
+            var property = b.Property.ToStringLiteral();
+            if (b.Group.Values.Count > 0) {
+                foreach (var v in b.Group.Values) {
+                    sb.Append(".AddBucketRange(").Append(property).Append(", ").Append(v.Value!.ToString()!.ToStringLiteral()).Append(", ").Append(v.Value2!.ToString()!.ToStringLiteral());
+                    if (v.ExplicitDisplayName is { } name) sb.Append(", ").Append(name.ToStringLiteral());
+                    sb.Append(')');
+                }
+                continue;
+            }
+            if (b.Group.Interval != DateInterval.None) {
+                sb.Append(".AddBucket(").Append(property).Append(", \"").Append(b.Group.Interval).Append("\")");
+                continue;
+            }
+            sb.Append(b.Group.IsRange switch { null => ".AddBucket(", false => ".AddValueBucket(", true => ".AddRangeBucket(" }).Append(property);
+            if (b.Group.BucketCount > 0) sb.Append(", ").Append(b.Group.BucketCount);
+            sb.Append(')');
         }
         if (maxBuckets != DefaultMaxBuckets || !includeMissing) {
             sb.Append(".SetBucketOptions(").Append(maxBuckets).Append(", ").Append(includeMissing ? "true" : "false").Append(')');
