@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Relatude.DB.Tests" />
+    <InternalsVisibleTo Include="Relatude.DB.TextIndex" />
     <!-- benchmarks the internal WordIndexTrie as the reference implementation, see examples\TextIndexBenchmarks -->
     <InternalsVisibleTo Include="TextIndexBenchmarks" />
     <!-- benchmarks the internal MemorySemanticIndex against the disk index, see benchmarks\VectorIndexBenchmarks -->

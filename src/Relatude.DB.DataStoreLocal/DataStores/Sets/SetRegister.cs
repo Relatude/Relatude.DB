@@ -4,6 +4,7 @@ using Relatude.DB.Query.Expressions;
 using Relatude.DB.Common;
 using Relatude.DB.Datamodels;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 namespace Relatude.DB.DataStores.Sets;
 
 public class SetRegister(long maxSize) {
@@ -273,13 +274,31 @@ public class SetRegister(long maxSize) {
         var key = new SetCacheKey(SetOperation.Intersection, [a.StateId, b.StateId], null);
         return createOrLookup(key, () => {
             if (a.Bits is { } ba && b.Bits is { } bb) return DenseBitSet.And(ba, bb); // word-parallel
-            var (small, big) = a.Count < b.Count ? (a, b) : (b, a);
-            var result = new List<int>();
-            foreach (var id in small.Enumerate()) if (big.Has(id)) result.Add(id);
-            return result;
+            var (small, big) = a.Count < b.Count ? (a, b) : (b, a); // the result is in the order of the smaller
+            if (big.LookupBits is not { } bits) {
+                var result = new List<int>();
+                foreach (var id in small.Enumerate()) if (big.Has(id)) result.Add(id);
+                return result;
+            }
+            if (small.Bits is { } sb && (long)small.Count * 2 > bits.WordCount) return DenseBitSet.And(sb, bits);
+            return keep(small, bits, true);
         });
     }
 
+    // the ids of the set that are in the bits, or are not, in the set's order
+    static ICollection<int> keep(IdSet set, DenseBitSet bits, bool inside) {
+        var kept = new int[set.Count];
+        var n = 0;
+        var chunks = new IdSet.Chunks(set, stackalloc int[256]);
+        while (chunks.Next(out var ids)) {
+            foreach (var id in ids) {
+                kept[n] = id;
+                if (bits.Contains(id) == inside) n++;
+            }
+        }
+        if (n < kept.Length) Array.Resize(ref kept, n);
+        return kept;
+    }
     // a ∩ b
     public int CountIntersection(IdSet a, IdSet b) {
         if (a.Count == 0 || b.Count == 0) return 0;
@@ -301,6 +320,7 @@ public class SetRegister(long maxSize) {
                 for (var i = 2; i < sets.Count; i++) bits = DenseBitSet.Or(bits, sets[i].Bits!);
                 return bits;
             }
+            if (unionAsBits(CollectionsMarshal.AsSpan(sets)) is { } union) return union;
             var ids = new HashSet<int>();
             foreach (var set in sets) {
                 foreach (var id in set.Enumerate()) ids.Add(id);
@@ -309,6 +329,31 @@ public class SetRegister(long maxSize) {
         });
     }
 
+    // The union of sets of which one alone is dense enough over the window of them all to be a bit set, which is what the
+    // hash set of the ids would be made into; null when that is not certain.
+    static DenseBitSet? unionAsBits(ReadOnlySpan<IdSet> sets) {
+        int min = int.MaxValue, max = int.MinValue, largest = 0;
+        foreach (var set in sets) {
+            if (set.LookupBits is not { } bits) {
+                if (set.Count > 1000) return null; // far apart
+                foreach (var id in set.Enumerate()) {
+                    if (id < min) min = id;
+                    if (id > max) max = id;
+                }
+                continue;
+            }
+            min = Math.Min(min, bits.Base);
+            max = Math.Max(max, bits.Base + (bits.WordCount << 6) - 1);
+            if (set.Count > largest) largest = set.Count;
+        }
+        if (!DenseBitSet.WorthIt(largest, min, max)) return null;
+        var union = new DenseBitSet(min, max);
+        foreach (var set in sets) {
+            if (set.LookupBits is { } bits) union.OrWith(bits);
+            else foreach (var id in set.Enumerate()) union.Add(id);
+        }
+        return union;
+    }
     // a ∪ b
     /// <summary>
     /// a ∪ b 
@@ -322,6 +367,7 @@ public class SetRegister(long maxSize) {
         var key = new SetCacheKey(SetOperation.Union, [a.StateId, b.StateId], null);
         return createOrLookup(key, () => {
             if (a.Bits is { } ba && b.Bits is { } bb) return DenseBitSet.Or(ba, bb); // word-parallel
+            if (unionAsBits([a, b]) is { } union) return union;
             var ids = new HashSet<int>(a.Enumerate());
             foreach (var id in b.Enumerate()) ids.Add(id);
             return ids;
@@ -340,7 +386,7 @@ public class SetRegister(long maxSize) {
         var key = new SetCacheKey(SetOperation.Difference, [a.StateId, b.StateId], null);
         return createOrLookup(key, () => {
             // safe only when a is itself a bit set: a's enumeration order is then already ascending
-            if (a.Bits is { } ba && b.Bits is { } bb) return DenseBitSet.AndNot(ba, bb); // word-parallel
+            if (b.LookupBits is { } bb) return a.Bits is { } ba ? DenseBitSet.AndNot(ba, bb) : keep(a, bb, false);
             var result = new List<int>();
             foreach (var v in a.Enumerate()) if (!b.Has(v)) result.Add(v);
             return result;
@@ -390,6 +436,19 @@ public class SetRegister(long maxSize) {
             }
             return result;
         });
+    }
+    /// <summary>A page of a set in the order of the keys, the most important first. What is kept is the page, not the order.</summary>
+    internal IdSet PageInOrder(IdSet ids, SortKeys[] by, int page, int pageSize) {
+        var stateIds = new long[by.Length + 1];
+        var values = new object[by.Length + 2];
+        for (var i = 0; i < by.Length; i++) {
+            stateIds[i] = by[i].StateId;
+            values[i] = by[i].Descending;
+        }
+        stateIds[^1] = ids.StateId;
+        values[^2] = page;
+        values[^1] = pageSize;
+        return createOrLookup(new SetCacheKey(SetOperation.PageInOrder, stateIds, values), () => SortKeys.First(ids, by, (page + 1) * pageSize)[(page * pageSize)..]);
     }
     public IdSet Take(IdSet ids, int take) {
         if (take >= ids.Count) return ids;
@@ -557,6 +616,7 @@ public class SetRegister(long maxSize) {
     public IdSet OrderBy<T>(IValueIndex<T> index, IdSet unsorted, bool descending) where T : notnull {
         var key = new SetCacheKey(descending ? SetOperation.OrderByDescending : SetOperation.OrderByAscending, [index.StateId, unsorted.StateId], null);
         return createOrLookup(key, () => {
+            if (index is ISortKeySource source && source.GetSortKeys(descending, unsorted.Count) is { } keys) return new FixedOrderedSet(keys.Sort(unsorted), unsorted.Count);
             // the index comparer (ordinal for strings): the default comparer is culture sensitive
             // and would order the same data differently than every other index operation
             // a node the index has no value for goes last: one only a selected revision makes readable (a preview

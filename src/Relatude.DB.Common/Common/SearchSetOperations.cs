@@ -25,11 +25,7 @@
             var union = new Dictionary<int, double>();
             foreach (var set in sets) {
                 foreach (var kv in set) {
-                    if (union.TryGetValue(kv.Key, out var score)) {
-                        union[kv.Key] += score;
-                    } else {
-                        union[kv.Key] = score;
-                    }
+                    union[kv.Key] = kv.Value + union.GetValueOrDefault(kv.Key); // the scores of both hits
                 }
             }
             return union;

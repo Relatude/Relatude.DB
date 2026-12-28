@@ -37,4 +37,5 @@ public enum SetOperation : int {
     TraverseRelation,
     WhereProbed,
     WhereProbedRange,
+    PageInOrder,
 }

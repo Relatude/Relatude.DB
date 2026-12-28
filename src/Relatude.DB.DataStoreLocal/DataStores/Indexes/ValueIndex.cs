@@ -25,7 +25,7 @@ public enum QueryType {
 /// Depending on the source and operation.
 /// </summary>
 /// <typeparam name="T"></typeparam>
-public sealed class ValueIndex<T> : IIndex, IRangeIndex, IValueIndex<T> where T : notnull {
+public sealed class ValueIndex<T> : IIndex, IRangeIndex, IValueIndex<T>, ISortKeySource where T : notnull {
     Action<T, IAppendStream> _writeValue;
     Func<IReadStream, T> _readValue;
     T? _min;
@@ -200,6 +200,7 @@ public sealed class ValueIndex<T> : IIndex, IRangeIndex, IValueIndex<T> where T 
     public T GetValue(int nodeId) => _valueById[nodeId];
     public bool TryGetValue(int nodeId, out T value) => _valueById.TryGetValue(nodeId, out value!);
     public bool HasFastPointLookup => true;
+    SortKeys? ISortKeySource.GetSortKeys(bool descending, int idCount) => PlainSortKeys<T>.Of(_valueById, StateId, descending);
     public IEnumerable<KeyValuePair<int, T>> Entries => _valueById;
     public bool ContainsValue(T value) => _idByValue.ContainsValue(value);
     public void WriteNewTimestampDueToRewriteHotswap(long newTimestamp, Guid walFileId) {

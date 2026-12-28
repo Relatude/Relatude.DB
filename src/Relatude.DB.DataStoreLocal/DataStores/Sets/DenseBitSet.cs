@@ -2,6 +2,10 @@ using Relatude.DB.Common;
 using System.Collections;
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Relatude.DB.DataStores.Sets;
 
@@ -47,8 +51,32 @@ public sealed class DenseBitSet : ICollection<int> {
     }
     public static DenseBitSet From(IEnumerable<int> ids, int minId, int maxId) {
         var set = new DenseBitSet(minId, maxId);
-        foreach (var id in ids) set.Add(id);
+        if (ids is int[] arr) set.AddRange(arr);
+        else if (ids is List<int> list) set.AddRange(CollectionsMarshal.AsSpan(list));
+        else foreach (var id in ids) set.Add(id);
         return set;
+    }
+    /// <summary>Adds ids in any order, each at most a few instructions while they lie inside the window.</summary>
+    public void AddRange(ReadOnlySpan<int> ids) {
+        var words = _words;
+        var limit = (uint)words.Length << 6;
+        var added = 0;
+        for (var n = 0; n < ids.Length; n++) {
+            var i = ids[n] - _base;
+            if ((uint)i >= limit) {
+                Count += added;
+                added = 0;
+                Add(ids[n]); // grows the window
+                words = _words;
+                limit = (uint)words.Length << 6;
+                continue;
+            }
+            ref var w = ref words[i >> 6];
+            var before = w;
+            w = before | 1UL << i;
+            if (w != before) added++;
+        }
+        Count += added;
     }
     public DenseBitSet Clone() => new((ulong[])_words.Clone(), _base, Count);
 
@@ -100,6 +128,25 @@ public sealed class DenseBitSet : ICollection<int> {
     }
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     internal int WordCount => _words.Length;
+    internal int Base => _base;
+    internal ReadOnlySpan<ulong> Words => _words;
+    /// <summary>Takes over words filled by the caller, bit 0 of the first being <paramref name="baseId"/> (a multiple of 64).</summary>
+    internal static DenseBitSet FromWords(ulong[] words, int baseId) {
+        var count = 0;
+        foreach (var w in words) count += BitOperations.PopCount(w);
+        return new DenseBitSet(words, baseId, count);
+    }
+    /// <summary>How many of the ids are in the set.</summary>
+    internal int CountOf(ReadOnlySpan<int> ids) {
+        var words = _words;
+        var limit = (uint)words.Length << 6;
+        var count = 0;
+        foreach (var id in ids) {
+            var i = id - _base;
+            if ((uint)i < limit) count += (int)(words[i >> 6] >> i & 1);
+        }
+        return count;
+    }
     /// <summary>The ids whose bits lie in words [wordFrom, wordToExclusive) - lets large scans be
     /// split into independent slices for parallel counting.</summary>
     internal IEnumerable<int> EnumerateWordRange(int wordFrom, int wordToExclusive) {
@@ -143,8 +190,7 @@ public sealed class DenseBitSet : ICollection<int> {
         Stopwatch? sw = _debugOutput ? Stopwatch.StartNew() : null;
         if (a.Count == 0 || b.Count == 0) return 0;
         overlap(a, b, out var wa, out var wb, out var n);
-        var count = 0;
-        for (var i = 0; i < n; i++) count += BitOperations.PopCount(a._words[wa + i] & b._words[wb + i]);
+        var count = andCount(a._words.AsSpan(wa, n), b._words.AsSpan(wb, n));
         if (sw != null) Console.WriteLine($"AndCount took {sw.ToMs()} Count A: {a.Count}, Count B: {b.Count}");
         return count;
     }
@@ -216,6 +262,32 @@ public sealed class DenseBitSet : ICollection<int> {
         }
         if (sw != null) Console.WriteLine($"AndNot took {sw.ToMs()} Count A: {a.Count}, Count B: {b.Count}, Count removed: {removed}");
         return new DenseBitSet(words, a._base, a.Count - removed);
+    }
+    // Facets are counted here, a bucket at a time. The bits of each byte come from a table lookup per half byte, 32 bytes
+    // at once, added up as bytes and widened before they can overflow.
+    static int andCount(ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> b) {
+        var i = 0;
+        long count = 0;
+        if (Avx2.IsSupported && a.Length >= 16) {
+            ref var ra = ref MemoryMarshal.GetReference(a);
+            ref var rb = ref MemoryMarshal.GetReference(b);
+            var bitsOf = Vector256.Create((byte)0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4, 0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4);
+            var low = Vector256.Create((byte)0x0F);
+            var total = Vector256<ulong>.Zero;
+            var last = a.Length - 4;
+            while (i <= last) {
+                var bytes = Vector256<byte>.Zero;
+                for (var stop = Math.Min(last, i + 30 * 4); i <= stop; i += 4) {
+                    var v = (Vector256.LoadUnsafe(ref ra, (nuint)i) & Vector256.LoadUnsafe(ref rb, (nuint)i)).AsByte();
+                    bytes += Avx2.Shuffle(bitsOf, v & low);
+                    bytes += Avx2.Shuffle(bitsOf, Vector256.ShiftRightLogical(v.AsUInt16(), 4).AsByte() & low);
+                }
+                total += Avx2.SumAbsoluteDifferences(bytes, Vector256<byte>.Zero).AsUInt64();
+            }
+            count = (long)Vector256.Sum(total);
+        }
+        for (; i < a.Length; i++) count += BitOperations.PopCount(a[i] & b[i]);
+        return (int)count;
     }
     /// <summary>Find the overlapping window of two bit sets, returning the word indices and count of words in the overlap.</summary>
     static void overlap(DenseBitSet a, DenseBitSet b, out int wa, out int wb, out int n) {

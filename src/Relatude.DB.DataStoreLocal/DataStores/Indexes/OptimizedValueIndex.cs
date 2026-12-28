@@ -10,7 +10,7 @@ internal interface IValueIndexWrapper<T> where T : notnull {
 /// </summary>
 /// <typeparam name="T"></typeparam>
 /// <param name="index"></param>
-public class OptimizedValueIndex<T>(IValueIndex<T> index) : IValueIndex<T>, IValueIndexWrapper<T> where T : notnull {
+public class OptimizedValueIndex<T>(IValueIndex<T> index) : IValueIndex<T>, IValueIndexWrapper<T>, ISortKeySource where T : notnull {
     readonly IValueIndex<T> _i = index;
     readonly AddRemoveOptimization _o = new(index);
 
@@ -24,6 +24,7 @@ public class OptimizedValueIndex<T>(IValueIndex<T> index) : IValueIndex<T>, IVal
     // query: writers are blocked by the store's read lock, so the queue stays empty once flushed.
     internal IValueIndex<T> DequeueAndGetInner() { _o.Dequeue(); return _i; }
     IValueIndex<T> IValueIndexWrapper<T>.DequeueAndGetInner() => DequeueAndGetInner();
+    SortKeys? ISortKeySource.GetSortKeys(bool descending, int idCount) => (DequeueAndGetInner() as ISortKeySource)?.GetSortKeys(descending, idCount);
 
     public string UniqueKey => _i.UniqueKey;
 

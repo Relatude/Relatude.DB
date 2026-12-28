@@ -2944,7 +2944,7 @@ the vectors on disk:
 | `TextIndexes` | null | The same for the BM25 indexes: `Native` or the full type name of your own `ITextIndexEngine`. |
 | `VectorIndexes` | null | The same for semantic indexes: `IVS` (clustered, cheap to build) or `HNSW` (a graph kept in memory, higher recall). Compared in the [vector index benchmarks](vector-matrix.html). |
 | `DefaultValueIndex`, `DefaultTextIndex`, `DefaultVectorIndex` | empty Guid | The `Id` of the engine behind every index of that kind. The empty Guid is the memory index. A change rebuilds those indexes at the next open. |
-| `MaxMemoryUsageInMb` (per engine) | 256 | What the engine may use for caches and buffers. A limit, not an allocation: `0` uses as little as possible. |
+| `MaxMemoryUsageInMb` (per engine) | 256 | What the engine may use for caches and buffers. A limit, not an allocation: `0` uses as little as possible. The `Native` value index engine spends up to a third of it on keeping the values it sorts, sums and counts ranges by in memory: from two bytes a node for each such property. |
 | `PersistedValueIndexFolderPath` | the `IoIndexes` folder | Where the engines write, each in a subfolder named by its `Id`. |
 | `StateStore` | `Memory` | Where the per-node state lives: ids, positions in the log, addresses and relations. `Memory` holds it in memory and saves it with the state snapshot. `Native` keeps it on disk, so memory use stays within the budget below however many nodes there are. A change rebuilds the state at the next open. |
 | `StateStoreMaxMemoryUsageInMb` | 256 | The cache budget of the `Native` state store. |
@@ -6297,6 +6297,11 @@ Strings sort ordinally, by character code, not by a culture's alphabet: "Zebra" 
 "apple", and "Ærø" after "Zebra". To sort names as people expect, sort by a normalised copy of the
 value (lower case, for instance) or sort the page in your process. A sort on an indexed property
 reads the index; on any other property the engine reads the values of every match first.
+
+A page of a sorted query does not cost a sort of everything it matched: the engine goes through the
+matches once and keeps the rows of the page. That holds for numbers and dates in an index, and in the
+`Native` index also for decimals and text with fewer than about 49 000 different values. Other sorts,
+and pages deep into a result, sort every match.
 
 ### Paging
 

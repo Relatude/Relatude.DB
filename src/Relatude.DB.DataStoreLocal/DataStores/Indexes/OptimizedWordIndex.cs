@@ -25,6 +25,10 @@ public class OptimizedWordIndex(IWordIndex index) : IWordIndex, IWordCountIndex 
         _o.Dequeue();
         return _i.SearchForRankedHitData(value, pageIndex, pageSize, maxHitsEvaluated, maxWordsEvaluated, orSearch, out totalHits);
     }
+    public List<RawSearchHit> SearchForRankedHitData(TermSet value, IdSet within, int pageIndex, int pageSize, int maxWordsEvaluated, bool orSearch, out int totalHits) {
+        _o.Dequeue();
+        return _i.SearchForRankedHitData(value, within, pageIndex, pageSize, maxWordsEvaluated, orSearch, out totalHits);
+    }
     public IEnumerable<string> SuggestSpelling(string query, bool boostCommonWords) { _o.Dequeue(); return _i.SuggestSpelling(query, boostCommonWords); }
 
     // Counting words is optional, and this wrapper sits in front of every index whether its engine

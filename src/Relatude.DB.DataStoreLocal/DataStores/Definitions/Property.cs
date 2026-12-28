@@ -4,6 +4,7 @@ using Relatude.DB.Common;
 using Relatude.DB.Datamodels;
 using Relatude.DB.Datamodels.Properties;
 using Relatude.DB.DataStores.Indexes;
+using Relatude.DB.DataStores.Indexes.KvStore;
 using Relatude.DB.DataStores.Definitions.PropertyTypes;
 using Relatude.DB.DataStores.Sets;
 using Relatude.DB.IO;
@@ -37,7 +38,12 @@ namespace Relatude.DB.DataStores.Definitions {
         bool TrySum(IdSet ids, QueryContext ctx, [MaybeNullWhen(false)] out object sum);
         IdSet WhereIn(IdSet ids, IEnumerable<object?> values, QueryContext ctx);
     }
-    internal abstract class ValueProperty<T> : Property, IValueProperty where T : notnull {
+    /// <summary>A property whose index can order ids by a number each (see <see cref="SortKeys"/>).</summary>
+    internal interface ISortKeyProperty {
+        /// <summary>Null when it cannot, or when that does not pay for this many ids.</summary>
+        SortKeys? GetSortKeys(int idCount, bool descending, QueryContext ctx);
+    }
+    internal abstract class ValueProperty<T> : Property, IValueProperty, ISortKeyProperty where T : notnull {
         IndexUtil<IValueIndex<T>> _indexUtil = new();
         public bool TryValueGetIndex(QueryContext ctx, [MaybeNullWhen(false)] out IValueIndex<T> index) => _indexUtil.TryGetIndex(ctx, out index);
         public IValueIndex<T> GetValueIndex(QueryContext ctx) => _indexUtil.GetIndex(ctx);
@@ -58,6 +64,8 @@ namespace Relatude.DB.DataStores.Definitions {
             }
             return base.TryReorder(unsorted, descending, ctx, out sorted);
         }
+        public SortKeys? GetSortKeys(int idCount, bool descending, QueryContext ctx)
+            => TryValueGetIndex(ctx, out var index) ? (index as ISortKeySource)?.GetSortKeys(descending, idCount) : null;
         // The sum in the property's own type, as adding up the nodes' values gives it. Only when the index has a
         // value for every id: a node it has none for is one the rows have to answer for.
         public bool TrySum(IdSet ids, QueryContext ctx, [MaybeNullWhen(false)] out object sum) {
@@ -208,7 +216,10 @@ namespace Relatude.DB.DataStores.Definitions {
         internal override void WarmFacetCaches(QueryContext ctx) {
             if (!CanBeFacet()) return;
             if (!TryValueGetIndex(ctx, out var index)) return;
-            if (index.HasFastPointLookup) return; // memory-backed: facet counting never reads a tree
+            if (index is IValueIndexWrapper<T> wrapper) index = wrapper.DequeueAndGetInner();
+            if (index is IColumnIndex<T> columns) { // ranges are counted from the column, whatever the bounds; the sets of the values below are kept beside it
+                if (useRangeBuckets(null, index) && columns.ColumnFor(index.IdCount) != null) return;
+            } else if (index.HasFastPointLookup) return; // memory-backed: facet counting never reads a tree
             if (index.ValueCount == 0) return;
             // a high-cardinality property without a range generator would need one cached set per
             // distinct value; no realistic facet UI shows those, so leave it cold:
@@ -235,6 +246,7 @@ namespace Relatude.DB.DataStores.Definitions {
                 }
                 return;
             }
+            if (index is IColumnIndex<T> columns && facets.Values.Any(fv => fv.Value == null || fv.Value2 != null)) columns.ColumnFor(nodeIds.Count);
             // equality buckets count against the per-value id sets (word-parallel when both sides
             // are bit sets, so fast at any scale); range buckets and the missing bucket count in
             // one pass over the set with per-id value lookups - unless lookups are tree/disk bound
@@ -289,6 +301,14 @@ namespace Relatude.DB.DataStores.Definitions {
                 froms = new T[ranges!.Count];
                 for (var i = 0; i < ranges.Count; i++) froms[i] = ranges[i].from;
             }
+            if (index is IColumnIndex<T> columns && columns.ColumnFor(nodeIds.Count) is { } column && column.TryCountValues(nodeIds, out var counted, out var without)) {
+                var counts = new int[ranges?.Count ?? 0]; // each value once, however many of the ids have it
+                foreach (var (value, count) in counted) countValue(value, count, counts, ranges, froms, comparer);
+                if (ranges != null) for (var i = 0; i < ranges.Count; i++) ranges[i].fv.Count = counts[i];
+                if (missing != null) missing.Count = without;
+                remember();
+                return true;
+            }
             // the pass is embarrassingly parallel: big sets are split into slices counted with
             // local counters on all cores, then merged. Everything a slice reads is immutable
             // snapshot state (writers are blocked by the store's read lock for the whole query)
@@ -312,9 +332,12 @@ namespace Relatude.DB.DataStores.Definitions {
             }
             if (missing != null) missing.Count = missingCount;
             if (ranges != null) for (var i = 0; i < ranges.Count; i++) ranges[i].fv.Count = rangeCounts[i];
-            if (missing != null) sets.SetCachedCount(SetOperation.CountMissing, index.StateId, nodeIds.StateId, null, missing.Count);
-            if (ranges != null) foreach (var r in ranges) sets.SetCachedCount(SetOperation.CountInRange, index.StateId, nodeIds.StateId, rangeKey(index, r.from, r.to, r.fv), r.fv.Count);
+            remember();
             return true;
+            void remember() {
+                if (missing != null) sets.SetCachedCount(SetOperation.CountMissing, index.StateId, nodeIds.StateId, null, missing.Count);
+                if (ranges != null) foreach (var r in ranges) sets.SetCachedCount(SetOperation.CountInRange, index.StateId, nodeIds.StateId, rangeKey(index, r.from, r.to, r.fv), r.fv.Count);
+            }
         }
         // counts one slice of the set into local counters (parallel-safe: reads only immutable
         // snapshot state, writes only its own arrays). froms != null selects the binary-search
@@ -323,35 +346,28 @@ namespace Relatude.DB.DataStores.Definitions {
             List<(T from, T to, FacetValue fv)>? ranges, T[]? froms, IComparer<T> comparer, bool countMissing) {
             var counts = new int[ranges?.Count ?? 0];
             var missing = 0;
-            if (froms != null) {
-                var last = ranges![^1];
-                foreach (var id in ids) {
-                    if (!index.TryGetValue(id, out var v)) {
-                        if (countMissing) missing++;
-                        continue;
-                    }
-                    if (comparer.Compare(v, froms[0]) < 0) continue; // below the first bucket
-                    if (last.fv.ToInclusive ? comparer.Compare(v, last.to) > 0 : comparer.Compare(v, last.to) >= 0) continue; // beyond the last bucket
-                    var idx = Array.BinarySearch(froms, v, comparer);
-                    if (idx < 0) idx = ~idx - 1; // not an exact boundary: the bucket starting just before v
-                    counts[idx]++;
-                }
-            } else {
-                foreach (var id in ids) {
-                    if (!index.TryGetValue(id, out var v)) {
-                        if (countMissing) missing++;
-                        continue;
-                    }
-                    if (ranges != null) {
-                        for (var i = 0; i < ranges.Count; i++) {
-                            var r = ranges[i];
-                            if (r.fv.FromInclusive ? comparer.Compare(v, r.from) < 0 : comparer.Compare(v, r.from) <= 0) continue;
-                            if (r.fv.ToInclusive ? comparer.Compare(v, r.to) <= 0 : comparer.Compare(v, r.to) < 0) counts[i]++;
-                        }
-                    }
-                }
+            foreach (var id in ids) {
+                if (index.TryGetValue(id, out var v)) countValue(v, 1, counts, ranges, froms, comparer);
+                else if (countMissing) missing++;
             }
             return (counts, missing);
+        }
+        static void countValue(T v, int count, int[] counts, List<(T from, T to, FacetValue fv)>? ranges, T[]? froms, IComparer<T> comparer) {
+            if (ranges == null) return;
+            if (froms != null) {
+                var last = ranges[^1];
+                if (comparer.Compare(v, froms[0]) < 0) return; // below the first bucket
+                if (last.fv.ToInclusive ? comparer.Compare(v, last.to) > 0 : comparer.Compare(v, last.to) >= 0) return; // beyond the last bucket
+                var idx = Array.BinarySearch(froms, v, comparer);
+                if (idx < 0) idx = ~idx - 1; // not an exact boundary: the bucket starting just before v
+                counts[idx] += count;
+                return;
+            }
+            for (var i = 0; i < ranges.Count; i++) {
+                var r = ranges[i];
+                if (r.fv.FromInclusive ? comparer.Compare(v, r.from) < 0 : comparer.Compare(v, r.from) <= 0) continue;
+                if (r.fv.ToInclusive ? comparer.Compare(v, r.to) <= 0 : comparer.Compare(v, r.to) < 0) counts[i] += count;
+            }
         }
         // true when the buckets form one ascending chain of non-empty half-open ranges (each
         // interior bucket's exclusive end is the next bucket's inclusive start) - the shape
@@ -414,6 +430,15 @@ namespace Relatude.DB.DataStores.Definitions {
         // for why that is safe: snapshot state, and the store's read lock holds for the whole query).
         const int _minIdsPerAggregateSlice = 65_536;
         PivotAggregate aggregate(IValueIndex<T> index, IdSet set, bool distinct) {
+            if (index is IColumnIndex<T> columns && columns.ColumnFor(set.Count) is { } column && column.TryCountValues(set, out var counted, out _)) {
+                var all = PivotAggregate.Empty; // each value once, however many of the ids have it
+                foreach (var (value, count) in counted) {
+                    if (_toDouble == null) all.CountWithValue += count;
+                    else all.Add(_toDouble(value), count);
+                }
+                all.DistinctCount = distinct ? counted.Count : 0;
+                return all;
+            }
             var slices = set.Partition((int)Math.Min(Environment.ProcessorCount, (long)set.Count / _minIdsPerAggregateSlice));
             if (slices.Length <= 1) return aggregateSlice(index, set.Enumerate(), distinct ? new HashSet<T>() : null);
             var parts = new PivotAggregate[slices.Length];
@@ -463,6 +488,13 @@ namespace Relatude.DB.DataStores.Definitions {
             var toDouble = _toDouble ?? throw new NotSupportedException("The property " + CodeName + " of type " + PropertyType + " is not numeric. ");
             var index = GetValueIndex(ctx);
             if (index is IValueIndexWrapper<T> wrapper) index = wrapper.DequeueAndGetInner();
+            if (rows.All(r => ReferenceEquals(r, source)) && cols.All(c => ReferenceEquals(c, source))) { // no groups: every cell is the whole
+                var whole = aggregate(index, source, false);
+                var same = new PivotAggregate[rows.Length + 1, cols.Length + 1];
+                for (var r = 0; r <= rows.Length; r++) for (var c = 0; c <= cols.Length; c++) same[r, c] = whole;
+                return same;
+            }
+            (index as IColumnIndex<T>)?.ColumnFor(source.Count);
             // membership tests below may run on several threads: let every set build its lookup form now
             foreach (var s in rows) s.Has(int.MinValue);
             foreach (var s in cols) s.Has(int.MinValue);
@@ -525,6 +557,12 @@ namespace Relatude.DB.DataStores.Definitions {
         public void Add(double d) {
             CountWithValue++;
             Sum += d;
+            if (d < Min) Min = d;
+            if (d > Max) Max = d;
+        }
+        public void Add(double d, int count) {
+            CountWithValue += count;
+            Sum += d * count;
             if (d < Min) Min = d;
             if (d > Max) Max = d;
         }

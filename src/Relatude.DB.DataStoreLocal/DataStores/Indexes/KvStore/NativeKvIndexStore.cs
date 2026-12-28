@@ -4,6 +4,11 @@ using Relatude.DB.Datastores.Indexes.BTreeIndex;
 using Relatude.DB.IO;
 namespace Relatude.DB.DataStores.Indexes.KvStore;
 
+/// <summary>An index that may hold its values in memory (see <see cref="ValueColumn{T}"/>), to be let go when the trees change under it.</summary>
+internal interface IColumnHolder {
+    void DropColumn();
+}
+
 public class NativeKvIndexStore : ValueIndexEngineBase {
     readonly BPlusTreeStorageEngine _fileStorage;
     readonly ISortedIntIndex<string> _settings;
@@ -18,6 +23,9 @@ public class NativeKvIndexStore : ValueIndexEngineBase {
     }
     readonly Action<string>? _log;
     long _budgetBytes;
+    const long _builtInBytes = 48L * 1024 * 1024; // what the engine has when no budget is given
+    readonly Lock _columnBytesLock = new();
+    long _columnBytes;
     /// <summary>
     /// <paramref name="maxMemoryBytes"/> bounds what the engine spends on its page cache and on
     /// published-but-not-durable pages, two thirds to one; negative keeps the built-in sizes. It is
@@ -97,7 +105,35 @@ public class NativeKvIndexStore : ValueIndexEngineBase {
     // deep: shadow paging needs the data pages on disk before the meta page that points at them, and
     // only a deep flush orders them; without it a lost machine or share leaves a meta over missing pages
     protected override void MakeDurableCore() => _fileStorage.MakeDurable(deepDiskFlush: true);
-    protected override void RollbackTransactionCore() => _fileStorage.RollbackTransaction();
+    protected override void RollbackTransactionCore() {
+        dropColumns(); // what was written since the transaction began is undone in the trees alone
+        _fileStorage.RollbackTransaction();
+    }
+    void dropColumns() {
+        foreach (var index in _cachePersistableIndexes.Values) (index as IColumnHolder)?.DropColumn();
+    }
+    /// <summary>
+    /// Room for the values of an index held as a column (see <see cref="ValueColumn{T}"/>), taken from the page cache so the
+    /// engine keeps to its budget; false past a third of it. Most of the pages it replaces are those the column was read from.
+    /// </summary>
+    internal bool TryReserveForColumns(long bytes) {
+        lock (_columnBytesLock) {
+            if (_columnBytes + bytes > (_budgetBytes < 0 ? _builtInBytes : _budgetBytes) / 3) return false;
+            _columnBytes += bytes;
+            applyBudget();
+            return true;
+        }
+    }
+    internal void ReleaseFromColumns(long bytes) {
+        if (bytes == 0) return;
+        lock (_columnBytesLock) {
+            _columnBytes -= bytes;
+            applyBudget();
+        }
+    }
+    void applyBudget() {
+        if (_budgetBytes >= 0) _fileStorage.SetMemoryBudget(_budgetBytes - _columnBytes);
+    }
     protected override Guid ReadWalFileId() {
         if (_settings.TryGetValue((int)SettingKey.WalId, out var s) && Guid.TryParse(s, out var walFileId)) return walFileId;
         return Guid.Empty;
@@ -125,12 +161,15 @@ public class NativeKvIndexStore : ValueIndexEngineBase {
     /// <summary>Whether the file is memory-mapped right now.</summary>
     public bool IsMemoryMapped => _fileStorage.IsMemoryMapped;
     public override long GetTimestamp() => _fileStorage.GetTimestamp();
-    public override long? GetMemoryUsage() => _fileStorage.GetMemoryUsage();
+    public override long? GetMemoryUsage() => _fileStorage.GetMemoryUsage() + Interlocked.Read(ref _columnBytes);
     public override (long Count, string UnitPlural)? GetMemoryCount() => (_fileStorage.GetMemoryPageCount(), "pages");
     public override long GetMemoryBudget() => _budgetBytes;
     public override bool TrySetMemoryBudget(long bytes) {
-        _fileStorage.SetMemoryBudget(bytes);
-        _budgetBytes = bytes;
+        lock (_columnBytesLock) {
+            _budgetBytes = bytes;
+            applyBudget();
+        }
+        dropColumns(); // there may be room for more of them now, or for fewer
         return true;
     }
     public override long GetTotalDiskSpace() => _fileStorage.GetTotalDiskSpace();

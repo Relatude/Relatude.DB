@@ -194,6 +194,35 @@ internal sealed class Segment : IDisposable {
             }
         }
     }
+    /// <summary>The terms within a distance of a word, exact matches left out, in ordinal order.</summary>
+    public void FindSimilar(string word, int maxDistance, TextIndexCache? cache, int owner, List<(string term, int distance)> found) {
+        var similar = new SimilarTerms(word, maxDistance);
+        var b = 0;
+        string? from = null; // everything before it is ruled out
+        while (b < _blockFirstTerms.Length) {
+            if (from != null) b = Math.Max(b, findBlock(from));
+            var terms = getBlock(b, cache, owner).Terms;
+            var i = 0;
+            while (i < terms.Length) {
+                if (from != null) {
+                    if (string.CompareOrdinal(terms[i], from) < 0) {
+                        i = Array.BinarySearch(terms, i, terms.Length - i, from, StringComparer.Ordinal);
+                        if (i < 0) i = ~i;
+                        if (i >= terms.Length) break; // on to the block it would be in, with the same bound
+                    }
+                    from = null;
+                }
+                var distance = similar.Distance(terms[i], out var dead);
+                if (distance > 0) found.Add((terms[i], distance));
+                if (dead > 0) {
+                    from = SimilarTerms.After(terms[i], dead);
+                    if (from == null) return;
+                }
+                i++;
+            }
+            b++;
+        }
+    }
     public SegPostings ReadPostings(TermEntry entry) {
         var bytes = readAt(entry.PostingsOffset, entry.PostingsLength);
         var pos = 0;

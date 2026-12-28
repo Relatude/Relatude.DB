@@ -188,6 +188,11 @@ internal class StringProperty : ValueProperty<string>, IPropertyContainsValue, I
         List<RawSearchHit> wordHits;
         List<RawSearchHit> semanticHits;
         var sw = Stopwatch.StartNew();
+        if (useWords && !useSemantic && maxHitsEvaluated == int.MaxValue) { // the index looks at the nodes of the base set alone, and answers the page
+            var page = wordIndex!.SearchForRankedHitData(textSearches, baseSet, pageIndex, pageSize, maxWordsEvaluated, orSearch, out totalHits);
+            innerSearchTimeMs = sw.Elapsed.TotalMilliseconds;
+            return page;
+        }
         // The word and vector indexes are shared by every node type in the store, and hold nodes the
         // query's own filters exclude, so the top hits of an index are not the top hits of the query.
         // Each index is asked for the whole evaluated window, and the hits outside the base set are

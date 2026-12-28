@@ -443,6 +443,30 @@ content lists draw theirs with it too, by an alias to this repository). Facts th
 - **A min or max of an index** is found again when the last node with the lowest or highest value goes (`ValueIndex`); it was kept before,
   so a range facet could start at a value no node had. Tests: `IdTerminalTests`, `PublishedInTests` in the CMS repository.
 
+## Queries over many nodes (`DataStores/Sets/`, `Indexes/KvStore/ValueColumn.cs`, `Relatude.DB.TextIndex/`)
+
+What keeps facets, pages in order and text searches at a few milliseconds over a million nodes (28 Dec 2026; the
+median of SpokeWorks' queries with results over 100,000 went from 186 to 6 ms, uncached, with the same answers). Tests
+in the CMS repository's `Relatude.DB.Tests`: `SortKeysAndSetsTests`, `LargeResultTests`, `TextIndexManyDocumentsTests`.
+Facts that shape the code:
+
+- **Never a tree probe per id.** `NativeKvValueIndex` holds an index's values as a `ValueColumn<T>` once a query reads
+  enough of them (`ColumnFor(idCount)`, null when it does not pay): two bytes an id for up to 65,535 different values
+  (numbered, so a pass counts numbers and looks at each value once), else the values themselves; none for text of more.
+  Written through under the store's write lock, dropped at a rollback, a reset and when it cannot hold a value. Its bytes
+  come out of the page cache (`TryReserveForColumns`, a third of the budget at most), so the engine keeps to its budget.
+  `HasFastPointLookup` is true while there is one: ask `ColumnFor` first where a loop is to come.
+- **An `OrderBy` is not made until something needs it.** `NodeCollectionData` keeps the orders asked for (`_orders`) and
+  `Page` and `Take` pick their rows by `SortKeys.First`, a number an id. Every other use goes through `_ids`, which makes
+  them. Equal values stay in the order of the set, as a stable sort leaves them; an id with no value is last.
+- **An `IdSet` has an order and a lookup form.** `Bits` is a set that enumerates ascending; `LookupBits` is the bits of
+  any set, for counting and testing alone. A list keeps its order (a relation's is the editor's), and an intersection
+  has the order of the smaller set, so do not make bits of a result that had an order. An ascending list becomes bits.
+- **Text search matches first and scores after.** The words' documents are combined as bits, and only documents in the
+  result and the query's base set are scored (`SearchForRankedHitData(…, within, …)`). `SimilarTerms` finds near words by
+  passing over every term that begins with letters already too far off.
+- **Measure in Release.** A Debug build works out every cached set again to check it (`SetRegister.createOrLookup`).
+
 ## Opening while another process holds the files
 
 A host that starts the new process before it has stopped the old one (Azure App Service's overlapped recycle) makes

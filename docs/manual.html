@@ -4151,7 +4151,7 @@ the vectors on disk:</p>
 <tr>
 <td><code>MaxMemoryUsageInMb</code> (per engine)</td>
 <td>256</td>
-<td>What the engine may use for caches and buffers. A limit, not an allocation: <code>0</code> uses as little as possible.</td>
+<td>What the engine may use for caches and buffers. A limit, not an allocation: <code>0</code> uses as little as possible. The <code>Native</code> value index engine spends up to a third of it on keeping the values it sorts, sums and counts ranges by in memory: from two bytes a node for each such property.</td>
 </tr>
 <tr>
 <td><code>PersistedValueIndexFolderPath</code></td>
@@ -8110,6 +8110,10 @@ had, so <strong>the last call is the main key</strong>, as with LINQ's <code>Ord
 "apple", and "Ærø" after "Zebra". To sort names as people expect, sort by a normalised copy of the
 value (lower case, for instance) or sort the page in your process. A sort on an indexed property
 reads the index; on any other property the engine reads the values of every match first.</p>
+<p>A page of a sorted query does not cost a sort of everything it matched: the engine goes through the
+matches once and keeps the rows of the page. That holds for numbers and dates in an index, and in the
+<code>Native</code> index also for decimals and text with fewer than about 49 000 different values. Other sorts,
+and pages deep into a result, sort every match.</p>
 <h3 id="paging">Paging<a class="anchor" href="#paging" aria-label="Link to this section">#</a></h3>
 <div class="codehilite"><pre><span></span><code><span class="p">.</span><span class="n">Page</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">pageIndex0based</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">pageSize</span><span class="p">)</span>
 <span class="p">.</span><span class="n">Take</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">maxCount</span><span class="p">)</span>

@@ -3,6 +3,7 @@ using Relatude.DB.DataStores.Indexes.TextIndexing;
 using Relatude.DB.DataStores.Sets;
 using Relatude.DB.Query.Data;
 using System.Diagnostics;
+using System.Numerics;
 
 namespace Relatude.DB.DataStores.Indexes;
 
@@ -135,37 +136,138 @@ public class TextIndex : IWordIndex, IWordCountIndex {
         return _sets.SearchForIdSetUnranked(_stateId.Current, value, orSearch, () => searchIdsUnsorted(value, orSearch, maxWordsEval));
     }
     ICollection<int> searchIdsUnsorted(TermSet expressions, bool orSearch, int maxWordsEval) {
-        // fast path: a single plain term matches at most one word whose merged postings already
-        // hold distinct node ids
-        if (expressions.Terms.Length == 1 && expressions.Terms[0] is { Prefix: false, Infix: false, Fuzzy: false, Alternatives: null }) {
-            var singleWord = expressions.Terms[0].Word;
-            if (singleWord.Length > MaxWordLength) singleWord = singleWord[..MaxWordLength];
-            if (singleWord.Length < MinWordLength) return []; // words this short are never indexed
-            var view = getView(singleWord);
-            var set = new HashSet<int>(view.Count);
-            foreach (var (nodeId, _) in view.Enumerate()) set.Add(nodeId);
-            return set;
-        }
-        List<HashSet<int>> results = [];
+        DenseBitSet? result = null;
         foreach (var expression in expressions.Terms) {
-            var ids = new HashSet<int>();
-            var searched = false;
-            foreach (var alternative in expression.Words) {
-                var word = alternative;
-                if (word.Length > MaxWordLength) word = word[..MaxWordLength];
-                if (word.Length < MinWordLength) continue; // same gate as the ranked search
-                searched = true;
-                foreach (var w in getWordVariations(word, expression.Infix, expression.Fuzzy, maxWordsEval)) {
-                    foreach (var view in expression.Prefix ? prefixViews(w, maxWordsEval) : exactViews(w)) {
-                        foreach (var (nodeId, _) in view.Enumerate()) ids.Add(nodeId);
-                    }
+            DenseBitSet? ids = null;
+            if (!eachView(expression, maxWordsEval, (view, _) => view.AddTo(ref ids))) continue;
+            if (!orSearch && ids == null) return []; // AND search with a term without hits can never match
+            result = combine(result, ids, orSearch);
+        }
+        return result == null ? [] : asIds(result);
+    }
+    static DenseBitSet? combine(DenseBitSet? a, DenseBitSet? b, bool or) => a == null ? b : b == null ? a : or ? DenseBitSet.Or(a, b) : DenseBitSet.And(a, b);
+    // a few ids in a wide window are smaller as a list, ascending either way
+    static ICollection<int> asIds(DenseBitSet bits) {
+        if (bits.Count == 0) return [];
+        if ((long)bits.MemSizeEstimate <= bits.Count * 8L) return bits;
+        var ids = new int[bits.Count];
+        bits.CopyTo(ids, 0);
+        return ids;
+    }
+    /// <summary>
+    /// The postings of every word an expression stands for, with the number of the variation it is of (1 is the word
+    /// itself). False when no word of it is long enough to be indexed, so the search is asked without it.
+    /// </summary>
+    bool eachView(SearchTerm expression, int maxWordsEval, Action<PostingsView, int> view) {
+        var searched = false;
+        foreach (var alternative in expression.Words) {
+            var word = alternative;
+            if (word.Length > MaxWordLength) word = word[..MaxWordLength];
+            if (word.Length < MinWordLength) continue; // words below min length are never indexed
+            searched = true;
+            var variation = 1;
+            foreach (var w in getWordVariations(word, expression.Infix, expression.Fuzzy, maxWordsEval)) {
+                foreach (var v in expression.Prefix ? prefixViews(w, maxWordsEval) : exactViews(w)) view(v, variation);
+                variation++;
+            }
+        }
+        return searched;
+    }
+    /// <summary>
+    /// Finds which documents match first, by their sets alone, and scores only those: a word's postings are gone through
+    /// once, and what is not in the result costs a test of a bit. Equal scores are in the order of their ids.
+    /// </summary>
+    public List<RawSearchHit> SearchForRankedHitData(TermSet value, IdSet within, int pageIndex, int pageSize, int maxWordsEvaluated, bool orSearch, out int totalHits) {
+        totalHits = 0;
+        if (value.Terms.Length == 0 || within.Count == 0) return [];
+        DenseBitSet? matching = null;
+        var views = new List<(PostingsView view, int variation)>();
+        foreach (var expression in value.Terms) {
+            DenseBitSet? ids = null;
+            if (!eachView(expression, maxWordsEvaluated, (view, variation) => {
+                view.AddTo(ref ids);
+                views.Add((view, variation));
+            })) continue;
+            if (!orSearch && ids == null) return []; // AND search with a term without hits can never match
+            matching = combine(matching, ids, orSearch);
+        }
+        if (matching == null) return [];
+        if (within.LookupBits is { } allowed) {
+            matching = DenseBitSet.And(matching, allowed);
+        } else {
+            var few = new DenseBitSet(matching.Base, matching.Base + (matching.WordCount << 6) - 1);
+            foreach (var id in within.Enumerate()) if (matching.Contains(id)) few.Add(id);
+            matching = few;
+        }
+        if (matching.Count == 0) return [];
+        // a document's score is kept at its place among the matching ones: the bits before its word, and those before it in the word
+        var words = matching.Words;
+        var firstBit = matching.Base;
+        var before = new int[words.Length];
+        for (var w = 1; w < before.Length; w++) before[w] = before[w - 1] + BitOperations.PopCount(words[w - 1]);
+        var scores = new double[matching.Count];
+        double totalDocCount = _docs.DocCount;
+        var averageDocWordCount = _docs.AverageWordCount;
+        foreach (var (view, variation) in views) {
+            var idf = Bm25.Idf(view.Count, totalDocCount);
+            if (view.TryGetPlain(out var ids, out var hits)) {
+                for (var p = 0; p < ids.Length; p++) {
+                    var i = ids[p] - firstBit;
+                    if ((uint)i >= (uint)words.Length << 6) continue;
+                    var word = words[i >> 6];
+                    if ((word >> i & 1) == 0) continue;
+                    if (_docs.TryGet(ids[p], out var length)) scores[before[i >> 6] + BitOperations.PopCount(word & ((1UL << i) - 1))] += Bm25.Score(idf, hits[p], length, averageDocWordCount) / variation;
+                }
+            } else {
+                foreach (var (id, hit) in view.Enumerate()) {
+                    if (!matching.Contains(id) || !_docs.TryGet(id, out var length)) continue;
+                    var i = id - firstBit;
+                    scores[before[i >> 6] + BitOperations.PopCount(words[i >> 6] & ((1UL << i) - 1))] += Bm25.Score(idf, hit, length, averageDocWordCount) / variation;
                 }
             }
-            if (!searched) continue;
-            if (!orSearch && ids.Count == 0) return []; // AND search with a term without hits can never match
-            results.Add(ids);
         }
-        return orSearch ? SearchSetOperations.Union(results) : SearchSetOperations.Intersection(results);
+        // a score is never 0: a document without one no longer has a word count
+        var total = 0;
+        foreach (var s in scores) if (s > 0) total++;
+        totalHits = total;
+        var skip = (long)pageIndex * pageSize;
+        var wanted = (int)Math.Min(total, skip + pageSize);
+        if (skip >= total || wanted <= 0) return [];
+        var best = bestOf(scores, wanted);
+        var page = new List<RawSearchHit>(best.Length - (int)skip);
+        foreach (var place in best.AsSpan((int)skip)) page.Add(new() { NodeId = idAt(matching, before, place), Score = (float)(scores[place] / 100d) });
+        return page;
+    }
+    // the places of the highest scores, highest first, equal ones in the order of their places
+    static int[] bestOf(double[] scores, int take) {
+        var kept = new int[Math.Min(scores.Length, take * 2L + 500)];
+        var n = 0;
+        var least = 0d; // what a score has to be above, once there are enough
+        for (var i = 0; i < scores.Length; i++) {
+            if (scores[i] <= least) continue;
+            if (n == kept.Length) {
+                cut();
+                if (scores[i] <= least) continue;
+            }
+            kept[n++] = i;
+        }
+        cut();
+        return kept[..n];
+        void cut() {
+            kept.AsSpan(0, n).Sort((a, b) => scores[b].CompareTo(scores[a]) is var c and not 0 ? c : a.CompareTo(b));
+            if (n < take) return;
+            n = take;
+            least = scores[kept[n - 1]];
+        }
+    }
+    // the id at a place of a set, given how many ids there are before each word
+    static int idAt(DenseBitSet set, int[] before, int place) {
+        var w = Array.BinarySearch(before, place);
+        if (w < 0) w = ~w - 1;
+        while (w + 1 < before.Length && before[w + 1] == place) w++; // past the words that hold nothing
+        var word = set.Words[w];
+        for (var skip = place - before[w]; skip > 0; skip--) word &= word - 1;
+        return set.Base + (w << 6) + BitOperations.TrailingZeroCount(word);
     }
     public List<RawSearchHit> SearchForRankedHitData(TermSet value, int pageIndex, int pageSize, int maxHitsEvaluated, int maxWordsEvaluated, bool orSearch, out int totalHits) {
         totalHits = 0;
@@ -276,13 +378,18 @@ public class TextIndex : IWordIndex, IWordCountIndex {
         return scanSimilar(word, distance2, max);
     }
     List<(string term, int dist)> scanSimilar(string word, int maxDist, int max) {
-        var result = new List<(string, int)>();
-        foreach (var term in mergedTerms(string.Empty)) {
-            if (result.Count >= max) break;
-            if (Math.Abs(term.Length - word.Length) > maxDist) continue;
+        var result = new List<(string term, int dist)>();
+        foreach (var segment in _segments) segment.FindSimilar(word, maxDist, _cache, _ownerId, result);
+        foreach (var term in _mem.SortedTerms) {
             var d = BoundedLevenshtein.Distance(word, term, maxDist);
             if (d >= 1 && d <= maxDist) result.Add((term, d));
         }
+        result.Sort((a, b) => string.CompareOrdinal(a.term, b.term));
+        var n = 0;
+        for (var i = 0; i < result.Count && n < max; i++) { // a term can be in several segments
+            if (n == 0 || result[n - 1].term != result[i].term) result[n++] = result[i];
+        }
+        result.RemoveRange(n, result.Count - n);
         return result;
     }
 
@@ -317,25 +424,47 @@ public class TextIndex : IWordIndex, IWordCountIndex {
     /// surviving adds sorted by node id, plus surviving tombstones when they must be kept (a merge
     /// that does not include the oldest segment).</summary>
     static (int[] ids, byte[] hits, int[] dels) resolve(List<SegPostings> newestFirst, bool keepDels) {
-        var decided = new Dictionary<int, short>();
-        foreach (var p in newestFirst) {
-            for (var i = 0; i < p.AddIds.Length; i++) decided.TryAdd(p.AddIds[i], p.AddHits[i]);
-            foreach (var id in p.DelIds) decided.TryAdd(id, MemTable.Tombstone);
+        var merged = newestFirst[^1];
+        for (var i = newestFirst.Count - 2; i >= 0; i--) merged = over(merged, newestFirst[i], keepDels);
+        return (merged.AddIds, merged.AddHits, keepDels ? merged.DelIds : []);
+    }
+    // one word's postings with those of a newer segment laid over them; all are sorted by node id
+    static SegPostings over(SegPostings older, SegPostings newer, bool keepDels) {
+        int[] a = older.AddIds, b = newer.AddIds, gone = newer.DelIds;
+        var ids = new int[a.Length + b.Length];
+        var hits = new byte[ids.Length];
+        int i = 0, j = 0, g = 0, n = 0;
+        while (i < a.Length || j < b.Length) {
+            if (i == a.Length || j < b.Length && b[j] <= a[i]) {
+                if (i < a.Length && a[i] == b[j]) i++; // replaced
+                ids[n] = b[j];
+                hits[n++] = newer.AddHits[j++];
+                continue;
+            }
+            while (g < gone.Length && gone[g] < a[i]) g++;
+            if (g == gone.Length || gone[g] != a[i]) {
+                ids[n] = a[i];
+                hits[n++] = older.AddHits[i];
+            }
+            i++;
         }
-        var addCount = 0;
-        foreach (var v in decided.Values) if (v >= 0) addCount++;
-        var ids = new int[addCount];
-        var dels = new int[keepDels ? decided.Count - addCount : 0];
-        int a = 0, d = 0;
-        foreach (var kv in decided) {
-            if (kv.Value >= 0) ids[a++] = kv.Key;
-            else if (keepDels) dels[d++] = kv.Key;
+        if (n < ids.Length) {
+            Array.Resize(ref ids, n);
+            Array.Resize(ref hits, n);
         }
-        Array.Sort(ids);
-        if (dels.Length > 0) Array.Sort(dels);
-        var hits = new byte[addCount];
-        for (var i = 0; i < ids.Length; i++) hits[i] = (byte)decided[ids[i]];
-        return (ids, hits, dels);
+        if (!keepDels) return new SegPostings(ids, hits, []);
+        var dels = new List<int>(older.DelIds.Length + gone.Length);
+        i = g = 0;
+        while (i < older.DelIds.Length || g < gone.Length) {
+            if (i == older.DelIds.Length || g < gone.Length && gone[g] <= older.DelIds[i]) {
+                if (i < older.DelIds.Length && older.DelIds[i] == gone[g]) i++;
+                dels.Add(gone[g++]);
+            } else {
+                if (Array.BinarySearch(b, older.DelIds[i]) < 0) dels.Add(older.DelIds[i]); // not added again since
+                i++;
+            }
+        }
+        return new SegPostings(ids, hits, [.. dels]);
     }
     /// <summary>Every unique term &gt;= <paramref name="from"/> across the memtable and all
     /// segments, in ordinal order (a k-way merge over the sorted sources).</summary>

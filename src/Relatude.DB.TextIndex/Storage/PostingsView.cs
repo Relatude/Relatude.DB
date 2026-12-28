@@ -1,3 +1,5 @@
+using Relatude.DB.DataStores.Sets;
+
 namespace Relatude.DB.DataStores.Indexes.TextIndexing;
 
 /// <summary>The disk-resolved postings of one word (merged across all segments, newest wins,
@@ -31,6 +33,24 @@ internal sealed class PostingsView {
             }
         }
         Count = count;
+    }
+    int maxId() {
+        var max = _disk.Ids.Length > 0 ? _disk.Ids[^1] : 0;
+        if (_overlay != null) foreach (var id in _overlay.Keys) if (id > max) max = id;
+        return max;
+    }
+    /// <summary>Adds the word's documents to a set, which is made for the first of them.</summary>
+    public void AddTo(ref DenseBitSet? set) {
+        if (Count == 0) return;
+        set ??= new DenseBitSet(0, maxId());
+        if (_overlay == null) set.AddRange(_disk.Ids);
+        else foreach (var (id, _) in Enumerate()) set.Add(id);
+    }
+    /// <summary>The disk postings as they lie, when no overlay changes them.</summary>
+    public bool TryGetPlain(out int[] ids, out byte[] hits) {
+        ids = _disk.Ids;
+        hits = _disk.Hits;
+        return _overlay == null;
     }
     public IEnumerable<(int nodeId, byte hits)> Enumerate() {
         if (_overlay == null) {

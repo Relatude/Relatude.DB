@@ -9,7 +9,19 @@ namespace Relatude.DB.Query.Data;
 
 internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSource {
 
-    IdSet _ids;
+    IdSet _set;
+    // the orders asked for and not made yet, the first asked for first: a page of them needs no sort of the whole set
+    List<(string Name, bool Descending, SortKeys Keys)>? _orders;
+    IdSet _ids {
+        get {
+            if (_orders != null) applyOrders();
+            return _set;
+        }
+        set {
+            _set = value;
+            _orders = null;
+        }
+    }
     DataStoreLocal _db;
     Definition _def;
     NodeType _nodeType;
@@ -24,14 +36,14 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         _ctx = ctx;
         _metrics = metrics;
         _def = db._definition;
-        _ids = ids;
+        _set = ids;
         _includeBranches = includeBranch;
         _nodeType = nodeType;
-        TotalCount = totalCount == null ? _ids.Count : totalCount.Value;
+        TotalCount = totalCount == null ? ids.Count : totalCount.Value;
         PageIndexUsed = pageIndexUsed;
         PageSizeUsed = pageSizeUsed;
     }
-    public int Count => _ids.Count;
+    public int Count => _set.Count;
     internal IdSet Ids => _ids;
     public IEnumerable<object> Values {
         get {
@@ -86,7 +98,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         throw new NotImplementedException();
     }
     public ICollectionData Page(int pageIndex, int pageSize) {
-        var newIds = _def.Sets.Page(_ids, pageIndex, pageSize);
+        var newIds = firstInOrder(pageIndex, pageSize) ?? _def.Sets.Page(_ids, pageIndex, pageSize);
         return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, TotalCount, pageIndex, pageSize) { _ordered = _ordered };
     }
     public ICollectionData Skip(int skip) {
@@ -94,7 +106,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, TotalCount, 0, null) { _ordered = _ordered };
     }
     public ICollectionData Take(int take) {
-        var newIds = _def.Sets.Take(_ids, take);
+        var newIds = firstInOrder(0, take) ?? _def.Sets.Take(_ids, take);
         return new NodeCollectionData(_db, _ctx, _metrics, newIds, _nodeType, _includeBranches, TotalCount, 0, take) { _ordered = _ordered };
     }
     public void BuildTypeScriptTypeInfo(StringBuilder sb) {
@@ -107,6 +119,11 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         // not a property by that name (an id member, a dotted path): the row evaluation answers or explains
         if (!_def.NodeTypes[_nodeType.Id].AllPropertiesByName.TryGetValue(propertyName, out var prop)) return false;
         if (prop is not IValueProperty valueProperty) return false;
+        if (_nodes == null && _set.Count >= _minIdsToPick && prop is ISortKeyProperty sortable && sortable.GetSortKeys(_set.Count, descending, _ctx) is { } keys) {
+            (_orders ??= []).Add((propertyName, descending, keys));
+            _ordered = true;
+            return true;
+        }
         if (!valueProperty.TryReorder(_ids, descending, _ctx, out var sorted)) return false;
         if (_nodes != null) { // permute already materialized nodes to match the new order, same as ReOrder
             var oldPosById = new Dictionary<int, int>(_nodes.Length);
@@ -120,6 +137,26 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         _ids = sorted;
         _ordered = true;
         return true;
+    }
+    const int _minIdsToPick = 500;
+    // a page of the orders asked for, null when there are none or it goes so deep that a sort is as good
+    IdSet? firstInOrder(int pageIndex, int pageSize) {
+        if (_orders == null || pageIndex < 0 || pageSize <= 0) return null;
+        var end = (pageIndex + 1L) * pageSize;
+        if (end * 8 > _set.Count) return null;
+        var last = _orders.Count - 1; // the order asked for last is the main one, and those before it order what it finds equal
+        var keys = new SortKeys[last + 1];
+        for (var i = 0; i <= last; i++) keys[i] = _orders[last - i].Keys;
+        return _def.Sets.PageInOrder(_set, keys, pageIndex, pageSize);
+    }
+    void applyOrders() {
+        var orders = _orders!;
+        _orders = null;
+        foreach (var (name, descending, _) in orders) {
+            var property = (IValueProperty)_def.NodeTypes[_nodeType.Id].AllPropertiesByName[name];
+            if (!property.TryReorder(_set, descending, _ctx, out var sorted)) throw new Exception("The nodes cannot be ordered by " + name + ". ");
+            _set = sorted;
+        }
     }
     public bool TrySumByIndex(string propertyName, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out object sum) {
         sum = null;
