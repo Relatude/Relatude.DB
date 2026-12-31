@@ -578,7 +578,7 @@ All of them inherit these options from `PropertyAttribute`:
 | Option | Type | What it does |
 |---|---|---|
 | `Id` | `string` | A pinned property id, so the member can be renamed ([stable ids](#optional-stable-type-ids)) |
-| `WriteAccess` | `string` | The id of a user group. A write that gives the property a value the node did not hold, by a user outside the group, fails with a `WriteAccessException`. Unset, anyone who may edit the node |
+| `WriteAccess` | `string` | The id of a user group. A write that gives the property a value the node did not hold, by a user outside the group, fails with a `WriteAccessException`. Unset, anyone who may edit the node. Not for a relation property: links take the group of [the relation](#relation-options) |
 | `ReadAccess` | `string` | The id of a user group. Kept in the model, but reads do not check it yet |
 | `ExcludeFromTextIndex` | `bool` | Keeps the value out of the node's text index |
 | `TextIndexBoost` | `int` | Extra times the value goes into the text index, so it weighs more in search |
@@ -955,8 +955,8 @@ database you can override these:
 
 | What | Attributes |
 |---|---|
-| Node type, inherited by derived types | `TextIndex`, `SemanticIndex`, `InstantTextIndexing`, `History`, `Icon`, `NoPreview`, `NoCultures`, `NoRevisions`, `HiddenInCms` |
-| Node type, that type only | `Hidden`, `IsAbstract`, `IsInnerNode`, `Title`, `Description`, `DefaultReadAccess`, `DefaultEditViewAccess`, `DefaultEditAccess`, `DefaultPublishAccess`, `MinNoInstances`, `MaxNoInstances`, `TextIndexBoost` |
+| Node type, inherited by derived types | `TextIndex`, `SemanticIndex`, `InstantTextIndexing`, `History`, `Icon`, `NoPreview`, `NoCultures`, `NoRevisions`, `HiddenInCms`, `DefaultReadAccess`, `DefaultEditViewAccess`, `DefaultEditAccess`, `DefaultPublishAccess` |
+| Node type, that type only | `Hidden`, `IsAbstract`, `IsInnerNode`, `Title`, `Description`, `MinNoInstances`, `MaxNoInstances`, `TextIndexBoost` |
 | Property, per type | `DefaultValue`, `ExcludeFromTextIndex`, `IndexBoost` (`TextIndexBoost` on the attributes) |
 | Property, asked for by any type | `Indexed`, `NotFacet` |
 | Property, on the declaring type only | `IndexType`, `IndexedByWords`, `TextIndexType`, `CultureSensitive`, `MinLength`, `MaxLength`, `RegularExpression`, `RegularExpressionMessage`, `LegalCharacters`, `Trim`, `CaseTransform`, `MinValue`, `MaxValue`, `FacetRangePowerBase`, `FacetRangeCount`, `Facet`, `TextIndexRelatedContent`, `TextIndexRelatedName`, `TextIndexRecursiveLevelLimit`, `Display`, `AllowInlineEditing` and `HideUpload` ([§10](#how-an-editor-shows-them-display)), `TitleLayout`, `Unit`, `Height`, `Width`, `Title`, `TextLines`, `GuidType`, `StringType`, `UniqueValues`, `CaseSensitive`, `IgnoreDuplicateEmptyValues`, `PrefixSearch`, `InfixSearch`, `IndexedBySemantic`, `PropertyIdForEmbeddings`, `MinWordLength`, `MaxWordLength`, `LegalValues`, `LegalValueNames`, `ReadAccess`, `WriteAccess`, `IncludeTypes`, `PrependOnAdd`, `MaxCount`, `FileStorageProviderId`, `ImageMetaAnalysis`, `ImageCropModeAnalysis`, `FileTextIndexing`, `VideoAndAudioFileTextIndexing`, and a password's `AllowHashed`, `AllowEncrypted`, `AllowPlainText`, `RequireUppercase`, `RequireLowercase`, `RequireDigit`, `RequireSymbol` |
@@ -2066,13 +2066,20 @@ expression, they take `Guid` ids or a raw property id; `Transaction` also takes 
 ```csharp
 [Relation(
     Id = "9f4e2c11-77a3-4d5e-8b21-0c6f9a3e7d54",  // a stable id that survives renames
-    DisallowCircularReferences = true              // no cycles in a relation of a type to itself
+    DisallowCircularReferences = true,             // no cycles in a relation of a type to itself
+    WriteAccess = NodeConstants.UserGroupAdminsString // who may link: here administrators alone
 )]
 public class VenueTree : OneToMany<IVenue, IVenue> {
     public class Parent   : One { }
     public class Children : Many { }
 }
 ```
+
+**`WriteAccess`** is the id of the user group it takes to link, unlink and reorder through the
+relation. It comes besides the usual rule, edit access to one of the two nodes
+([Who may write](#who-may-write)). Use it where a link gives something away, such as membership of a
+group. Unset, the usual rule is all there is. It is set on the relation and not on its two ends, as a
+link can be made from either.
 
 `[Relation]` also takes `SourceTypes` and `TargetTypes`, but the generic parameters already say that.
 
@@ -6769,6 +6776,11 @@ The group is the node's own `ReadAccess` (its meta, written with
 which is `Everyone` until you change it. `EditViewAccess`, the group `EditView()` also asks for,
 falls back the same way.
 
+A type's defaults are set in code, `[Node(DefaultReadAccess = "…")]` with a group's id, or in the
+datamodel editor, which offers the built-in groups by name. The types inheriting from it take them
+unless they name their own. A type whose base types name different groups is the administrators'
+until it names one.
+
 | Group | Members |
 |---|---|
 | `NodeConstants.UserGroupEveryone` | Everyone, anonymous visitors too |
@@ -6786,6 +6798,22 @@ var anonymous = db.Context.User(Guid.Empty).Create();
 anonymous.Query<IArticle>().Execute();          // leaves the article out
 anonymous.TryGet<IArticle>(article.Id, out _);  // false
 ```
+
+**Users are the administrators'.** `ISystemUser` names the administrators' group for all four rights, so
+every user type does until it names another group itself. No visitor, signed-in user or key of an API
+reads who your users are, not even themselves. Code that shows or changes a person's own details
+does it for them, as an administrator, after checking who is asking:
+
+```csharp
+var admin = db.Context.Admin().Create();
+var me = admin.Get<IMember>(signedInUserId); // from the sign-in, never from the request
+me.Phone = typed.Phone;                      // the fields you let people change, one by one
+admin.Update(me);
+```
+
+A site whose members may see each other says so on its own type, with
+`[Node(DefaultReadAccess = "22222222-2222-2222-2222-222222222222")]` (`UserGroupMember`), or for one
+database in the datamodel editor.
 
 **A read by id applies read access too.** `Get`, `TryGet`, `TryGetNodeMeta`, `Exists` and
 `GetRevisions` find only what the context's user may read, as queries and relation ends do. `Get`
@@ -6829,15 +6857,17 @@ setting.
 | Change what readers see: a published version's values or type, publishing and unpublishing, release and expiry, deleting a node with a published version, the node's access groups | Its `PublishAccess`, else the type's `DefaultPublishAccess`, else its collection's, else `DefaultWriteAccess`, as well |
 | Put a node in another collection, or take it out of one, where a collection names groups | The right to make it there: the edit group, and for a published node the publish group, of the collection it goes to. It is a change readers see, so the publish group of where it was too |
 | Link or unlink two nodes, or reorder a node's links | Edit access to either node. A node the same transaction makes or deletes counts |
+| The same, through a relation with a [`WriteAccess`](#relation-options) group | That group as well. Links that go because one of the nodes is deleted do not take it |
+| Put a user or a group in a group, or take it out | An administrator, whoever may edit the user or the group |
 | Give a property with a `WriteAccess` group a value the node did not hold | That group |
-| Change a user's `UserType`, or make an administrator | An administrator. Anyone who may make users may make one of type `User` |
+| Make or change a user | An administrator, as [users are theirs](#read-access) by default. Where a type opens users to another group, `UserType` is still an administrator's to change |
 
 A node without revisions is its published version, so any change to it takes the publish group too.
 Making a node with a published version takes the type's publish group, and changing a node's type
 takes the right to make nodes of the new type.
 
-`DefaultWriteAccess` is `Everyone`, so nothing is refused until the database, a type or a node names
-a group. Administrators (users of type `SystemUserType.Admin`), the master admin (`Admin()`) and the database's own upkeep
+`DefaultWriteAccess` is `Everyone`, so little is refused until the database, a type or a node names
+a group: users, and who is in which group, are the administrators' from the start. Administrators (users of type `SystemUserType.Admin`), the master admin (`Admin()`) and the database's own upkeep
 (indexing, the file analysis it queues, measuring files) are not checked. The groups are the ones the
 user had when the transaction began: a transaction that puts its user in a group gains nothing by it.
 
@@ -6854,7 +6884,7 @@ try {
     editor.Update(article);
 } catch (WriteAccessException e) {
     // e.Right: Create, Edit, Publish, Property, UserType or Relation
-    // e.GroupId: the group it takes, e.NodeId: the node
+    // e.GroupId: the group it takes, e.NodeId: the node (one of the two, for a link)
 }
 ```
 
@@ -6887,7 +6917,7 @@ into its first revision, published; `CreateRevision` copies a revision into a ne
 | `Published` | Yes, while released and not expired. At most one per culture |
 | `Preliminary` | No: a draft |
 | `Archived` | No: an earlier version kept |
-| `Binned` | No |
+| `Binned` | No, nor do editors: thrown away, and read only in a context with `Deleted()` |
 | `PublishOverride`, `AwaitingPublicationApproval`, `AwaitingArchiveApproval`, `AwaitingDeleteApproval` | No: for workflows of your own |
 
 ```csharp
@@ -6911,11 +6941,12 @@ plain again. `db.GetRevisions<T>(id)` lists every revision with its meta, and
 1. a revision the context selects (`SelectedRevisions`, below);
 2. else the published revision in the context's culture;
 3. else, with `Unpublished()`, another revision in the culture: one published but not yet released,
-   then a draft or one awaiting approval, then an archived one, the latest of each kind first;
+   then a draft or one awaiting approval, then an archived one, the latest of each kind first (a binned
+   one last, and only with `Deleted()`);
 4. else, with `CultureFallbacks()`, a published revision in another culture ([Cultures](#cultures));
 5. else a published revision in no culture;
 6. else, with `Unpublished()`, a revision of any type in another culture, so an editor still finds
-   a node that has nothing in the culture.
+   a node that has nothing in the culture (again a binned one only with `Deleted()`).
 
 A context that reads no revision of a node leaves it out of queries, and `Get` does not find it. So
 a reader never sees a node that has only a draft. An editor's context (`Unpublished()`) finds it, but
@@ -7778,6 +7809,8 @@ adds the statistics you choose:
 | **Total** (`Sum`) | The values added up | Numbers |
 | **Average, min, max** (`AvgMinMax`) | The average, lowest and highest value | Numbers |
 | **Count, total, average, min, max** (`CountSumAvgMinMax`) | All of the above in one statistic | Numbers |
+| **Median** (`Median`) | The middle value: half are below it and half above | Numbers |
+| **Histogram** (`Histogram`) | How the values are spread, with any percentile of them | Numbers |
 | **Count per value** (`UniqueCountWithValues`) | How often each value occurred, such as a status code or a country | All but bytes |
 | **Unique count** (`UniqueCountHashedValues`) | How many different values there were, exactly | All but bytes |
 | **Unique count, estimated** (`UniqueCountEstimate`) | How many different values there were, within about one percent | All but bytes |
@@ -7785,6 +7818,9 @@ adds the statistics you choose:
 What each costs:
 
 - **Count, total, average, min, max** keep a few numbers per interval, whatever the values.
+- **Median** and **Histogram** keep how many values fell in each of a set of narrow ranges, a few
+  bytes for each range with something in it. A busy column takes about half a megabyte at level 3. A
+  column with both keeps the counts once.
 - **Count per value** suits columns with few distinct values, under a hundred or so. It keeps up to
   5,000 values per interval and ignores new values past that. Once an interval is over it keeps
   only the 50 most common.
@@ -7805,6 +7841,23 @@ than that shows only what is kept, so draw a long range with a coarser interval.
 The Logs page sets one level for the whole log. In a definition file and in code, each statistic has
 its own level (`Resolution`, 3 unless given), and so does the entry count (`ResolutionRowStats`, 10
 unless set).
+
+#### Medians and percentiles
+
+An average says little about response times. If nine requests take 20 ms and one takes 5 seconds, the
+average is 518 ms, which none of them took. The median is 20 ms.
+
+No values are kept to find it. Each value is counted in one of 64 ranges for every doubling (64 from 32
+to 64, 64 from 64 to 128, and so on), and the median is the middle of the range the middle value is in.
+It is at most 0.8 % off, whether the values are microseconds or hours. These are exact:
+
+- the lowest and the highest value
+- the median of one or two values
+- the median of a whole number column, while it is below 128
+
+The counts add up, so the median of a month is as close as the median of an hour. Averaging the
+medians of its days would not give it. The histogram is drawn from the same counts, and so is every
+percentile: the 95th is what 95 of 100 values stay under.
 
 Because statistics are aggregated as entries arrive:
 
@@ -7903,6 +7956,8 @@ into one `Interval<T>`.
 | Total | `AnalyseIntegerSums` → `int`, `AnalyseFloatSums` → `double` | `AnalyseCombinedIntegerSums`, `AnalyseCombinedFloatSums` |
 | Average, min, max | `AnalyseAvgMinMax` → `AvgMinMax<double>` | `AnalyseCombinedAvgMinMax` |
 | Count, total, average, min, max | `AnalyseCountSumAvgMinMax` → `CountSumAvgMinMax<double>` | `AnalyseCombinedCountSumAvgMinMax` |
+| Median | `AnalyseMedians` → `double` | `AnalyseCombinedMedian` |
+| Histogram | `AnalyseHistograms` → `Histogram` | `AnalyseCombinedHistogram` |
 | Count per value | `AnalyseGroupCounts` → `Dictionary<string, int>` | `AnalyseCombinedGroupCounts` |
 | Unique count | `AnalyseUniqueCounts` → `int` | none ([§32.4](#324-estimated-unique-counts-hyperloglog)) |
 | Unique count, estimated | `AnalyseEstimatedUniqueCounts` → `int` | none |
@@ -7910,7 +7965,20 @@ into one `Interval<T>`.
 Read each statistic with its own method. A method asks for one statistic, not for a kind of
 answer: `AnalyseAvgMinMax` reads only an *Average, min, max* statistic, not the averages a
 *Count, total, average, min, max* holds. For a column that lacks the statistic, the method returns
-an empty sequence (a combined form, an interval with no value).
+an empty sequence (a combined form, an interval with no value). The median and the histogram are the
+exception: they are read from the same counts, so a column with either answers both.
+
+A `Histogram` has `Count`, `Min`, `Max`, `Median` and `Percentile(95)`. `Bars(40)` gives the bars to
+draw, at most as many as you ask for, with round edges. They are equally wide, or, when a few values
+are far larger than the rest, each wider than the last by about as much (10, 12.5, 16, 20, 25…):
+
+```csharp
+var times = store.AnalyseCombinedHistogram("requests", "duration", IntervalType.Hour, from, to);
+if (times.HasValue) {
+    Console.WriteLine($"half within {times.Value.Median:0} ms, 95 of 100 within {times.Value.Percentile(95):0} ms");
+    foreach (var bar in times.Value.Bars(20)) Console.WriteLine($"{bar.From}-{bar.To} ms: {bar.Count}");
+}
+```
 
 The per-interval methods take two more arguments. `fillInBlanks: true` returns an empty interval
 for every interval with nothing in it, so a series has one item per interval of the range; false
@@ -7930,7 +7998,7 @@ change does to what is recorded, for you to confirm. Nothing is lost that the li
 | A column added | Older entries have no value for it, unless the application already recorded values under its key: those are kept, and read as the new column. |
 | A column removed | Its values stay in the entries, and the Entries view still shows them. Its statistics are dropped. |
 | A column's type changed | Old values are read as the new type where they convert, and shown as stored where not. The column's statistics are rebuilt. |
-| A statistic added | It starts empty; you can rebuild it from the entries. |
+| A statistic added | It starts empty; you can build it from the entries. |
 | A statistic removed | What it held is dropped. |
 | The level of detail, the first day of the week | Every statistic starts over; a rebuild is offered. |
 | One statistic's level (`Resolution`) | That statistic starts over at the new level. |
@@ -7938,10 +8006,14 @@ change does to what is recorded, for you to confirm. Nothing is lost that the li
 | The file interval | Every entry is moved into files of the new size, which reads and writes the whole log. |
 | A tighter age or size limit | Files past the limit are deleted at the next cleanup, within a minute. |
 
-**Rebuilding the statistics** deletes every statistic of the log, its entry count included, and
-counts them again from the entries still on disk. Statistics usually reach further back than the
-entries: a log that keeps entries for 14 days may keep monthly statistics for years. A rebuild loses
-everything before the oldest entry kept, so weigh that before you accept one.
+**Building new statistics from the entries**, which the list offers when a change adds statistics or
+starts them over, counts the entries still on disk into those statistics alone. The others keep what
+they hold.
+
+**Rebuilding the statistics**, on the log's Data and Graphs views, deletes every statistic of the log,
+its entry count included, and counts them again from the entries still on disk. Statistics usually
+reach further back than the entries: a log that keeps entries for 14 days may keep monthly statistics
+for years. A rebuild loses everything before the oldest entry kept, so weigh that first.
 
 In code, `PlanUpdate` returns the same list without changing anything, and `Update` makes the change.
 `SetEnabled` turns recording or statistics on or off, and saves the switch:
@@ -8171,14 +8243,15 @@ views:
 | **Types** | The node types and properties to expose, and their GraphQL names. **Read only** keeps a type out of the mutations. Used in the *Selected* mode only. |
 | **Views** | Root fields defined by a query ([§33.5](#335-views)). |
 | **Code** | The schema as SDL, and TypeScript and C# types and clients, to copy or download. |
-| **Try it** | Runs a query. Pick a type and an example query to start from. |
-| **Explorer** | The explorer of [§33.8](#338-the-explorer-and-the-facet-page). |
+| **Try it** | Runs a query. Pick a type and an example query to start from. It runs as the master admin, so it can read and change more than a client may. |
+| **Explorer** | The explorer of [§33.8](#338-the-explorer-and-the-facet-page), run as the master admin here too. |
 | **Json** | The definition file, editable as text. |
 
 **Add key**, in **Settings**, adds a generated API key that expires in a year. Name it after the
-client that uses it. You can change or clear the expiry date. **Reads as** says who the key's
-requests read as: an anonymous visitor, a user of the database (chosen from its users by name), or
-the master admin ([§33.10](#3310-who-reads-and-the-limits)).
+client that uses it. You can change or clear the expiry date. **Runs as** says who the key's
+requests run as: an anonymous visitor, a user of the database (chosen from its users by name), or
+the master admin ([§33.10](#3310-who-reads-and-the-limits)). Without keys, **Requests run as** says
+it for the endpoint.
 
 The editor works on a draft, so you see the schema a change gives before you save. Warnings say
 what the schema leaves out or renames. Errors, such as a url another endpoint uses, block saving.
@@ -8191,7 +8264,7 @@ An endpoint's url can be any path the admin UI does not use, and must be unique 
 across databases. While the database is not open, the url answers `503`.
 
 > **The url is public.** The admin UI's login does not cover an endpoint. An endpoint made here
-> reads as an anonymous visitor unless the request's API key says otherwise, so without keys it serves
+> runs as an anonymous visitor unless the endpoint or the request's API key says otherwise, so it serves
 > only the nodes everyone may read ([§33.10](#3310-who-reads-and-the-limits)). To decide who may query
 > it at all, give it API keys or put it behind a reverse proxy.
 
@@ -8270,8 +8343,9 @@ rename. The **Types** view fills in the ids, so start a file there.
 | `enableFacetSearch` | `false` | Serves the facet search and its pivot page on the url ([§33.8](#338-the-explorer-and-the-facet-page)). |
 | `maxFacetCards` | 200,000 | The most nodes the facet page draws. |
 | `defaultNodeTypeId` | none | The type the explorer and the facet page open on. |
-| `includeSystemTypes` | `false` | Whole-datamodel mode only: also expose the built-in users, groups, collections and cultures. |
-| `apiKeys[]` | none | With any keys, every request needs one that has not expired ([§33.7](#337-over-http)). Each has a `name`, the `key`, `expires` in UTC, and `readAs` with `userId`: who its requests read as ([§33.10](#3310-who-reads-and-the-limits)). |
+| `includeSystemTypes` | `false` | Whole-datamodel mode only: also expose the built-in users, groups, collections and cultures, and your own types that inherit from a user, group or culture. A type inheriting from a collection, such as a website, is always exposed. |
+| `apiKeys[]` | none | With any keys, every request needs one that has not expired ([§33.7](#337-over-http)). Each has a `name`, the `key`, `expires` in UTC, and `readAs` with `userId`: who its requests run as ([§33.10](#3310-who-reads-and-the-limits)). |
+| `readAs`, `userId` | `Anonymous` | Who requests run as while the endpoint has no `apiKeys`: `Anonymous`, `User` with the user node in `userId`, or `Admin` ([§33.10](#3310-who-reads-and-the-limits)). |
 | `maxQueryDepth` | 16 | How deeply a selection may nest, fragments included. |
 | `maxIncludeDepth` | 8 | How many relations deep a selection may follow. |
 | `defaultPageSize`, `maxPageSize` | 25, 200 | The page size when a query gives none, and the largest allowed. A larger `pageSize` is cut down, not refused. |
@@ -8282,7 +8356,8 @@ In `types[]`, `"properties": null` exposes every property of the type, and a lis
 properties it names, each with a `propertyId` and an optional field `name`. In `apiKeys[]`, leave
 out `expires` for a key that never expires. `readAs` is `Anonymous` (the default), `User` or
 `Admin`, and a `User` key names the user node in `userId`; saving refuses a user key without a user,
-or with one the database does not have.
+or with one the database does not have. An endpoint without keys says the same two for itself, beside
+`apiKeys`.
 
 Hidden node types and inner node types are never exposed, in either mode; listing one in `types[]`
 leaves it out with a warning. A file written by hand is not checked as the editor checks it: an
@@ -8623,16 +8698,17 @@ Each mutation field is one transaction, run in the order written. The datamodel'
 its field. Files cannot be set through GraphQL: upload them as described in
 [§17](#17-uploading-files).
 
-**Who writes.** On an endpoint made in the admin UI, a mutation's transaction runs through the
-database's `NodeStore`, so transaction plugins ([§15](#15-transactions)) see it, and it writes as
-that store does, as the master admin: write access is not checked against the API key's reader.
-Whoever holds a key of an endpoint with mutations can change every node of its exposed types that
-the key reads, and create nodes of them. A code-first endpoint writes through its
-`TransactionExecutor` ([§33.9](#339-code-first-mapping-an-endpoint-in-programcs)): by default
-`IDataStore.Execute` in the request's query context, which checks write access but skips
-transaction plugins.
+**Who writes.** A mutation writes as whoever its request reads as
+([§33.10](#3310-who-reads-and-the-limits)), so write access is checked for that reader: a change it
+may not make is rejected, with an error on its field. An anonymous visitor changes only what everyone
+may edit, and makes no users, as users are the administrators' alone. Everything is everyone's to edit
+unless a node, its type, its collection or the database names a group, so give a client that writes a
+key that reads as a user, and give that user's group what the client may change.
 
-An endpoint that allows mutations without API keys lets anyone who can reach its url change data.
+On an endpoint made in the admin UI, the transaction runs through the database's `NodeStore`, so
+transaction plugins ([§15](#15-transactions)) see it. A code-first endpoint writes through its
+`TransactionExecutor` ([§33.9](#339-code-first-mapping-an-endpoint-in-programcs)): by default
+`IDataStore.Execute`, which skips transaction plugins.
 
 ### 33.7 Over HTTP
 
@@ -8742,9 +8818,10 @@ app.MapRelatudeDBGraphQL("/graphql", o => {
     // read as an anonymous visitor, in the culture the request names
     o.QueryContextFactory = http =>
         QueryContext.Anonymous.Culture(http.Request.Query["culture"].FirstOrDefault());
-    // for mutations: run them through the NodeStore, so transaction plugins see them
-    // (this writes as the master admin, whoever the request reads as)
-    o.TransactionExecutor = (_, transaction, _) => RelatudeDBRuntime.AdminDB.Execute(transaction);
+    // for mutations: run them through the NodeStore, so transaction plugins see them,
+    // as whoever the request reads as, so write access is checked
+    o.TransactionExecutor = (_, transaction, reader) =>
+        RelatudeDBRuntime.AdminDB.Context.With(reader ?? QueryContext.Anonymous).Create().Execute(transaction);
     o.TypeFilter = type => type.CodeName != "IAttendee";   // keep a type out of the schema
     o.EnableExplorer = true;
     o.EnableFacetSearch = true;
@@ -8756,7 +8833,7 @@ app.MapRelatudeDBGraphQL("/graphql", o => {
 |---|---|---|
 | `StoreResolver` | `IDataStore` from the request's services | The store to answer from. `AddRelatudeDB` registers no `IDataStore`, so set this, as above. While it returns `null` or throws, such as before the database opens, the route answers `503`. |
 | `QueryContextFactory` | an anonymous visitor | The query context per request: user, culture, unpublished or hidden nodes ([§29](#29-cultures-visibility-and-scoped-stores)). A request reads as an anonymous visitor when there is no factory or it returns `null`. |
-| `TransactionExecutor` | `IDataStore.Execute` | Runs a mutation's transaction. It gets the store, the transaction and the request's query context. The default runs the transaction in that context, so write access is checked, and skips transaction plugins. |
+| `TransactionExecutor` | `IDataStore.Execute` | Runs a mutation's transaction. It gets the store, the transaction and the request's query context. The default runs the transaction in that context, so write access is checked, and skips transaction plugins. One of your own that leaves the context out writes as the store it uses, whoever asks. |
 | `TypeFilter` | none | Return `false` to keep a node type out of the schema. Hidden and inner node types, and the system types unless `IncludeSystemTypes`, are out already. |
 | `FacetSearch` | none | Answers the facet page's requests. |
 | `AllowMutations`, `EnableIntrospection`, `EnableGetRequests`, `EnableExplorer`, `EnableFacetSearch`, `MaxFacetCards`, `IncludeSystemTypes`, `MaxQueryDepth`, `MaxIncludeDepth`, `DefaultPageSize`, `MaxPageSize` | as in [§33.2](#332-the-definition-file) | The same settings as the definition file. |
@@ -8789,19 +8866,19 @@ request.
 ([§29](#29-cultures-visibility-and-scoped-stores)), and an endpoint, its facet page included, shows
 only what that context can read.
 
-- An endpoint made in the admin UI reads as its request's API key says (`readAs`):
-  - `Anonymous`, the default and what a request reads as on an endpoint without keys: the
-    published nodes that are not hidden and that everyone may read (`QueryContext.Anonymous`);
+- An endpoint made in the admin UI reads as its request's API key says (`readAs`), or, when it has no
+  keys, as the endpoint itself says:
+  - `Anonymous`, the default: the published nodes that are not hidden and that everyone may read
+    (`QueryContext.Anonymous`);
   - `User`: the user node `userId` names, with what its user type and its groups may read. If the
-    user is deleted, the key's requests are turned away with a `403`;
-  - `Admin`: the master admin, every published node that is not hidden, whatever its read access.
-    Keep such a key on servers you control.
+    user is deleted, the requests are turned away with a `403`;
+  - `Admin`: the master admin, every published node that is not hidden, whatever its access.
+    Keep such a key on servers you control. On an endpoint without keys it opens every node of the
+    exposed types to anyone who can reach the url; saving warns of it.
 - A code-first endpoint reads in the context its `QueryContextFactory` returns, such as a signed-in
   user read from the request, and as an anonymous visitor without one.
 
-Reading and writing are decided apart. On an endpoint made in the admin UI, mutations write as the
-master admin whatever the key reads as, so the key's reader limits only which nodes they find
-([§33.6](#336-mutations)).
+Mutations write as the same reader ([§33.6](#336-mutations)).
 
 **Keeping it closed.** The switches that matter:
 
@@ -10742,8 +10819,10 @@ On `IWebUser`, `Email`, `Username` and `Mobile` are unique when not empty. `User
 lower-cased when written, so compare it in lower case; `Email` is kept as written. `CultureCode` is
 the user's preferred culture, such as `nb-NO`, which the request's default culture follows
 ([Who the visitor is](#who-the-visitor-is)). `Name` is Relatude.DB's indexed `IName.Name`, so you
-can query and sort users by name. A user's groups are `Memberships`, from Relatude.DB's
-`ISystemUser`. Relatude.CMS reads two of them: `AccessToCMS`, without which a user who is no
+can query and sort users by name. Users are the administrators' to read and change
+([Read access](#read-access)): `RelatudeRequest.User` gives you the signed-in one, and
+`RelatudeRequest.AdminDB` saves what you let people change of their own. A user's groups are `Memberships`, from Relatude.DB's
+`ISystemUser`, which only an administrator changes. Relatude.CMS reads two of them: `AccessToCMS`, without which a user who is no
 administrator may not sign in to it (only an administrator changes it), and `AllowCloudSignIn`,
 with which it can sign a user in with Relatude Cloud.
 

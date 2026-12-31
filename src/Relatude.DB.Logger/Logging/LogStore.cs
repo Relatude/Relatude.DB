@@ -82,6 +82,7 @@ public class LogStore : IDisposable, ILogStore {
     public void DeleteLog(string logKey) => get(logKey)?.EnforceDateLimit(DateTime.MaxValue);
     public void DeleteStatistics(string logKey) => get(logKey)?.DeleteStatistics();
     public void RebuildStatistics(string logKey) => get(logKey)?.RebuildStatistics();
+    internal void RebuildStatistics(string logKey, IReadOnlySet<string> only) => get(logKey)?.RebuildStatistics(only);
     public void DeleteLogAndStatistics(string logKey) => get(logKey)?.DeleteAll();
     public void DeleteAll() {
         foreach (var log in _logs.Values) log.DeleteAll();
@@ -220,6 +221,18 @@ public class LogStore : IDisposable, ILogStore {
     }
     public IEnumerable<Interval<int>> AnalyseEstimatedUniqueCounts(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, bool estimateNowInterval, bool fillInBlanks, DateTime? nowSimulated = null, StatisticsType? statistic = null) {
         return get(logKey)?.AnalyseEstimatedUniqueCounts(property, intervalType, fromUtc, toUtc, estimateNowInterval, fillInBlanks, nowSimulated, statistic) ?? [];
+    }
+    public IEnumerable<Interval<double>> AnalyseMedians(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, bool estimateNowInterval, bool fillInBlanks, DateTime? nowSimulated = null) {
+        return get(logKey)?.AnalyseMedians(property, intervalType, fromUtc, toUtc, estimateNowInterval, fillInBlanks, nowSimulated) ?? [];
+    }
+    public Interval<double> AnalyseCombinedMedian(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc) {
+        return get(logKey)?.AnalyseCombinedMedian(property, intervalType, fromUtc, toUtc) ?? new(fromUtc, toUtc);
+    }
+    public IEnumerable<Interval<Histogram>> AnalyseHistograms(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, bool estimateNowInterval, bool fillInBlanks, DateTime? nowSimulated = null, StatisticsType? statistic = null) {
+        return get(logKey)?.AnalyseHistograms(property, intervalType, fromUtc, toUtc, estimateNowInterval, fillInBlanks, nowSimulated, statistic) ?? [];
+    }
+    public Interval<Histogram> AnalyseCombinedHistogram(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, StatisticsType? statistic = null) {
+        return get(logKey)?.AnalyseCombinedHistogram(property, intervalType, fromUtc, toUtc, statistic) ?? new(fromUtc, toUtc);
     }
     public Interval<int> AnalyseCombinedRows(string logKey, IntervalType intervalType, DateTime fromUtc, DateTime toUtc) {
         return get(logKey)?.AnalyseCombinedRows(intervalType, fromUtc, toUtc) ?? new(fromUtc, toUtc);

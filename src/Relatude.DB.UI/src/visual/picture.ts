@@ -1,4 +1,4 @@
-import { createCardField, transitionSeconds, type CardField, type CardFieldCommon, type FieldSurface, type FieldTheme } from "./cardField";
+import { createCardField, detailCssPx, transitionSeconds, type CardField, type CardFieldCommon, type FieldSurface, type FieldTheme } from "./cardField";
 import { createCardField3D, defaultDepth, DetailLevel, homeHeading, type CardField3D } from "./cardField3d";
 import { createCardLabels, type CardLabels, type LabelColors } from "./cardLabels";
 import { createCardMedia, type CardMedia } from "./cardMedia";
@@ -78,6 +78,8 @@ export interface PictureOptions extends PictureEvents {
   theme: PictureTheme;
   solid: boolean;
   pictures?: boolean;
+  /** how wide a block is, in css px, before it shows its picture (see setPictureWidth) */
+  pictureWidth?: number;
   spin?: boolean;
   /** Shift and a drag draws a rectangle, where it slides a solid picture otherwise. */
   shiftSelects?: boolean;
@@ -164,6 +166,7 @@ export class CardPicture {
   #theme: PictureTheme;
   #solid: boolean;
   #pictures: boolean;
+  #pictureWidth: number;
   #spin: boolean;
   #source: CardSource;
   #selected: readonly number[] | "all" = [];
@@ -197,6 +200,7 @@ export class CardPicture {
     this.#theme = options.theme;
     this.#solid = options.solid;
     this.#pictures = options.pictures ?? true;
+    this.#pictureWidth = options.pictureWidth ?? detailCssPx;
     this.#spin = options.spin ?? false;
     this.#source = options.source;
     this.#engine = this.#build(this.#solid);
@@ -243,6 +247,13 @@ export class CardPicture {
     this.#pictures = on;
     this.#engine?.field.setPictures(on);
     this.#engine?.media.setPictures(on);
+  }
+
+  /** How wide a block is on the screen, in css px, before it shows its picture; says nothing of a set small enough to always show them. */
+  setPictureWidth(cssPx: number) {
+    this.#pictureWidth = cssPx;
+    this.#engine?.field.setPictureWidth(cssPx);
+    this.#engine?.media.setPictureWidth(cssPx);
   }
 
   setSpin(on: boolean) {
@@ -419,6 +430,8 @@ export class CardPicture {
     const labels = text ? createCardLabels(text) : null;
     f.setPictures(this.#pictures);
     media.setPictures(this.#pictures);
+    f.setPictureWidth(this.#pictureWidth);
+    media.setPictureWidth(this.#pictureWidth);
     const e: Engine = {
       canvas,
       text,

@@ -1,4 +1,5 @@
 import type { Bounds } from "./layouts";
+import { arrayTextureParameters, createLevelTextures, imageLevels, imageShare, levelsGlsl } from "./levelTextures";
 import { shapeCount, shapeField, shapeFieldSize, shapeVariants } from "./shapes";
 
 /**
@@ -74,11 +75,6 @@ export interface PulseFade {
 export interface Camera {
   x: number;
   y: number;
-  /**
-   * Where the camera looks along the depth axis, in world units; 0 for the flat field, which has no
-   * such axis. What reads it is the picture supply (cardMedia.ts), to prefer the rows in front.
-   */
-  z?: number;
   /** css pixels per world unit */
   zoom: number;
 }
@@ -192,7 +188,9 @@ export interface CardField {
    * reach), so it costs nothing and takes effect on the next frame.
    */
   setPictures(on: boolean): void;
-  /** Makes room for `layers` pictures at a level (an index into imageLevels); nothing if it has room already. */
+  /** How wide a card is, in css px, before it shows its picture. Every card does in a small enough set (see alwaysPicturesBelow). */
+  setPictureWidth(cssPx: number): void;
+  /** Makes room for `layers` pictures at a level (an index into imageLevels), keeping those it has; nothing if it has room already. */
   ensureImageLevel(level: number, layers: number): void;
   /** How many layers a level has room for; 0 before ensureImageLevel. */
   imageLayers(level: number): number;
@@ -216,6 +214,19 @@ export interface CardField {
   destroy(): void;
 }
 
+/** The cards a camera sees that are wide enough for a picture, as of the last look (see FieldSurface.sight). */
+export interface Sight {
+  /** another number for another look */
+  at: number;
+  /** how many of the arrays below are filled */
+  count: number;
+  cards: Int32Array;
+  /** how wide each is on the screen, in device pixels */
+  widths: Float32Array;
+  /** the lowest are to have their pictures first: near the middle, and much of them to be seen */
+  ranks: Float32Array;
+}
+
 /**
  * What the pictures (cardMedia.ts) and the names (cardLabels.ts) need of the field they follow.
  * Both renderers - this one and the three-dimensional one in cardField3d.ts - provide it, so the
@@ -225,7 +236,13 @@ export interface CardField {
 export type FieldSurface = Pick<
   CardField,
   "positionsOf" | "pulseFade" | "worldToCss" | "camera" | "cameraTarget" | "size" | "invalidate" | "ensureImageLevel" | "imageLayers" | "uploadImage" | "setCardImage" | "setTiles" | "uploadTile" | "freeTiles"
->;
+> & {
+  /**
+   * What the camera sees, in a picture where cards stand in front of one another and each has a size of its own. The
+   * flat one has none of it: its cards in view are looked up in the layout. A new look is followed by a frame.
+   */
+  sight?(): Sight;
+};
 
 /**
  * What the view drives a field with, whichever of the two it is: everything but the flat camera
@@ -254,6 +271,7 @@ export type CardFieldCommon = Pick<
   | "invalidate"
   | "resize"
   | "setPictures"
+  | "setPictureWidth"
   | "ensureImageLevel"
   | "imageLayers"
   | "uploadImage"
@@ -322,13 +340,7 @@ const flingDecay = 4.2; // per second
 
 // ---- pictures ----
 
-/**
- * The widths a picture comes in, each twice the one before; the server makes them (cardImageLevels
- * there must agree). A card is handed the smallest level at least as wide as it is on the screen,
- * so the GPU never shrinks a picture by more than half - fine without mipmaps - and stretches the
- * last level as far as the zoom goes.
- */
-export const imageLevels = [64, 128, 256, 512, 1024, 2048] as const;
+export { imageLevels, imageShare };
 /**
  * Past the largest level a card zoomed into shows tiles: parts of its picture, cut out by the server
  * at the width of the canvas (tileWidths, the browser picks), each laid over the part of the picture
@@ -338,22 +350,20 @@ export const imageLevels = [64, 128, 256, 512, 1024, 2048] as const;
 export const tileSlots = 4;
 export const tileWidths = [1024, 2048, 4096] as const;
 /**
- * A picture is this much of the card's height, measured from the top. It is 1: the picture fills the
- * card, edge to edge, and the name is written over the foot of it (see cardLabels) rather than in a
- * strip of the card's own colour below it - a field of cards zoomed into is a field of pictures, and
- * a band of flat colour under every one of them was a band of nothing. It is still a knob rather
- * than a literal 1 because the whole chain is sized by it: the shaders lay the picture over this
- * much of the face, the levels are asked for at this aspect (sizeOfLevel), and the server crops the
- * original to it (UIQuery.cardAdjustment / tileAdjustment, which must agree).
- */
-export const imageShare = 1;
-/**
- * How wide a card is, in css px, when its picture appears (it fades in over ±10% of this). Small on
- * purpose: a thumbnail this size is still recognizable as what it is, and a screen of them is the
- * picture the visual pivot is for. It sets how many layers the smallest level needs (see
- * cardMedia's capacityFor), so lowering it costs texture memory rather than frame time.
+ * How wide a card is, in css px, when its picture appears (it fades in over ±10% of this), and between
+ * what it can be set (setPictureWidth). A thumbnail of the usual size is still recognizable as what it
+ * is; the least is a speck of its colours, which over thousands of cards still says something.
  */
 export const detailCssPx = 25;
+export const leastDetailCssPx = 5;
+export const mostDetailCssPx = 200;
+const detailSpan = Math.log(mostDetailCssPx / leastDetailCssPx);
+/** The width at a share of the way along a slider, where a step anywhere is the same change to the eye; and the way back. */
+export const pictureWidthAt = (share: number): number => Math.round(leastDetailCssPx * Math.exp(detailSpan * share));
+export const pictureWidthShare = (cssPx: number): number => Math.log(cssPx / leastDetailCssPx) / detailSpan;
+/** A width as it was saved, held to what it can be; the usual one for none. */
+export const pictureWidthOf = (saved: number | null | undefined): number =>
+  typeof saved === "number" && saved > 0 ? Math.min(mostDetailCssPx, Math.max(leastDetailCssPx, saved)) : detailCssPx;
 /**
  * Below this many cards, the width above stops deciding anything and every card carries its picture
  * however far the picture is zoomed out.
@@ -383,13 +393,6 @@ export function smoothstepAt(edge0: number, edge1: number, x: number): number {
  * card is simply the mark colour, and the two are blended across the few pixels between.
  */
 export const markRingPx = 7;
-/**
- * The most layers any level is ever given: what bounds the GPU memory, together with the sizes in
- * imageLevels. The smallest level wants one layer per card on screen and a screen holds thousands
- * of the smallest cards, so this is as high as WebGL 2 allows - and clamped to what the driver
- * actually offers, which is 256 in the worst case the standard permits.
- */
-const maxLayersWanted = 2048;
 
 const vertexSource = `#version 300 es
 precision highp float;
@@ -534,6 +537,7 @@ uniform mediump sampler2DArray uLevel2;
 uniform mediump sampler2DArray uLevel3;
 uniform mediump sampler2DArray uLevel4;
 uniform mediump sampler2DArray uLevel5;
+uniform mediump sampler2DArray uLevel6;
 uniform mediump sampler2D uTile0;
 uniform mediump sampler2D uTile1;
 uniform mediump sampler2D uTile2;
@@ -544,18 +548,7 @@ out vec4 outColor;
 const float SHARE = ${imageShare.toFixed(4)};
 const float FADE_MS = ${imageFadeMs.toFixed(1)};
 const float RING_PX = ${markRingPx.toFixed(1)};
-// samplers can only be indexed by a constant, so the level is a switch
-vec3 sampleLevel(int level, vec3 uv) {
-  switch (level) {
-    case 0: return texture(uLevel0, uv).rgb;
-    case 1: return texture(uLevel1, uv).rgb;
-    case 2: return texture(uLevel2, uv).rgb;
-    case 3: return texture(uLevel3, uv).rgb;
-    case 4: return texture(uLevel4, uv).rgb;
-    default: return texture(uLevel5, uv).rgb;
-  }
-}
-// a tile laid over the picture: inside its part, the tile takes over as it fades in
+${levelsGlsl}// a tile laid over the picture: inside its part, the tile takes over as it fades in
 vec3 laidOver(vec3 pic, vec2 uv, vec4 r, float since, vec3 tile) {
   if (uv.x < r.x || uv.y < r.y || uv.x > r.z || uv.y > r.w) return pic;
   return mix(pic, tile, clamp((uNowMs - since) / FADE_MS, 0.0, 1.0));
@@ -629,10 +622,10 @@ void main() {
       if (levelA >= 0) {
         int levelB = int((w0 >> 20u) & 15u) - 1;
         float fade = clamp((uNowMs - float(vTex.z)) / FADE_MS, 0.0, 1.0);
-        vec3 a = sampleLevel(levelA, vec3(uv, float(w0 & 0xFFFFu)));
+        vec3 a = samplePicture(levelA, vec3(uv, float(w0 & 0xFFFFu)), 2.0 * vHalfPx);
         if (levelB >= 0) {
           // the sharper level takes over from the one before it, which stays underneath
-          pic = mix(sampleLevel(levelB, vec3(uv, float(vTex.y & 0xFFFFu))), a, fade);
+          pic = mix(samplePicture(levelB, vec3(uv, float(vTex.y & 0xFFFFu)), 2.0 * vHalfPx), a, fade);
           show = 1.0;
         } else {
           pic = a;
@@ -669,7 +662,6 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
   if (!context) return null;
   const gl: WebGL2RenderingContext = context;
 
-  const maxLayers = Math.max(1, Math.min(maxLayersWanted, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number));
 
   const prog = program(gl, vertexSource, fragmentSource);
   const u = (name: string) => gl.getUniformLocation(prog, name);
@@ -759,13 +751,7 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
 
   // The picture levels: an array texture each, made when first asked for. Until then a sampler is
   // bound to one grey layer, so every sampler is complete whatever the shader may branch to.
-  const emptyLevel = gl.createTexture()!;
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, emptyLevel);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 1);
-  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255]));
-  arrayTextureParameters(gl);
-  const levelTextures: (WebGLTexture | null)[] = imageLevels.map(() => null);
-  const levelLayers: number[] = imageLevels.map(() => 0);
+  const levels = createLevelTextures(gl);
   // The tiles: a plain texture per slot, made at the size of the first picture put in it, and a
   // grey pixel for a slot with none. Which slot is laid where is told per frame (setTiles), so
   // the textures are bound in that order rather than by slot.
@@ -780,7 +766,6 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
   const tileRects = new Float32Array(tileSlots * 4);
   const tileTimes = new Float32Array(tileSlots);
   // a bitmap that is not the size of its level is drawn onto this first, so a layer is always whole
-  let resizeCanvas: HTMLCanvasElement | null = null;
 
   // The silhouettes: a layer per shape, each holding how far every point of a card is from that
   // shape's outline. Made when a picture first asks for a shape, and a layer filled in when a shape
@@ -861,6 +846,7 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
   let dirty = true;
   let destroyed = false;
   let picturesOn = true;
+  let pictureWidth: number = detailCssPx;
 
   function schedule() {
     if (raf === 0 && !destroyed) raf = requestAnimationFrame(frame);
@@ -950,7 +936,7 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
     // opposite - the width is brought down to a single device pixel, which every card on screen is
     // wider than, so the zoom stops deciding (see alwaysPicturesBelow). Not 0: the shader smoothsteps
     // between 0.9 and 1.1 of this, and those two edges must not meet.
-    gl.uniform1f(uDetailPx, !picturesOn ? 1e9 : count > 0 && count < alwaysPicturesBelow ? 1 : detailCssPx * dpr);
+    gl.uniform1f(uDetailPx, !picturesOn ? 1e9 : count > 0 && count < alwaysPicturesBelow ? 1 : pictureWidth * dpr);
     gl.uniform1i(uHover, hover);
     gl.uniform1i(uPulseGroup, pulsedGroup);
     gl.uniform1i(uPulseShape, pulsedShape);
@@ -964,11 +950,7 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, palette);
     gl.uniform1i(uPalette, 0);
-    for (let i = 0; i < imageLevels.length; i++) {
-      gl.activeTexture(gl.TEXTURE1 + i);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, levelTextures[i] ?? emptyLevel);
-      gl.uniform1i(uLevels[i], 1 + i);
-    }
+    levels.bind(1, uLevels);
     const tileBase = 1 + imageLevels.length;
     for (let k = 0; k < tileSlots; k++) {
       const slot = tileOrder[k];
@@ -981,7 +963,7 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
     gl.uniform1fv(uTileTime, tileTimes);
     const shapeUnit = tileBase + tileSlots;
     gl.activeTexture(gl.TEXTURE0 + shapeUnit);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, shapeAtlas ?? emptyLevel);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, shapeAtlas ?? levels.empty);
     gl.uniform1i(uShapeAtlas, shapeUnit);
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -1108,11 +1090,6 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
     const time = elapsed(performance.now());
     for (let i = 0; i < count; i++) positionOf(i, time, out, i * 2);
     return out;
-  }
-
-  function sizeOfLevel(level: number): [number, number] {
-    const w = imageLevels[level];
-    return [w, Math.round(w * imageShare)];
   }
 
   const field: CardField = {
@@ -1344,6 +1321,12 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
       dirty = true;
       schedule();
     },
+    setPictureWidth(cssPx) {
+      if (cssPx === pictureWidth) return;
+      pictureWidth = cssPx;
+      dirty = true;
+      schedule();
+    },
     setPictures(on) {
       if (on === picturesOn) return;
       picturesOn = on;
@@ -1386,43 +1369,9 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
       schedule();
     },
 
-    ensureImageLevel(level, layers) {
-      layers = Math.max(1, Math.min(maxLayers, Math.floor(layers)));
-      if (levelTextures[level] !== null && levelLayers[level] >= layers) return;
-      // storage is immutable once made: a level asked to grow is made anew (its pictures are gone,
-      // which the owner knows, having asked)
-      if (levelTextures[level] !== null) gl.deleteTexture(levelTextures[level]);
-      const [w, h] = sizeOfLevel(level);
-      const texture = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, w, h, layers);
-      arrayTextureParameters(gl);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-      levelTextures[level] = texture;
-      levelLayers[level] = layers;
-    },
-    imageLayers: (level) => levelLayers[level],
-    uploadImage(level, layer, image) {
-      const texture = levelTextures[level];
-      if (texture === null || layer < 0 || layer >= levelLayers[level]) return;
-      const [w, h] = sizeOfLevel(level);
-      let source: TexImageSource = image;
-      if (image.width !== w || image.height !== h) {
-        // not the size asked for (a tiny original the converter would not blow up): drawn to size
-        if (resizeCanvas === null) resizeCanvas = document.createElement("canvas");
-        resizeCanvas.width = w;
-        resizeCanvas.height = h;
-        const ctx = resizeCanvas.getContext("2d");
-        if (!ctx) return;
-        ctx.drawImage(image, 0, 0, w, h);
-        source = resizeCanvas;
-      }
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, source);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-    },
+    ensureImageLevel: levels.ensure,
+    imageLayers: levels.room,
+    uploadImage: levels.upload,
     setCardImage(index, kind, level, layer, fromLevel, fromLayer, arrivalMs) {
       if (index < 0 || index >= count) return;
       const at = index * 3;
@@ -1491,10 +1440,9 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
       gl.deleteBuffer(shapeBuffer);
       gl.deleteVertexArray(vao);
       gl.deleteTexture(palette);
-      gl.deleteTexture(emptyLevel);
+      levels.destroy();
       if (shapeAtlas !== null) gl.deleteTexture(shapeAtlas);
       gl.deleteTexture(emptyTile);
-      for (const t of levelTextures) if (t !== null) gl.deleteTexture(t);
       for (const t of tileTextures) if (t !== null) gl.deleteTexture(t);
       gl.deleteTexture(pickTexture);
       gl.deleteFramebuffer(pickFramebuffer);
@@ -1504,12 +1452,6 @@ export function createCardField(canvas: HTMLCanvasElement): CardField | null {
   return field;
 }
 
-function arrayTextureParameters(gl: WebGL2RenderingContext) {
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-}
 
 function program(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
   const compile = (type: number, source: string) => {

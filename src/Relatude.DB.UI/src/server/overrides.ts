@@ -31,6 +31,8 @@ export interface Resolved {
 }
 
 const isSet = (v: unknown) => v !== undefined && v !== null;
+/** An id that names nothing is no value: a type whose default group is the empty id takes its bases'. */
+const names = (v: unknown) => isSet(v) && v !== "00000000-0000-0000-0000-000000000000";
 
 /** The type and every type it inherits from, the built-in base included. */
 export function lineage(model: ModelJson, typeId: string): Set<string> {
@@ -73,12 +75,12 @@ export function ownTypeSetting(model: ModelJson, typeId: string, path: string): 
 /** What a node type ends up with for a setting the catalog marks as overridable. */
 export function resolveTypeSetting(model: ModelJson, typeId: string, path: string, scope: OverrideScope): Resolved {
   const own = ownTypeSetting(model, typeId, path);
-  if (isSet(own.value) || scope !== "inherited") return { value: own.value, kind: own.overridden ? "override" : isSet(own.value) ? "own" : "default" };
+  if (names(own.value) || scope !== "inherited") return { value: own.value, kind: own.overridden ? "override" : isSet(own.value) ? "own" : "default" };
   return typeSettingFromBases(model, typeId, path);
 }
 /** What a type would take from its base types for an inherited setting if it set none itself. */
 export function typeSettingFromBases(model: ModelJson, typeId: string, path: string): Resolved {
-  const candidates = [...lineage(model, typeId)].filter((id) => id !== typeId && isSet(ownTypeSetting(model, id, path).value));
+  const candidates = [...lineage(model, typeId)].filter((id) => id !== typeId && names(ownTypeSetting(model, id, path).value));
   const best = mostSpecific(model, candidates);
   const values = best.map((id) => ownTypeSetting(model, id, path).value).filter((v, i, all) => all.findIndex((x) => same(x, v)) === i);
   if (values.length === 1) return { value: values[0], kind: "inherited", typeId: best[0], fromOverride: ownTypeSetting(model, best[0], path).overridden };

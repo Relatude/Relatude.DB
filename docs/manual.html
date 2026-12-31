@@ -1071,7 +1071,7 @@ references and relations have attributes of their own, described in their chapte
 <tr>
 <td><code>WriteAccess</code></td>
 <td><code>string</code></td>
-<td>The id of a user group. A write that gives the property a value the node did not hold, by a user outside the group, fails with a <code>WriteAccessException</code>. Unset, anyone who may edit the node</td>
+<td>The id of a user group. A write that gives the property a value the node did not hold, by a user outside the group, fails with a <code>WriteAccessException</code>. Unset, anyone who may edit the node. Not for a relation property: links take the group of <a href="#relation-options">the relation</a></td>
 </tr>
 <tr>
 <td><code>ReadAccess</code></td>
@@ -1535,11 +1535,11 @@ database you can override these:</p>
 <tbody>
 <tr>
 <td>Node type, inherited by derived types</td>
-<td><code>TextIndex</code>, <code>SemanticIndex</code>, <code>InstantTextIndexing</code>, <code>History</code>, <code>Icon</code>, <code>NoPreview</code>, <code>NoCultures</code>, <code>NoRevisions</code>, <code>HiddenInCms</code></td>
+<td><code>TextIndex</code>, <code>SemanticIndex</code>, <code>InstantTextIndexing</code>, <code>History</code>, <code>Icon</code>, <code>NoPreview</code>, <code>NoCultures</code>, <code>NoRevisions</code>, <code>HiddenInCms</code>, <code>DefaultReadAccess</code>, <code>DefaultEditViewAccess</code>, <code>DefaultEditAccess</code>, <code>DefaultPublishAccess</code></td>
 </tr>
 <tr>
 <td>Node type, that type only</td>
-<td><code>Hidden</code>, <code>IsAbstract</code>, <code>IsInnerNode</code>, <code>Title</code>, <code>Description</code>, <code>DefaultReadAccess</code>, <code>DefaultEditViewAccess</code>, <code>DefaultEditAccess</code>, <code>DefaultPublishAccess</code>, <code>MinNoInstances</code>, <code>MaxNoInstances</code>, <code>TextIndexBoost</code></td>
+<td><code>Hidden</code>, <code>IsAbstract</code>, <code>IsInnerNode</code>, <code>Title</code>, <code>Description</code>, <code>MinNoInstances</code>, <code>MaxNoInstances</code>, <code>TextIndexBoost</code></td>
 </tr>
 <tr>
 <td>Property, per type</td>
@@ -2790,7 +2790,8 @@ expression, they take <code>Guid</code> ids or a raw property id; <code>Transact
 <h3 id="relation-options">Relation options<a class="anchor" href="#relation-options" aria-label="Link to this section">#</a></h3>
 <div class="codehilite"><pre><span></span><code><span class="na">[Relation(</span>
 <span class="na">    Id = &quot;9f4e2c11-77a3-4d5e-8b21-0c6f9a3e7d54&quot;,  // a stable id that survives renames</span>
-<span class="na">    DisallowCircularReferences = true              // no cycles in a relation of a type to itself</span>
+<span class="na">    DisallowCircularReferences = true,             // no cycles in a relation of a type to itself</span>
+<span class="na">    WriteAccess = NodeConstants.UserGroupAdminsString // who may link: here administrators alone</span>
 <span class="na">)]</span>
 <span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">VenueTree</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">OneToMany</span><span class="o">&lt;</span><span class="n">IVenue</span><span class="p">,</span><span class="w"> </span><span class="n">IVenue</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">Parent</span><span class="w">   </span><span class="p">:</span><span class="w"> </span><span class="n">One</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">}</span>
@@ -2798,6 +2799,11 @@ expression, they take <code>Guid</code> ids or a raw property id; <code>Transact
 <span class="p">}</span>
 </code></pre></div>
 
+<p><strong><code>WriteAccess</code></strong> is the id of the user group it takes to link, unlink and reorder through the
+relation. It comes besides the usual rule, edit access to one of the two nodes
+(<a href="#who-may-write">Who may write</a>). Use it where a link gives something away, such as membership of a
+group. Unset, the usual rule is all there is. It is set on the relation and not on its two ends, as a
+link can be made from either.</p>
 <p><code>[Relation]</code> also takes <code>SourceTypes</code> and <code>TargetTypes</code>, but the generic parameters already say that.</p>
 <p><code>[RelationProperty]</code> on an end can put the related nodes into this node's text index, so a venue is
 found by the names of its events, and makes the relation a facet:</p>
@@ -8673,6 +8679,10 @@ says whether the database has started (<a href="#server-hosted-the-usual-case">�
 <a href="#collections">collection's</a> <code>DefaultReadAccess</code>, else the database's <code>DefaultReadAccess</code> setting,
 which is <code>Everyone</code> until you change it. <code>EditViewAccess</code>, the group <code>EditView()</code> also asks for,
 falls back the same way.</p>
+<p>A type's defaults are set in code, <code>[Node(DefaultReadAccess = "…")]</code> with a group's id, or in the
+datamodel editor, which offers the built-in groups by name. The types inheriting from it take them
+unless they name their own. A type whose base types name different groups is the administrators'
+until it names one.</p>
 <table>
 <thead>
 <tr>
@@ -8708,6 +8718,19 @@ falls back the same way.</p>
 <span class="n">anonymous</span><span class="p">.</span><span class="n">TryGet</span><span class="o">&lt;</span><span class="n">IArticle</span><span class="o">&gt;</span><span class="p">(</span><span class="n">article</span><span class="p">.</span><span class="n">Id</span><span class="p">,</span><span class="w"> </span><span class="k">out</span><span class="w"> </span><span class="n">_</span><span class="p">);</span><span class="w">  </span><span class="c1">// false</span>
 </code></pre></div>
 
+<p><strong>Users are the administrators'.</strong> <code>ISystemUser</code> names the administrators' group for all four rights, so
+every user type does until it names another group itself. No visitor, signed-in user or key of an API
+reads who your users are, not even themselves. Code that shows or changes a person's own details
+does it for them, as an administrator, after checking who is asking:</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">var</span><span class="w"> </span><span class="n">admin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">Context</span><span class="p">.</span><span class="n">Admin</span><span class="p">().</span><span class="n">Create</span><span class="p">();</span>
+<span class="kt">var</span><span class="w"> </span><span class="n">me</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">admin</span><span class="p">.</span><span class="n">Get</span><span class="o">&lt;</span><span class="n">IMember</span><span class="o">&gt;</span><span class="p">(</span><span class="n">signedInUserId</span><span class="p">);</span><span class="w"> </span><span class="c1">// from the sign-in, never from the request</span>
+<span class="n">me</span><span class="p">.</span><span class="n">Phone</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">typed</span><span class="p">.</span><span class="n">Phone</span><span class="p">;</span><span class="w">                      </span><span class="c1">// the fields you let people change, one by one</span>
+<span class="n">admin</span><span class="p">.</span><span class="n">Update</span><span class="p">(</span><span class="n">me</span><span class="p">);</span>
+</code></pre></div>
+
+<p>A site whose members may see each other says so on its own type, with
+<code>[Node(DefaultReadAccess = "22222222-2222-2222-2222-222222222222")]</code> (<code>UserGroupMember</code>), or for one
+database in the datamodel editor.</p>
 <p><strong>A read by id applies read access too.</strong> <code>Get</code>, <code>TryGet</code>, <code>TryGetNodeMeta</code>, <code>Exists</code> and
 <code>GetRevisions</code> find only what the context's user may read, as queries and relation ends do. <code>Get</code>
 throws as it does for a node that is not there, so it tells nothing. Administrators read everything,
@@ -8764,20 +8787,28 @@ setting.</p>
 <td>Edit access to either node. A node the same transaction makes or deletes counts</td>
 </tr>
 <tr>
+<td>The same, through a relation with a <a href="#relation-options"><code>WriteAccess</code></a> group</td>
+<td>That group as well. Links that go because one of the nodes is deleted do not take it</td>
+</tr>
+<tr>
+<td>Put a user or a group in a group, or take it out</td>
+<td>An administrator, whoever may edit the user or the group</td>
+</tr>
+<tr>
 <td>Give a property with a <code>WriteAccess</code> group a value the node did not hold</td>
 <td>That group</td>
 </tr>
 <tr>
-<td>Change a user's <code>UserType</code>, or make an administrator</td>
-<td>An administrator. Anyone who may make users may make one of type <code>User</code></td>
+<td>Make or change a user</td>
+<td>An administrator, as <a href="#read-access">users are theirs</a> by default. Where a type opens users to another group, <code>UserType</code> is still an administrator's to change</td>
 </tr>
 </tbody>
 </table>
 <p>A node without revisions is its published version, so any change to it takes the publish group too.
 Making a node with a published version takes the type's publish group, and changing a node's type
 takes the right to make nodes of the new type.</p>
-<p><code>DefaultWriteAccess</code> is <code>Everyone</code>, so nothing is refused until the database, a type or a node names
-a group. Administrators (users of type <code>SystemUserType.Admin</code>), the master admin (<code>Admin()</code>) and the database's own upkeep
+<p><code>DefaultWriteAccess</code> is <code>Everyone</code>, so little is refused until the database, a type or a node names
+a group: users, and who is in which group, are the administrators' from the start. Administrators (users of type <code>SystemUserType.Admin</code>), the master admin (<code>Admin()</code>) and the database's own upkeep
 (indexing, the file analysis it queues, measuring files) are not checked. The groups are the ones the
 user had when the transaction began: a transaction that puts its user in a group gains nothing by it.</p>
 <div class="codehilite"><pre><span></span><code><span class="c1">// editors change the article, publishers change what readers see of it</span>
@@ -8792,7 +8823,7 @@ user had when the transaction began: a transaction that puts its user in a group
 <span class="w">    </span><span class="n">editor</span><span class="p">.</span><span class="n">Update</span><span class="p">(</span><span class="n">article</span><span class="p">);</span>
 <span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">WriteAccessException</span><span class="w"> </span><span class="n">e</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="c1">// e.Right: Create, Edit, Publish, Property, UserType or Relation</span>
-<span class="w">    </span><span class="c1">// e.GroupId: the group it takes, e.NodeId: the node</span>
+<span class="w">    </span><span class="c1">// e.GroupId: the group it takes, e.NodeId: the node (one of the two, for a link)</span>
 <span class="p">}</span>
 </code></pre></div>
 
@@ -8835,7 +8866,7 @@ into its first revision, published; <code>CreateRevision</code> copies a revisio
 </tr>
 <tr>
 <td><code>Binned</code></td>
-<td>No</td>
+<td>No, nor do editors: thrown away, and read only in a context with <code>Deleted()</code></td>
 </tr>
 <tr>
 <td><code>PublishOverride</code>, <code>AwaitingPublicationApproval</code>, <code>AwaitingArchiveApproval</code>, <code>AwaitingDeleteApproval</code></td>
@@ -8862,11 +8893,12 @@ plain again. <code>db.GetRevisions&lt;T&gt;(id)</code> lists every revision with
 <li>a revision the context selects (<code>SelectedRevisions</code>, below);</li>
 <li>else the published revision in the context's culture;</li>
 <li>else, with <code>Unpublished()</code>, another revision in the culture: one published but not yet released,
-   then a draft or one awaiting approval, then an archived one, the latest of each kind first;</li>
+   then a draft or one awaiting approval, then an archived one, the latest of each kind first (a binned
+   one last, and only with <code>Deleted()</code>);</li>
 <li>else, with <code>CultureFallbacks()</code>, a published revision in another culture (<a href="#cultures">Cultures</a>);</li>
 <li>else a published revision in no culture;</li>
 <li>else, with <code>Unpublished()</code>, a revision of any type in another culture, so an editor still finds
-   a node that has nothing in the culture.</li>
+   a node that has nothing in the culture (again a binned one only with <code>Deleted()</code>).</li>
 </ol>
 <p>A context that reads no revision of a node leaves it out of queries, and <code>Get</code> does not find it. So
 a reader never sees a node that has only a draft. An editor's context (<code>Unpublished()</code>) finds it, but
@@ -9854,6 +9886,16 @@ adds the statistics you choose:</p>
 <td>Numbers</td>
 </tr>
 <tr>
+<td><strong>Median</strong> (<code>Median</code>)</td>
+<td>The middle value: half are below it and half above</td>
+<td>Numbers</td>
+</tr>
+<tr>
+<td><strong>Histogram</strong> (<code>Histogram</code>)</td>
+<td>How the values are spread, with any percentile of them</td>
+<td>Numbers</td>
+</tr>
+<tr>
 <td><strong>Count per value</strong> (<code>UniqueCountWithValues</code>)</td>
 <td>How often each value occurred, such as a status code or a country</td>
 <td>All but bytes</td>
@@ -9873,6 +9915,9 @@ adds the statistics you choose:</p>
 <p>What each costs:</p>
 <ul>
 <li><strong>Count, total, average, min, max</strong> keep a few numbers per interval, whatever the values.</li>
+<li><strong>Median</strong> and <strong>Histogram</strong> keep how many values fell in each of a set of narrow ranges, a few
+  bytes for each range with something in it. A busy column takes about half a megabyte at level 3. A
+  column with both keeps the counts once.</li>
 <li><strong>Count per value</strong> suits columns with few distinct values, under a hundred or so. It keeps up to
   5,000 values per interval and ignores new values past that. Once an interval is over it keeps
   only the 50 most common.</li>
@@ -9891,6 +9936,20 @@ than that shows only what is kept, so draw a long range with a coarser interval.
 <p>The Logs page sets one level for the whole log. In a definition file and in code, each statistic has
 its own level (<code>Resolution</code>, 3 unless given), and so does the entry count (<code>ResolutionRowStats</code>, 10
 unless set).</p>
+<h4 id="medians-and-percentiles">Medians and percentiles<a class="anchor" href="#medians-and-percentiles" aria-label="Link to this section">#</a></h4>
+<p>An average says little about response times. If nine requests take 20 ms and one takes 5 seconds, the
+average is 518 ms, which none of them took. The median is 20 ms.</p>
+<p>No values are kept to find it. Each value is counted in one of 64 ranges for every doubling (64 from 32
+to 64, 64 from 64 to 128, and so on), and the median is the middle of the range the middle value is in.
+It is at most 0.8 % off, whether the values are microseconds or hours. These are exact:</p>
+<ul>
+<li>the lowest and the highest value</li>
+<li>the median of one or two values</li>
+<li>the median of a whole number column, while it is below 128</li>
+</ul>
+<p>The counts add up, so the median of a month is as close as the median of an hour. Averaging the
+medians of its days would not give it. The histogram is drawn from the same counts, and so is every
+percentile: the 95th is what 95 of 100 values stay under.</p>
 <p>Because statistics are aggregated as entries arrive:</p>
 <ul>
 <li><strong>A new statistic covers entries from then on.</strong> To include older ones, rebuild the statistics.
@@ -10026,6 +10085,16 @@ into one <code>Interval&lt;T&gt;</code>.</p>
 <td><code>AnalyseCombinedCountSumAvgMinMax</code></td>
 </tr>
 <tr>
+<td>Median</td>
+<td><code>AnalyseMedians</code> → <code>double</code></td>
+<td><code>AnalyseCombinedMedian</code></td>
+</tr>
+<tr>
+<td>Histogram</td>
+<td><code>AnalyseHistograms</code> → <code>Histogram</code></td>
+<td><code>AnalyseCombinedHistogram</code></td>
+</tr>
+<tr>
 <td>Count per value</td>
 <td><code>AnalyseGroupCounts</code> → <code>Dictionary&lt;string, int&gt;</code></td>
 <td><code>AnalyseCombinedGroupCounts</code></td>
@@ -10045,7 +10114,18 @@ into one <code>Interval&lt;T&gt;</code>.</p>
 <p>Read each statistic with its own method. A method asks for one statistic, not for a kind of
 answer: <code>AnalyseAvgMinMax</code> reads only an <em>Average, min, max</em> statistic, not the averages a
 <em>Count, total, average, min, max</em> holds. For a column that lacks the statistic, the method returns
-an empty sequence (a combined form, an interval with no value).</p>
+an empty sequence (a combined form, an interval with no value). The median and the histogram are the
+exception: they are read from the same counts, so a column with either answers both.</p>
+<p>A <code>Histogram</code> has <code>Count</code>, <code>Min</code>, <code>Max</code>, <code>Median</code> and <code>Percentile(95)</code>. <code>Bars(40)</code> gives the bars to
+draw, at most as many as you ask for, with round edges. They are equally wide, or, when a few values
+are far larger than the rest, each wider than the last by about as much (10, 12.5, 16, 20, 25…):</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">var</span><span class="w"> </span><span class="n">times</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="n">AnalyseCombinedHistogram</span><span class="p">(</span><span class="s">&quot;requests&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;duration&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">IntervalType</span><span class="p">.</span><span class="n">Hour</span><span class="p">,</span><span class="w"> </span><span class="k">from</span><span class="p">,</span><span class="w"> </span><span class="n">to</span><span class="p">);</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">times</span><span class="p">.</span><span class="n">HasValue</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">Console</span><span class="p">.</span><span class="n">WriteLine</span><span class="p">(</span><span class="s">$&quot;half within {times.Value.Median:0} ms, 95 of 100 within {times.Value.Percentile(95):0} ms&quot;</span><span class="p">);</span>
+<span class="w">    </span><span class="k">foreach</span><span class="w"> </span><span class="p">(</span><span class="kt">var</span><span class="w"> </span><span class="n">bar</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">times</span><span class="p">.</span><span class="n">Value</span><span class="p">.</span><span class="n">Bars</span><span class="p">(</span><span class="mi">20</span><span class="p">))</span><span class="w"> </span><span class="n">Console</span><span class="p">.</span><span class="n">WriteLine</span><span class="p">(</span><span class="s">$&quot;{bar.From}-{bar.To} ms: {bar.Count}&quot;</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+
 <p>The per-interval methods take two more arguments. <code>fillInBlanks: true</code> returns an empty interval
 for every interval with nothing in it, so a series has one item per interval of the range; false
 leaves them out. <code>estimateNowInterval: true</code> replaces the interval still under way, which has only
@@ -10081,7 +10161,7 @@ change does to what is recorded, for you to confirm. Nothing is lost that the li
 </tr>
 <tr>
 <td>A statistic added</td>
-<td>It starts empty; you can rebuild it from the entries.</td>
+<td>It starts empty; you can build it from the entries.</td>
 </tr>
 <tr>
 <td>A statistic removed</td>
@@ -10109,10 +10189,13 @@ change does to what is recorded, for you to confirm. Nothing is lost that the li
 </tr>
 </tbody>
 </table>
-<p><strong>Rebuilding the statistics</strong> deletes every statistic of the log, its entry count included, and
-counts them again from the entries still on disk. Statistics usually reach further back than the
-entries: a log that keeps entries for 14 days may keep monthly statistics for years. A rebuild loses
-everything before the oldest entry kept, so weigh that before you accept one.</p>
+<p><strong>Building new statistics from the entries</strong>, which the list offers when a change adds statistics or
+starts them over, counts the entries still on disk into those statistics alone. The others keep what
+they hold.</p>
+<p><strong>Rebuilding the statistics</strong>, on the log's Data and Graphs views, deletes every statistic of the log,
+its entry count included, and counts them again from the entries still on disk. Statistics usually
+reach further back than the entries: a log that keeps entries for 14 days may keep monthly statistics
+for years. A rebuild loses everything before the oldest entry kept, so weigh that first.</p>
 <p>In code, <code>PlanUpdate</code> returns the same list without changing anything, and <code>Update</code> makes the change.
 <code>SetEnabled</code> turns recording or statistics on or off, and saves the switch:</p>
 <div class="codehilite"><pre><span></span><code><span class="kt">var</span><span class="w"> </span><span class="n">requests</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">CustomLogs</span><span class="p">.</span><span class="n">GetDefinition</span><span class="p">(</span><span class="s">&quot;requests&quot;</span><span class="p">)</span><span class="o">!</span><span class="p">;</span><span class="w">   </span><span class="c1">// a copy</span>
@@ -10377,11 +10460,11 @@ views:</p>
 </tr>
 <tr>
 <td><strong>Try it</strong></td>
-<td>Runs a query. Pick a type and an example query to start from.</td>
+<td>Runs a query. Pick a type and an example query to start from. It runs as the master admin, so it can read and change more than a client may.</td>
 </tr>
 <tr>
 <td><strong>Explorer</strong></td>
-<td>The explorer of <a href="#338-the-explorer-and-the-facet-page">§33.8</a>.</td>
+<td>The explorer of <a href="#338-the-explorer-and-the-facet-page">§33.8</a>, run as the master admin here too.</td>
 </tr>
 <tr>
 <td><strong>Json</strong></td>
@@ -10390,9 +10473,10 @@ views:</p>
 </tbody>
 </table>
 <p><strong>Add key</strong>, in <strong>Settings</strong>, adds a generated API key that expires in a year. Name it after the
-client that uses it. You can change or clear the expiry date. <strong>Reads as</strong> says who the key's
-requests read as: an anonymous visitor, a user of the database (chosen from its users by name), or
-the master admin (<a href="#3310-who-reads-and-the-limits">§33.10</a>).</p>
+client that uses it. You can change or clear the expiry date. <strong>Runs as</strong> says who the key's
+requests run as: an anonymous visitor, a user of the database (chosen from its users by name), or
+the master admin (<a href="#3310-who-reads-and-the-limits">§33.10</a>). Without keys, <strong>Requests run as</strong> says
+it for the endpoint.</p>
 <p>The editor works on a draft, so you see the schema a change gives before you save. Warnings say
 what the schema leaves out or renames. Errors, such as a url another endpoint uses, block saving.
 <strong>Save</strong> writes the file, and the next request gets the new schema, with no restart.</p>
@@ -10402,7 +10486,7 @@ what the schema leaves out or renames. Errors, such as a url another endpoint us
 across databases. While the database is not open, the url answers <code>503</code>.</p>
 <blockquote>
 <p><strong>The url is public.</strong> The admin UI's login does not cover an endpoint. An endpoint made here
-reads as an anonymous visitor unless the request's API key says otherwise, so without keys it serves
+runs as an anonymous visitor unless the endpoint or the request's API key says otherwise, so it serves
 only the nodes everyone may read (<a href="#3310-who-reads-and-the-limits">§33.10</a>). To decide who may query
 it at all, give it API keys or put it behind a reverse proxy.</p>
 </blockquote>
@@ -10539,12 +10623,17 @@ rename. The <strong>Types</strong> view fills in the ids, so start a file there.
 <tr>
 <td><code>includeSystemTypes</code></td>
 <td><code>false</code></td>
-<td>Whole-datamodel mode only: also expose the built-in users, groups, collections and cultures.</td>
+<td>Whole-datamodel mode only: also expose the built-in users, groups, collections and cultures, and your own types that inherit from a user, group or culture. A type inheriting from a collection, such as a website, is always exposed.</td>
 </tr>
 <tr>
 <td><code>apiKeys[]</code></td>
 <td>none</td>
-<td>With any keys, every request needs one that has not expired (<a href="#337-over-http">§33.7</a>). Each has a <code>name</code>, the <code>key</code>, <code>expires</code> in UTC, and <code>readAs</code> with <code>userId</code>: who its requests read as (<a href="#3310-who-reads-and-the-limits">§33.10</a>).</td>
+<td>With any keys, every request needs one that has not expired (<a href="#337-over-http">§33.7</a>). Each has a <code>name</code>, the <code>key</code>, <code>expires</code> in UTC, and <code>readAs</code> with <code>userId</code>: who its requests run as (<a href="#3310-who-reads-and-the-limits">§33.10</a>).</td>
+</tr>
+<tr>
+<td><code>readAs</code>, <code>userId</code></td>
+<td><code>Anonymous</code></td>
+<td>Who requests run as while the endpoint has no <code>apiKeys</code>: <code>Anonymous</code>, <code>User</code> with the user node in <code>userId</code>, or <code>Admin</code> (<a href="#3310-who-reads-and-the-limits">§33.10</a>).</td>
 </tr>
 <tr>
 <td><code>maxQueryDepth</code></td>
@@ -10577,7 +10666,8 @@ rename. The <strong>Types</strong> view fills in the ids, so start a file there.
 properties it names, each with a <code>propertyId</code> and an optional field <code>name</code>. In <code>apiKeys[]</code>, leave
 out <code>expires</code> for a key that never expires. <code>readAs</code> is <code>Anonymous</code> (the default), <code>User</code> or
 <code>Admin</code>, and a <code>User</code> key names the user node in <code>userId</code>; saving refuses a user key without a user,
-or with one the database does not have.</p>
+or with one the database does not have. An endpoint without keys says the same two for itself, beside
+<code>apiKeys</code>.</p>
 <p>Hidden node types and inner node types are never exposed, in either mode; listing one in <code>types[]</code>
 leaves it out with a warning. A file written by hand is not checked as the editor checks it: an
 endpoint whose <code>url</code> another endpoint already serves is not served, and the server's trace says so.</p>
@@ -11042,15 +11132,16 @@ event a new venue moves it from its old one.</p>
 (<a href="#3-scalar-properties-and-their-attributes">§3</a>) apply, and a rejected change becomes an error on
 its field. Files cannot be set through GraphQL: upload them as described in
 <a href="#17-uploading-files">§17</a>.</p>
-<p><strong>Who writes.</strong> On an endpoint made in the admin UI, a mutation's transaction runs through the
-database's <code>NodeStore</code>, so transaction plugins (<a href="#15-transactions">§15</a>) see it, and it writes as
-that store does, as the master admin: write access is not checked against the API key's reader.
-Whoever holds a key of an endpoint with mutations can change every node of its exposed types that
-the key reads, and create nodes of them. A code-first endpoint writes through its
+<p><strong>Who writes.</strong> A mutation writes as whoever its request reads as
+(<a href="#3310-who-reads-and-the-limits">§33.10</a>), so write access is checked for that reader: a change it
+may not make is rejected, with an error on its field. An anonymous visitor changes only what everyone
+may edit, and makes no users, as users are the administrators' alone. Everything is everyone's to edit
+unless a node, its type, its collection or the database names a group, so give a client that writes a
+key that reads as a user, and give that user's group what the client may change.</p>
+<p>On an endpoint made in the admin UI, the transaction runs through the database's <code>NodeStore</code>, so
+transaction plugins (<a href="#15-transactions">§15</a>) see it. A code-first endpoint writes through its
 <code>TransactionExecutor</code> (<a href="#339-code-first-mapping-an-endpoint-in-programcs">§33.9</a>): by default
-<code>IDataStore.Execute</code> in the request's query context, which checks write access but skips
-transaction plugins.</p>
-<p>An endpoint that allows mutations without API keys lets anyone who can reach its url change data.</p>
+<code>IDataStore.Execute</code>, which skips transaction plugins.</p>
 <h3 id="337-over-http">33.7 Over HTTP<a class="anchor" href="#337-over-http" aria-label="Link to this section">#</a></h3>
 <table>
 <thead>
@@ -11168,9 +11259,10 @@ with its options set in code. An interface <code>IEvent</code> gives the root fi
 <span class="w">    </span><span class="c1">// read as an anonymous visitor, in the culture the request names</span>
 <span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">QueryContextFactory</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">http</span><span class="w"> </span><span class="o">=&gt;</span>
 <span class="w">        </span><span class="n">QueryContext</span><span class="p">.</span><span class="n">Anonymous</span><span class="p">.</span><span class="n">Culture</span><span class="p">(</span><span class="n">http</span><span class="p">.</span><span class="n">Request</span><span class="p">.</span><span class="n">Query</span><span class="p">[</span><span class="s">&quot;culture&quot;</span><span class="p">].</span><span class="n">FirstOrDefault</span><span class="p">());</span>
-<span class="w">    </span><span class="c1">// for mutations: run them through the NodeStore, so transaction plugins see them</span>
-<span class="w">    </span><span class="c1">// (this writes as the master admin, whoever the request reads as)</span>
-<span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">TransactionExecutor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">transaction</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">RelatudeDBRuntime</span><span class="p">.</span><span class="n">AdminDB</span><span class="p">.</span><span class="n">Execute</span><span class="p">(</span><span class="n">transaction</span><span class="p">);</span>
+<span class="w">    </span><span class="c1">// for mutations: run them through the NodeStore, so transaction plugins see them,</span>
+<span class="w">    </span><span class="c1">// as whoever the request reads as, so write access is checked</span>
+<span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">TransactionExecutor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">transaction</span><span class="p">,</span><span class="w"> </span><span class="n">reader</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
+<span class="w">        </span><span class="n">RelatudeDBRuntime</span><span class="p">.</span><span class="n">AdminDB</span><span class="p">.</span><span class="n">Context</span><span class="p">.</span><span class="n">With</span><span class="p">(</span><span class="n">reader</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="n">QueryContext</span><span class="p">.</span><span class="n">Anonymous</span><span class="p">).</span><span class="n">Create</span><span class="p">().</span><span class="n">Execute</span><span class="p">(</span><span class="n">transaction</span><span class="p">);</span>
 <span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">TypeFilter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">type</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">type</span><span class="p">.</span><span class="n">CodeName</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="s">&quot;IAttendee&quot;</span><span class="p">;</span><span class="w">   </span><span class="c1">// keep a type out of the schema</span>
 <span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">EnableExplorer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">true</span><span class="p">;</span>
 <span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">EnableFacetSearch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">true</span><span class="p">;</span>
@@ -11200,7 +11292,7 @@ with its options set in code. An interface <code>IEvent</code> gives the root fi
 <tr>
 <td><code>TransactionExecutor</code></td>
 <td><code>IDataStore.Execute</code></td>
-<td>Runs a mutation's transaction. It gets the store, the transaction and the request's query context. The default runs the transaction in that context, so write access is checked, and skips transaction plugins.</td>
+<td>Runs a mutation's transaction. It gets the store, the transaction and the request's query context. The default runs the transaction in that context, so write access is checked, and skips transaction plugins. One of your own that leaves the context out writes as the store it uses, whoever asks.</td>
 </tr>
 <tr>
 <td><code>TypeFilter</code></td>
@@ -11242,19 +11334,19 @@ request.</p>
 (<a href="#29-cultures-visibility-and-scoped-stores">§29</a>), and an endpoint, its facet page included, shows
 only what that context can read.</p>
 <ul>
-<li>An endpoint made in the admin UI reads as its request's API key says (<code>readAs</code>):</li>
-<li><code>Anonymous</code>, the default and what a request reads as on an endpoint without keys: the
-    published nodes that are not hidden and that everyone may read (<code>QueryContext.Anonymous</code>);</li>
+<li>An endpoint made in the admin UI reads as its request's API key says (<code>readAs</code>), or, when it has no
+  keys, as the endpoint itself says:</li>
+<li><code>Anonymous</code>, the default: the published nodes that are not hidden and that everyone may read
+    (<code>QueryContext.Anonymous</code>);</li>
 <li><code>User</code>: the user node <code>userId</code> names, with what its user type and its groups may read. If the
-    user is deleted, the key's requests are turned away with a <code>403</code>;</li>
-<li><code>Admin</code>: the master admin, every published node that is not hidden, whatever its read access.
-    Keep such a key on servers you control.</li>
+    user is deleted, the requests are turned away with a <code>403</code>;</li>
+<li><code>Admin</code>: the master admin, every published node that is not hidden, whatever its access.
+    Keep such a key on servers you control. On an endpoint without keys it opens every node of the
+    exposed types to anyone who can reach the url; saving warns of it.</li>
 <li>A code-first endpoint reads in the context its <code>QueryContextFactory</code> returns, such as a signed-in
   user read from the request, and as an anonymous visitor without one.</li>
 </ul>
-<p>Reading and writing are decided apart. On an endpoint made in the admin UI, mutations write as the
-master admin whatever the key reads as, so the key's reader limits only which nodes they find
-(<a href="#336-mutations">§33.6</a>).</p>
+<p>Mutations write as the same reader (<a href="#336-mutations">§33.6</a>).</p>
 <p><strong>Keeping it closed.</strong> The switches that matter:</p>
 <ul>
 <li><code>apiKeys</code> turns away every request without a valid key, the facet page's data included.</li>
@@ -13680,8 +13772,10 @@ page's own, and <a href="#46-field-marks">field marks</a> mark its fields as any
 lower-cased when written, so compare it in lower case; <code>Email</code> is kept as written. <code>CultureCode</code> is
 the user's preferred culture, such as <code>nb-NO</code>, which the request's default culture follows
 (<a href="#who-the-visitor-is">Who the visitor is</a>). <code>Name</code> is Relatude.DB's indexed <code>IName.Name</code>, so you
-can query and sort users by name. A user's groups are <code>Memberships</code>, from Relatude.DB's
-<code>ISystemUser</code>. Relatude.CMS reads two of them: <code>AccessToCMS</code>, without which a user who is no
+can query and sort users by name. Users are the administrators' to read and change
+(<a href="#read-access">Read access</a>): <code>RelatudeRequest.User</code> gives you the signed-in one, and
+<code>RelatudeRequest.AdminDB</code> saves what you let people change of their own. A user's groups are <code>Memberships</code>, from Relatude.DB's
+<code>ISystemUser</code>, which only an administrator changes. Relatude.CMS reads two of them: <code>AccessToCMS</code>, without which a user who is no
 administrator may not sign in to it (only an administrator changes it), and <code>AllowCloudSignIn</code>,
 with which it can sign a user in with Relatude Cloud.</p>
 <p><code>Password</code> is Relatude.DB's <code>PasswordValue</code> (<a href="#passwords">Passwords</a>). The store hashes it

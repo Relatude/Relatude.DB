@@ -122,13 +122,17 @@ export function Histogram({
   const plotH = height - pad.top - pad.bottom;
   const max = Math.max(1, ...bins.map((b) => b.count));
   const band = bins.length > 0 ? plotW / bins.length : 0;
-  const min = bins.length > 0 ? bins[0].from : 0;
-  const top = bins.length > 0 ? bins[bins.length - 1].to : 1;
   // whole numbers spanning fewer values than there are bins come one bin per value (from = to):
   // a value then stands in the middle of its bar rather than on the edge between two
   const whole = bins.length > 0 && bins.every((b) => b.to === b.from);
-  const span = whole ? bins.length : top - min || 1;
-  const xOf = (v: number) => pad.left + ((v - min + (whole ? 0.5 : 0)) / span) * plotW;
+  // by the bar a value is in, as the bars of a histogram may each cover more than the one before
+  const xOf = (v: number) => {
+    if (whole) return pad.left + (v - bins[0].from + 0.5) * band;
+    let i = bins.length - 1;
+    while (i > 0 && bins[i].from > v) i--;
+    const b = bins[i];
+    return pad.left + (i + (b.to > b.from ? Math.min(1, Math.max(0, (v - b.from) / (b.to - b.from))) : 0.5)) * band;
+  };
   const yOf = (c: number) => pad.top + plotH - (c / max) * plotH;
   const ticks = [0, max / 2, max].map((t) => Math.round(t));
   const labelEvery = Math.max(1, Math.ceil(bins.length / Math.max(1, Math.floor(plotW / 70))));

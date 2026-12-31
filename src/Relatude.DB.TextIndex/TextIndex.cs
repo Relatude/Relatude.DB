@@ -37,6 +37,7 @@ namespace Relatude.DB.DataStores.Indexes;
 /// </summary>
 public class TextIndex : IWordIndex, IWordCountIndex {
     const byte cacheKindPostings = 1;
+    const byte cacheKindSimilar = 2;
     static int _ownerCounter;
     readonly int _ownerId = Interlocked.Increment(ref _ownerCounter);
     readonly TextIndexEngine _engine; // owns this index; single source of the current WAL file id
@@ -378,8 +379,16 @@ public class TextIndex : IWordIndex, IWordCountIndex {
         return scanSimilar(word, distance2, max);
     }
     List<(string term, int dist)> scanSimilar(string word, int maxDist, int max) {
-        var result = new List<(string term, int dist)>();
-        foreach (var segment in _segments) segment.FindSimilar(word, maxDist, _cache, _ownerId, result);
+        // what is on disk, kept: a search that finds nothing is often asked again in other ways, with the same words
+        var key = new CacheKey(_ownerId, cacheKindSimilar, _generation, maxDist, word);
+        List<(string term, int dist)> result;
+        if (_cache.TryGet(key, out var kept)) {
+            result = [.. ((string term, int dist)[])kept];
+        } else {
+            result = [];
+            foreach (var segment in _segments) segment.FindSimilar(word, maxDist, result);
+            _cache.Set(key, result.ToArray(), 100 + result.Sum(r => 40L + r.term.Length * 2));
+        }
         foreach (var term in _mem.SortedTerms) {
             var d = BoundedLevenshtein.Distance(word, term, maxDist);
             if (d >= 1 && d <= maxDist) result.Add((term, d));
@@ -808,6 +817,7 @@ public class TextIndex : IWordIndex, IWordCountIndex {
     void bumpGeneration() {
         _generation++;
         _cache.Evict(_ownerId, cacheKindPostings); // merged postings are per segment-list generation
+        _cache.Evict(_ownerId, cacheKindSimilar);
     }
     /// <summary>Wipes the index back to empty (timestamp 0). Used by the engine's reset paths.</summary>
     internal void ResetToEmpty() {

@@ -261,6 +261,40 @@ public partial class Datamodel {
         }
     }
 
+    // Links are written through the relation, by either end or none, so a write group on one end would hold back nobody.
+    void noteWriteAccessOfRelationEnds() {
+        foreach (var t in NodeTypes.Values) {
+            foreach (var p in t.Properties.Values) {
+                if (p is not RelationPropertyModel r || p.WriteAccess == NodeConstants.UserGroupUnspecified) continue;
+                notice(t.FullName + "." + p.CodeName + " sets WriteAccess, which is not checked for a relation property: anyone who may edit one of the two nodes may link them. "
+                    + "Set WriteAccess on the relation" + (Relations.TryGetValue(r.RelationId, out var relation) ? " " + relation.FullName() : "") + " instead. ");
+            }
+        }
+    }
+
+    // The default access groups a type does not name itself it takes from its base types, the most specific that names
+    // one. A type whose base types disagree is kept to the administrators: the database's default may be everyone.
+    void resolveInheritedAccess() {
+        foreach (var t in NodeTypes.Values) {
+            t.InheritedReadAccess = inherited(t, x => x.DefaultReadAccess, nameof(NodeTypeModel.DefaultReadAccess));
+            t.InheritedEditViewAccess = inherited(t, x => x.DefaultEditViewAccess, nameof(NodeTypeModel.DefaultEditViewAccess));
+            t.InheritedEditAccess = inherited(t, x => x.DefaultEditAccess, nameof(NodeTypeModel.DefaultEditAccess));
+            t.InheritedPublishAccess = inherited(t, x => x.DefaultPublishAccess, nameof(NodeTypeModel.DefaultPublishAccess));
+        }
+        Guid inherited(NodeTypeModel t, Func<NodeTypeModel, Guid> get, string name) {
+            var candidates = t.ThisAndAllInheritedTypes.Values.Where(x => x != t && get(x) != NodeConstants.UserGroupUnspecified).ToList();
+            if (candidates.Count == 0) return NodeConstants.UserGroupUnspecified;
+            var mostSpecific = candidates.Where(c => !candidates.Any(o => o != c && o.ThisAndAllInheritedTypes.ContainsKey(c.Id))).ToList();
+            var groups = mostSpecific.Select(get).Distinct().ToList();
+            if (groups.Count == 1) return groups[0];
+            if (get(t) == NodeConstants.UserGroupUnspecified) {
+                notice(t.FullName + " inherits different values for " + name + " from " + string.Join(" and ", mostSpecific.Select(c => c.FullName + " (" + get(c) + ")"))
+                    + ", so it is the administrators'. Set " + name + " on " + t.FullName + " to choose. ");
+            }
+            return NodeConstants.UserGroupAdmins;
+        }
+    }
+
     // The node type switches a type does not set itself it takes from its base types: the most specific
     // base that sets one wins, and a type whose base types disagree takes the database default. Resolved
     // from what every type declares before anything is filled in, so the order the types are visited in

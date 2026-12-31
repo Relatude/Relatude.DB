@@ -85,6 +85,8 @@ static class UILogReader {
             StatisticsType.Sum when numeric => "sum",
             StatisticsType.AvgMinMax when numeric => "avgminmax",
             StatisticsType.CountSumAvgMinMax when numeric => "full",
+            StatisticsType.Median when numeric => "median",
+            StatisticsType.Histogram when numeric => "histogram",
             StatisticsType.UniqueCountWithValues when dataType is not LogDataType.Bytes => "groups",
             StatisticsType.UniqueCountHashedValues when dataType is not LogDataType.Bytes => "count",
             StatisticsType.UniqueCountEstimate when dataType is not LogDataType.Bytes => "count",
@@ -104,6 +106,8 @@ static class UILogReader {
         StatisticsType.Sum => "total",
         StatisticsType.AvgMinMax => "avg, min, max",
         StatisticsType.CountSumAvgMinMax => "avg, min, max",
+        StatisticsType.Median => "median",
+        StatisticsType.Histogram => "histogram",
         StatisticsType.UniqueCountWithValues => "by value",
         StatisticsType.UniqueCountHashedValues => "unique",
         StatisticsType.UniqueCountEstimate => "unique, estimated",
@@ -405,6 +409,21 @@ static class UILogReader {
                     };
                     break;
                 }
+            case "median": {
+                    var values = store.AnalyseMedians(logKey, property!, intervalType, from, to, false, true);
+                    points = [.. values.Select(i => (object)new { FromUtc = Utc(i.From), i.HasValue, Value = i.HasValue ? i.Value : (double?)null })];
+                    var combined = store.AnalyseCombinedHistogram(logKey, property!, intervalType, from, to, statisticType);
+                    if (combined.HasValue) summary = spreadSummary(combined.Value, []);
+                    break;
+                }
+            case "histogram": {
+                    // the graph is the range's; the points say how many each interval had
+                    var values = store.AnalyseHistograms(logKey, property!, intervalType, from, to, false, true, statistic: statisticType);
+                    points = [.. values.Select(i => (object)new { FromUtc = Utc(i.From), i.HasValue, Value = i.HasValue ? i.Value.Count : (long?)null })];
+                    var combined = store.AnalyseCombinedHistogram(logKey, property!, intervalType, from, to, statisticType);
+                    if (combined.HasValue) summary = spreadSummary(combined.Value, combined.Value.Bars());
+                    break;
+                }
             case "geo": {
                     var values = store.AnalyseGeoSpread(logKey, property!, intervalType, from, to, false, true).ToArray();
                     var combined = store.AnalyseCombinedGeoSpread(logKey, property!, intervalType, from, to);
@@ -439,6 +458,10 @@ static class UILogReader {
             Points = points,
         };
     }
+
+    static object spreadSummary(Histogram h, IReadOnlyList<HistogramBar> bars) => new {
+        h.Count, h.Min, h.Max, h.Median, P90 = h.Percentile(90), P95 = h.Percentile(95), P99 = h.Percentile(99), Bars = bars,
+    };
 
     static IEnumerable<Interval<int>> counts(ILogStore store, string logKey, string property, StatisticsType type, IntervalType interval, DateTime from, DateTime to) {
         return type switch {

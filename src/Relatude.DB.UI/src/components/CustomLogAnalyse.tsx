@@ -8,10 +8,9 @@ import { formatCount, formatDateTime } from "../format";
 import { formatMeasure, formatMeasureShort, rangeLabel, rangePayload, type LogRange } from "../customLogRange";
 
 /**
- * How the values of one column are spread over the range - read from the entries themselves, which
- * is what the statistics cannot say: they keep a total and an average per interval, and nothing
- * about the middle of the values or their tail. The slowest request in a hundred is a percentile,
- * and it is found here.
+ * How the values of one column are spread over the range - read from the entries themselves, so it
+ * is exact, takes a search, and needs no statistic: a column that keeps none about the middle of
+ * its values or their tail (a median, a histogram) has them here.
  *
  * It reads every entry in the range, the way a search does, so it runs when asked and stops after a
  * set number of entries (the newest), saying when it did. On a small log it runs by itself as soon as

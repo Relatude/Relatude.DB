@@ -125,6 +125,8 @@ public static class DatamodelJson {
             removeProperty(typeInfo, nameof(RelationPropertyModel.AllowInlineEditing));
             removeProperty(typeInfo, nameof(RelationPropertyModel.HideUpload));
             removeProperty(typeInfo, nameof(RelationPropertyModel.MaxCount));
+        } else if (typeInfo.Type == typeof(RelationModel)) {
+            removeProperty(typeInfo, nameof(RelationModel.WriteAccess)); // who may link, not how links are stored
         } else if (typeInfo.Type == typeof(FilePropertyModel)) {
             removeProperty(typeInfo, nameof(FilePropertyModel.ImageMetaAnalysis));
             removeProperty(typeInfo, nameof(FilePropertyModel.ImageCropModeAnalysis));

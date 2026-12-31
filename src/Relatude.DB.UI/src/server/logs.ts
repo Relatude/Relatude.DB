@@ -11,9 +11,10 @@ export type LogDataType = "DateTime" | "TimeSpan" | "String" | "Integer" | "Doub
 
 /**
  * How a statistic is drawn. Decided on the server from the statistic and the data type: "geo" is
- * the centre and spread of a column of positions, "heatmap" its counts per cell of a grid.
+ * the centre and spread of a column of positions, "heatmap" its counts per cell of a grid. "histogram"
+ * is of the whole range (the summary's bars), its points the number of values in each interval.
  */
-export type SeriesKind = "count" | "sum" | "avgminmax" | "full" | "groups" | "geo" | "heatmap";
+export type SeriesKind = "count" | "sum" | "avgminmax" | "full" | "median" | "histogram" | "groups" | "geo" | "heatmap";
 
 /** The buckets a statistic is kept in; the range picker chooses one. */
 export type IntervalType = "Second" | "Minute" | "Hour" | "Day" | "Week" | "Month";
@@ -146,6 +147,12 @@ export interface SeriesSummary {
   sum?: number;
   count?: number;
   groups?: { name: string; count: number }[];
+  // kinds "median" and "histogram"; the bars are the histogram's, each up to where the next begins
+  median?: number;
+  p90?: number;
+  p95?: number;
+  p99?: number;
+  bars?: { from: number; to: number; count: number }[];
   // kind "geo": the centre and spread of the whole range (see GeoSpread on the server)
   latitude?: number | null;
   longitude?: number | null;

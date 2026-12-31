@@ -43,7 +43,11 @@ namespace Relatude.DB.DataStores.Definitions {
         /// <summary>Null when it cannot, or when that does not pay for this many ids.</summary>
         SortKeys? GetSortKeys(int idCount, bool descending, QueryContext ctx);
     }
-    internal abstract class ValueProperty<T> : Property, IValueProperty, ISortKeyProperty where T : notnull {
+    /// <summary>A property whose index can say what very many nodes hold (<see cref="IDataStore.GetIndexedValues"/>).</summary>
+    internal interface IManyValuesProperty {
+        IndexedValues? ReadMany(int[] ids);
+    }
+    internal abstract class ValueProperty<T> : Property, IValueProperty, ISortKeyProperty, IManyValuesProperty where T : notnull {
         IndexUtil<IValueIndex<T>> _indexUtil = new();
         public bool TryValueGetIndex(QueryContext ctx, [MaybeNullWhen(false)] out IValueIndex<T> index) => _indexUtil.TryGetIndex(ctx, out index);
         public IValueIndex<T> GetValueIndex(QueryContext ctx) => _indexUtil.GetIndex(ctx);
@@ -66,6 +70,28 @@ namespace Relatude.DB.DataStores.Definitions {
         }
         public SortKeys? GetSortKeys(int idCount, bool descending, QueryContext ctx)
             => TryValueGetIndex(ctx, out var index) ? (index as ISortKeySource)?.GetSortKeys(descending, idCount) : null;
+        // the index of no culture: of a node with one version, it has that one
+        public IndexedValues? ReadMany(int[] ids) {
+            if (!TryValueGetIndex(QueryContext.MasterAdmin, out var index)) return null;
+            if (index is IValueIndexWrapper<T> wrapper) index = wrapper.DequeueAndGetInner();
+            if (index is IColumnIndex<T> columns && columns.ColumnFor(ids.Length) is { } column) return column.ValuesOf(ids);
+            var of = new int[ids.Length];
+            var values = new T[ids.Length];
+            if (index.HasFastPointLookup || (long)ids.Length * 8 < index.IdCount) {
+                for (var i = 0; i < ids.Length; i++) of[i] = index.TryGetValue(ids[i], out values[i]!) ? i : -1;
+                return new(of, values);
+            }
+            // most of a persisted index: one walk of its entries, where a probe per id would be a tree read each
+            Array.Fill(of, -1);
+            var places = new ValueByIdMap<int>(ids.Length);
+            for (var i = 0; i < ids.Length; i++) places.Set(ids[i], i);
+            foreach (var (id, value) in index.Entries) {
+                if (!places.TryGetValue(id, out var i)) continue;
+                values[i] = value;
+                of[i] = i;
+            }
+            return new(of, values);
+        }
         // The sum in the property's own type, as adding up the nodes' values gives it. Only when the index has a
         // value for every id: a node it has none for is one the rows have to answer for.
         public bool TrySum(IdSet ids, QueryContext ctx, [MaybeNullWhen(false)] out object sum) {
@@ -217,8 +243,8 @@ namespace Relatude.DB.DataStores.Definitions {
             if (!CanBeFacet()) return;
             if (!TryValueGetIndex(ctx, out var index)) return;
             if (index is IValueIndexWrapper<T> wrapper) index = wrapper.DequeueAndGetInner();
-            if (index is IColumnIndex<T> columns) { // ranges are counted from the column, whatever the bounds; the sets of the values below are kept beside it
-                if (useRangeBuckets(null, index) && columns.ColumnFor(index.IdCount) != null) return;
+            if (index is IColumnIndex<T> columns) { // ranges are counted from the column, whatever the bounds, and so is what few nodes have; the sets of the values below are kept beside it
+                if ((useRangeBuckets(null, index) || fewHaveIt(index)) && columns.ColumnFor(index.IdCount) != null) return;
             } else if (index.HasFastPointLookup) return; // memory-backed: facet counting never reads a tree
             if (index.ValueCount == 0) return;
             // a high-cardinality property without a range generator would need one cached set per
@@ -253,9 +279,10 @@ namespace Relatude.DB.DataStores.Definitions {
             // (persisted index) and the set is large, where per-bucket range counts win:
             var onePass = (index.HasFastPointLookup || (long)nodeIds.Count * 16 < index.IdCount)
                 && countRangesAndMissingInOnePass(index, nodeIds, facets);
+            var equalDone = countEqualInOnePass(index, nodeIds, facets);
             foreach (var fv in facets.Values) {
                 if (fv.Value != null && fv.Value2 == null) {
-                    fv.Count = index.CountEqual(nodeIds, coerce(fv.Value));
+                    if (!equalDone) fv.Count = index.CountEqual(nodeIds, coerce(fv.Value));
                 } else if (!onePass) {
                     if (fv.Value == null) {
                         var having = index.IdCount == 0 ? 0 : index.CountInRangeEqual(nodeIds, index.MinValue()!, index.MaxValue()!, true, true);
@@ -266,6 +293,25 @@ namespace Relatude.DB.DataStores.Definitions {
                 }
             }
         }
+        // A property few nodes have is counted from its column, which is compact: the set of each value is spread over all the
+        // memory a set of ids takes, and testing the nodes on one after the other costs many times the pass.
+        bool countEqualInOnePass(IValueIndex<T> index, IdSet nodeIds, Facets facets) {
+            var equal = facets.Values.Where(fv => fv.Value != null && fv.Value2 == null).ToArray();
+            if (equal.Length == 0 || index is not IColumnIndex<T> columns || !fewHaveIt(index)) return false;
+            if (columns.ColumnFor(nodeIds.Count) is not { IsCompact: true } column) return false;
+            var sets = Definition.Sets;
+            var values = Array.ConvertAll(equal, fv => coerce(fv.Value!));
+            var known = 0;
+            while (known < values.Length && sets.TryGetCachedCount(SetOperation.CountEqual, index.StateId, nodeIds.StateId, [values[known]], out var count)) equal[known++].Count = count;
+            if (known == values.Length) return true;
+            var counts = column.CountEach(nodeIds, values);
+            for (var i = 0; i < values.Length; i++) {
+                equal[i].Count = counts[i];
+                sets.SetCachedCount(SetOperation.CountEqual, index.StateId, nodeIds.StateId, [values[i]], counts[i]);
+            }
+            return true;
+        }
+        bool fewHaveIt(IValueIndex<T> index) => CompactNumbers.WorthIt(index.IdCount, Definition.GetAllIdsForTypeNoAccessControl(NodeConstants.BaseNodeTypeId, true).Count);
         bool countRangesAndMissingInOnePass(IValueIndex<T> index, IdSet nodeIds, Facets facets) {
             List<(T from, T to, FacetValue fv)>? ranges = null;
             FacetValue? missing = null;
@@ -284,7 +330,7 @@ namespace Relatude.DB.DataStores.Definitions {
             }
             if (ranges != null && allCached) {
                 foreach (var r in ranges) {
-                    if (sets.TryGetCachedCount(SetOperation.CountInRange, index.StateId, nodeIds.StateId, rangeKey(index, r.from, r.to, r.fv), out var cached)) r.fv.Count = cached;
+                    if (sets.TryGetCachedCount(SetOperation.CountInRange, index.StateId, nodeIds.StateId, rangeKey(r.from, r.to, r.fv), out var cached)) r.fv.Count = cached;
                     else { allCached = false; break; }
                 }
             }
@@ -336,7 +382,7 @@ namespace Relatude.DB.DataStores.Definitions {
             return true;
             void remember() {
                 if (missing != null) sets.SetCachedCount(SetOperation.CountMissing, index.StateId, nodeIds.StateId, null, missing.Count);
-                if (ranges != null) foreach (var r in ranges) sets.SetCachedCount(SetOperation.CountInRange, index.StateId, nodeIds.StateId, rangeKey(index, r.from, r.to, r.fv), r.fv.Count);
+                if (ranges != null) foreach (var r in ranges) sets.SetCachedCount(SetOperation.CountInRange, index.StateId, nodeIds.StateId, rangeKey(r.from, r.to, r.fv), r.fv.Count);
             }
         }
         // counts one slice of the set into local counters (parallel-safe: reads only immutable
@@ -385,9 +431,7 @@ namespace Relatude.DB.DataStores.Definitions {
             }
             return true;
         }
-        static object[] rangeKey(IValueIndex<T> index, T from, T to, FacetValue fv) =>
-            [.. index.GetCacheKey(from, fv.FromInclusive ? QueryType.GreaterOrEqual : QueryType.Greater),
-             .. index.GetCacheKey(to, fv.ToInclusive ? QueryType.LessOrEqual : QueryType.Less), fv.FromInclusive, fv.ToInclusive];
+        static object[] rangeKey(T from, T to, FacetValue fv) => SetRegister.RangeCountKey(from, to, fv.FromInclusive, fv.ToInclusive);
         public IdSet WhereIn(IdSet ids, IEnumerable<object?> values, QueryContext ctx) {
             List<T> typedValues = new();
             foreach (var value in values) {

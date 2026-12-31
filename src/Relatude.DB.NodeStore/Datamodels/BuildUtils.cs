@@ -63,6 +63,10 @@ internal static class BuildUtils {
             r.TargetTypes.AddRange(relationAttr.TargetTypes.Select(t => Guid.Parse(t)));
         }
         r.DisallowCircularReferences = relationAttr.DisallowCircularReferences;
+        if (!string.IsNullOrWhiteSpace(relationAttr.WriteAccess)) {
+            r.WriteAccess = Guid.TryParse(relationAttr.WriteAccess, out var group) ? group
+                : throw new Exception("The [Relation] attribute of " + type.FullName + " names a write access group that is no id: \"" + relationAttr.WriteAccess + "\". ");
+        }
         r.SourceTypes = r.SourceTypes.Distinct().ToList();
         r.TargetTypes = r.TargetTypes.Distinct().ToList();
         return r;

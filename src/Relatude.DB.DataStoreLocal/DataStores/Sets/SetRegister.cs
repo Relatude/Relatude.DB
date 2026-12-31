@@ -562,7 +562,7 @@ public class SetRegister(long maxSize) {
         });
     }
     internal IdSet WhereEqual<T>(IValueIndex<T> index, T value) where T : notnull {
-        var key = new SetCacheKey(SetOperation.WhereEqual, [index.StateId], index.GetCacheKey(value, QueryType.Equal));
+        var key = new SetCacheKey(SetOperation.WhereEqual, [index.StateId], [value]);
         return createOrLookup(key, () => index.GetIds(value));
     }
     internal IdSet WhereIn<T>(IValueIndex<T> index, IEnumerable<T> values) where T : notnull {
@@ -656,19 +656,17 @@ public class SetRegister(long maxSize) {
         return result;
     }
     public int CountEqual<T>(IValueIndex<T> index, IdSet nodeIds, T v) where T : notnull {
-        var key = new SetCacheKey(SetOperation.CountEqual, [index.StateId, nodeIds.StateId], index.GetCacheKey(v, QueryType.Equal));
+        var key = new SetCacheKey(SetOperation.CountEqual, [index.StateId, nodeIds.StateId], [v]);
         // counting against the cached value set intersects the smaller side over in-memory ids;
         // enumerating index.GetIds(v) directly would re-read every id of the value from the
         // index for every set the count cache has not seen (e.g. every new search string)
         return countOrLookup(key, () => IdSet.IntersectionCount(this.WhereEqual(index, v), nodeIds));
     }
+    /// <summary>The key of a count by its bounds as they are: IValueIndex.GetCacheKey reads the index's tree several times for a bound no node has, more than the counting costs.</summary>
+    internal static object[] RangeCountKey<T>(T from, T to, bool fromInclusive, bool toInclusive) where T : notnull => [from, to, fromInclusive, toInclusive];
     public int CountInRange<T>(IValueIndex<T> index, IdSet nodeIds, T from, T to, bool fromInclusive, bool toInclusive) where T : notnull {
         if (nodeIds.Count == 0) return 0;
-        var key = new SetCacheKey(SetOperation.CountInRange, [index.StateId, nodeIds.StateId], [
-            .. index.GetCacheKey(from, fromInclusive ? QueryType.GreaterOrEqual : QueryType.Greater),
-            .. index.GetCacheKey(to, toInclusive ? QueryType.LessOrEqual : QueryType.Less),
-            fromInclusive,
-            toInclusive]);
+        var key = new SetCacheKey(SetOperation.CountInRange, [index.StateId, nodeIds.StateId], RangeCountKey(from, to, fromInclusive, toInclusive));
         // same reasoning as CountEqual: the range's id set is cached per index state, so only the
         // first count of a given range pays for reading it from the index
         return countOrLookup(key, () => IdSet.IntersectionCount(this.WhereValueInRange(index, from, to, fromInclusive, toInclusive), nodeIds));

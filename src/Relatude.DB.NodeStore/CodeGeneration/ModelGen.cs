@@ -649,6 +649,7 @@ public static class ModelGen {
             if (relation.DisallowCircularReferences) {
                 sb.Append(", " + nameof(RelationAttribute.DisallowCircularReferences) + " = true");
             }
+            if (relation.WriteAccess != Guid.Empty) sb.Append(", " + nameof(RelationAttribute.WriteAccess) + " = " + stringLiteral(relation.WriteAccess.ToString()));
             sb.AppendLine(")]");
         }
         var inheritance = " : " + typeAndNamespace(relation.Namespace, typeof(IRelation).Namespace, relation.RelationType.ToString()) + "<" + (relation.RelationType switch {

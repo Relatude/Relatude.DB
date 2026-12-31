@@ -70,7 +70,7 @@ namespace Relatude.DB.Query.Data {
             var sourceIsFullTypeSet = false;
             if (!ctx.ExcludeDescendants) {
                 var ctxSet = _def.GetAllIdsForType(_nodeType.Id, ctx);
-                if (ids.StateId == ctxSet.StateId) {
+                if (ids.StateId == ctxSet.StateId && ids.StateId != long.MaxValue) { // the one id all uncachable sets share
                     // the context set is a subset of the unfiltered set, so equal counts means equal sets
                     sourceIsFullTypeSet = ctxSet.Count == _def.GetAllIdsForTypeNoAccessControl(_nodeType.Id, true).Count;
                 }

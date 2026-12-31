@@ -24,7 +24,11 @@ public interface IName{
     public string Name { get; set; }
 }
 
-[Node(Id = NodeConstants.BaseUserIdString, HiddenInCms = true, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False)]
+// who the users are is the administrators' alone, and so for every type inheriting from this one that says nothing else:
+// code that shows or changes a user for someone else, as a user's own details, reads and writes as an administrator
+[Node(Id = NodeConstants.BaseUserIdString, HiddenInCms = true, TextIndex = BoolValue.False, SemanticIndex = BoolValue.False,
+    DefaultReadAccess = NodeConstants.UserGroupAdminsString, DefaultEditViewAccess = NodeConstants.UserGroupAdminsString,
+    DefaultEditAccess = NodeConstants.UserGroupAdminsString, DefaultPublishAccess = NodeConstants.UserGroupAdminsString)]
 public interface ISystemUser: IId, IName {    
     [IntegerProperty(Id = NodeConstants.NativeUserPropertyUserTypeString)]
     SystemUserType UserType { get; set; }
@@ -74,12 +78,14 @@ public interface ISystemCulture : IId, IName {
     [IntegerProperty(Id = NodeConstants.NativeCulturePropertyRankString, Title = "Order")]
     int Rank { get; set; }
 }
-[Relation(Id = NodeConstants.RelationUsersToGroupsString)]
+// who is in which group decides what each may do, so memberships are the administrators' alone, also where a user may edit
+// the user's own node or a group is open to others
+[Relation(Id = NodeConstants.RelationUsersToGroupsString, WriteAccess = NodeConstants.UserGroupAdminsString)]
 public class UsersToGroups : ManyToMany<ISystemUser, ISystemUserGroup> {
     public class Users : ManyFrom { }
     public class Groups : ManyTo { }
 }
-[Relation(Id = NodeConstants.RelationGroupsToGroupsString, DisallowCircularReferences = true)]
+[Relation(Id = NodeConstants.RelationGroupsToGroupsString, DisallowCircularReferences = true, WriteAccess = NodeConstants.UserGroupAdminsString)]
 public class GroupsToGroups : ManyToMany<ISystemUserGroup, ISystemUserGroup> {
     public class Memberships : ManyFrom { }
     public class Members : ManyTo { }

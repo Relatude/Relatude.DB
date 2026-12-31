@@ -38,7 +38,7 @@ public sealed class GraphQLOptions {
     public IGraphQLFacetSearch? FacetSearch { get; set; }
     /// <summary>Expose create/update/delete mutations for every type.</summary>
     public bool AllowMutations { get; set; }
-    /// <summary>Expose the built-in system node types (users, groups, collections, cultures). Off by default.</summary>
+    /// <summary>Expose the system node types too: users, groups, collections, cultures and the application's own kinds of user and group (<see cref="GraphQLEndpointDefinition.IsSystemType"/>). Off by default.</summary>
     public bool IncludeSystemTypes { get; set; } = false;
     /// <summary>Return false to keep a node type out of the schema. Applied after the built-in exclusions.</summary>
     public Func<NodeTypeModel, bool>? TypeFilter { get; set; }
@@ -47,8 +47,9 @@ public sealed class GraphQLOptions {
     /// <summary>Per-request store resolution for the endpoint. Defaults to resolving IDataStore from request services.</summary>
     public Func<HttpContext, IDataStore?>? StoreResolver { get; set; }
     /// <summary>
-    /// Runs a mutation's transaction. Defaults to <see cref="IDataStore.Execute"/>; the server sets it to go through
-    /// the NodeStore so transaction plugins see the change.
+    /// Runs a mutation's transaction in the request's query context, so write access is checked against its reader.
+    /// Defaults to <see cref="IDataStore.Execute"/>; the server sets it to go through the NodeStore so transaction
+    /// plugins see the change. One that leaves the context out writes as the store it uses, for anyone.
     /// </summary>
     public Func<IDataStore, TransactionData, QueryContext?, TransactionResult>? TransactionExecutor { get; set; }
 }

@@ -52,6 +52,10 @@ export interface EndpointDefinition {
   includeSystemTypes: boolean;
   /** with any keys, requests must carry one that has not expired; keys that have all expired turn every request away */
   apiKeys: EndpointApiKey[];
+  /** who requests read as while the endpoint takes no keys; an anonymous visitor when left out */
+  readAs?: ApiKeyReader;
+  /** the user node they read as, when readAs is "User" */
+  userId?: string | null;
   maxQueryDepth: number;
   maxIncludeDepth: number;
   defaultPageSize: number;
@@ -74,7 +78,7 @@ export interface EndpointApiKey {
   userId?: string | null;
 }
 
-/** Who a request carrying a key reads as (GraphQLApiKeyReader): an anonymous visitor, a user of the database, or the master admin. */
+/** Who a request reads and writes as, by its key or, without keys, by the endpoint (GraphQLApiKeyReader): an anonymous visitor, a user of the database, or the master admin. */
 export type ApiKeyReader = "Anonymous" | "User" | "Admin";
 
 /** A user an API key can read as. */
@@ -301,6 +305,8 @@ function endpointDefaults(): EndpointDefinition {
     maxFacetCards: 200_000,
     includeSystemTypes: false,
     apiKeys: [],
+    readAs: "Anonymous",
+    userId: null,
     maxQueryDepth: 16,
     maxIncludeDepth: 8,
     defaultPageSize: 25,

@@ -42,9 +42,10 @@ public sealed partial class DataStoreLocal {
         try {
             var writer = writerOf(ctx ?? _defaultQueryCtx);
             if (writer.IsAdmin) return new(true, true, []);
-            var create = writer.IsIn(defaultGroup(type.DefaultEditAccess, collectionId, false));
-            Guid[] readOnly = [.. guardedOf(type).Where(p => p.Id == NodeConstants.NativeUserPropertyUserType || !writer.IsIn(p.WriteAccess)).Select(p => p.Id)];
-            return new(create, create && writer.IsIn(defaultGroup(type.DefaultPublishAccess, collectionId, true)), readOnly);
+            var create = writer.IsIn(defaultGroup(type.EffectiveEditAccess, collectionId, false));
+            Guid[] readOnly = [.. guardedOf(type).Where(p => p.Id == NodeConstants.NativeUserPropertyUserType || !writer.IsIn(p.WriteAccess)).Select(p => p.Id)
+                .Union(closedEndsOf(type, writer))];
+            return new(create, create && writer.IsIn(defaultGroup(type.EffectivePublishAccess, collectionId, true)), readOnly);
         } finally {
             _lock.ExitReadLock();
         }
@@ -78,8 +79,10 @@ public sealed partial class DataStoreLocal {
         }
         if (nodes != null) foreach (var (_, (before, after)) in nodes) validateNodeWrite(before, after, writer);
         if (links != null) {
-            foreach (var ((_, source, target), net) in links) {
+            foreach (var ((relationId, source, target), net) in links) {
                 if (net == 0) continue; // linked and unlinked again
+                // a link that goes because one of its nodes is deleted is part of deleting it
+                if (net > 0 || !isDeleted(source, nodes) && !isDeleted(target, nodes)) validateRelationGroup(relationId, source, writer);
                 if (mayLink(source, nodes, writer) || mayLink(target, nodes, writer)) continue;
                 throw new WriteAccessException(whoIs(writer) + " may not link or unlink the nodes " + nodeName(source) + " and " + nodeName(target)
                     + ": that takes edit access to one of them. ", guidOf(source), WriteAccessRight.Relation, editGroupOf(source, nodes));
@@ -87,6 +90,7 @@ public sealed partial class DataStoreLocal {
         }
         if (reorders != null) {
             foreach (var rr in reorders) {
+                validateRelationGroup(rr.RelationId, rr.Owner, writer);
                 if (mayLink(rr.Owner, nodes, writer)) continue;
                 throw new WriteAccessException(whoIs(writer) + " may not reorder the links of " + nodeName(rr.Owner) + ": that takes edit access to it. ",
                     guidOf(rr.Owner), WriteAccessRight.Relation, editGroupOf(rr.Owner, nodes));
@@ -128,16 +132,28 @@ public sealed partial class DataStoreLocal {
     }
     void mayCreate(NodeTypeModel type, INodeData node, Writer writer) {
         var collection = collectionOf(node);
-        var create = defaultGroup(type.DefaultEditAccess, collection, false);
+        var create = defaultGroup(type.EffectiveEditAccess, collection, false);
         if (!writer.IsIn(create)) throw refused(writer, node, WriteAccessRight.Create, create, " may not make nodes of the type " + type.CodeName + inCollection(collection));
     }
     void mayCreatePublished(NodeTypeModel type, INodeData node, Writer writer) {
         var collection = collectionOf(node);
-        var publish = defaultGroup(type.DefaultPublishAccess, collection, true);
+        var publish = defaultGroup(type.EffectivePublishAccess, collection, true);
         if (!writer.IsIn(publish)) throw refused(writer, node, WriteAccessRight.Publish, publish, " may not make a published node of the type " + type.CodeName + inCollection(collection));
     }
     string inCollection(Guid collection) =>
         _nativeModelStore.CollectionAccess is { } collections && collections.TryGet(collection, out _) ? " in the collection " + groupName(collection) : "";
+    void validateRelationGroup(Guid relationId, int nodeId, Writer writer) {
+        if (!_definition.Relations.TryGetValue(relationId, out var relation)) return;
+        var group = relation.Model.WriteAccess;
+        if (group == NodeConstants.UserGroupUnspecified || writer.IsIn(group)) return;
+        throw new WriteAccessException(whoIs(writer) + " may not change links of the relation " + relation.Model.CodeName + ": that takes the group " + groupName(group) + ". ",
+            guidOf(nodeId), WriteAccessRight.Relation, group);
+    }
+    static bool isDeleted(int id, Dictionary<int, (INodeData? Before, INodeData? After)>? nodes) => nodes != null && nodes.TryGetValue(id, out var change) && change.After == null;
+    // the ends of a type whose relation names a write group the writer is not in
+    IEnumerable<Guid> closedEndsOf(NodeTypeModel type, Writer writer) => type.AllProperties.Values.OfType<RelationPropertyModel>()
+        .Where(p => _definition.Relations.TryGetValue(p.RelationId, out var r) && r.Model.WriteAccess != NodeConstants.UserGroupUnspecified && !writer.IsIn(r.Model.WriteAccess))
+        .Select(p => p.Id);
     // a link may be changed by whoever may edit either node; one the transaction makes or deletes passed its own check
     bool mayLink(int id, Dictionary<int, (INodeData? Before, INodeData? After)>? nodes, Writer writer) {
         INodeData? state;
@@ -167,7 +183,7 @@ public sealed partial class DataStoreLocal {
     // the edit or publish groups a node's versions name (its access is the same for all of them, but a store may hold otherwise)
     Guid[] groupsOf(INodeData node, bool publish) {
         var type = typeOf(node);
-        var fromType = publish ? type.DefaultPublishAccess : type.DefaultEditAccess;
+        var fromType = publish ? type.EffectivePublishAccess : type.EffectiveEditAccess;
         Guid group(IInnerNodeMeta? meta) {
             meta ??= IInnerNodeMeta.Empty;
             var own = publish ? meta.PublishAccess : meta.EditAccess;

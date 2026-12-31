@@ -124,6 +124,8 @@ public partial class NodeTypeModel { // with default values
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ReplaceType { get; set; }
 
+    // The group a node of the type takes for a right it names none for itself. Unspecified takes it from the closest type
+    // it inherits from that names one: EffectiveReadAccess and the three beside it are what holds.
     public Guid DefaultReadAccess { get; set; } = NodeConstants.UserGroupUnspecified;
     public Guid DefaultEditAccess { get; set; } = NodeConstants.UserGroupUnspecified;
     public Guid DefaultEditViewAccess { get; set; } = NodeConstants.UserGroupUnspecified;

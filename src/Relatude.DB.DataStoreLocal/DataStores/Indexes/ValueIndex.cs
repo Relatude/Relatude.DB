@@ -252,18 +252,15 @@ public sealed class ValueIndex<T> : IIndex, IRangeIndex, IValueIndex<T>, ISortKe
     // computed directly against the in-memory value sets (word-parallel when both sides are bit
     // sets), with memoization on top so repeated queries over the same set (page navigation) are free:
     public int CountEqual(IdSet nodeIds, T v) {
-        return _sets.CountCached(SetOperation.CountEqual, StateId, nodeIds.StateId, GetCacheKey(v, QueryType.Equal),
+        return _sets.CountCached(SetOperation.CountEqual, StateId, nodeIds.StateId, [v],
             () => _idByValue.CountIntersection(v, nodeIds));
     }
     public int CountEqual(T v) => _idByValue.CountEqual(v);
     public int CountInRange(T from, T to, bool fromInclusive, bool toInclusive) => _idByValue.RangeCount(from, to, fromInclusive, toInclusive);
     public int CountInRangeEqual(IdSet nodeIds, T from, T to, bool fromInclusive, bool toInclusive) {
-        return _sets.CountCached(SetOperation.CountInRange, StateId, nodeIds.StateId, rangeKey(from, to, fromInclusive, toInclusive),
+        return _sets.CountCached(SetOperation.CountInRange, StateId, nodeIds.StateId, SetRegister.RangeCountKey(from, to, fromInclusive, toInclusive),
             () => _idByValue.InSetRangeCount(nodeIds, from, to, fromInclusive, toInclusive));
     }
-    internal object[] rangeKey(T from, T to, bool fromInclusive, bool toInclusive) =>
-        [.. GetCacheKey(from, fromInclusive ? QueryType.GreaterOrEqual : QueryType.Greater),
-         .. GetCacheKey(to, toInclusive ? QueryType.LessOrEqual : QueryType.Less), fromInclusive, toInclusive];
     public IdSet Filter(IdSet nodeIds, IndexOperator op, T v) => _sets.Filter(this, nodeIds, op, v);
     public IdSet FilterInValues(IdSet nodeIds, IEnumerable<T> selectedValues) => _sets.FilterInValues(this, nodeIds, selectedValues);
     public IdSet FilterRanges(IdSet nodeIds, List<Tuple<T, T>> selectedRanges) => _sets.FilterRanges(this, nodeIds, selectedRanges);

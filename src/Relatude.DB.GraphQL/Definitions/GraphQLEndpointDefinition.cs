@@ -4,13 +4,13 @@ using Relatude.DB.Datamodels;
 
 namespace Relatude.DB.GraphQL;
 
-/// <summary>Who a request carrying an API key reads as (<see cref="GraphQLApiKey.ReadAs"/>).</summary>
+/// <summary>Who a request reads and writes as: one with an API key (<see cref="GraphQLApiKey.ReadAs"/>), or any to an endpoint that takes none (<see cref="GraphQLEndpointDefinition.ReadAs"/>).</summary>
 public enum GraphQLApiKeyReader {
-    /// <summary>An anonymous visitor: the published nodes that everyone may read.</summary>
+    /// <summary>An anonymous visitor: the published nodes that everyone may read, and what everyone may change.</summary>
     Anonymous,
-    /// <summary>The user node <see cref="GraphQLApiKey.UserId"/> names: what its user type and its groups may read.</summary>
+    /// <summary>The user node <see cref="GraphQLApiKey.UserId"/> names: what its user type and its groups may read and change.</summary>
     User,
-    /// <summary>The master admin: every published node, whatever its read access.</summary>
+    /// <summary>The master admin: every published node, whatever its access.</summary>
     Admin,
 }
 
@@ -62,13 +62,28 @@ public sealed class GraphQLEndpointDefinition {
     /// explorer on the type with the most to show.
     /// </summary>
     public Guid? DefaultNodeTypeId { get; set; }
-    /// <summary>Whole-datamodel mode only: also expose the built-in system node types (users, groups, cultures...).</summary>
+    /// <summary>Whole-datamodel mode only: also expose the system node types (<see cref="IsSystemType"/>).</summary>
     public bool IncludeSystemTypes { get; set; }
+    /// <summary>
+    /// Whether a type is the engine's own, or a kind of its users, groups or cultures, as an application's user type is.
+    /// Not a kind of collection: a website's home page is one.
+    /// </summary>
+    public static bool IsSystemType(NodeTypeModel type) => type.Namespace == "Relatude.DB.Native.Models"
+        || type.ThisAndAllInheritedTypes.ContainsKey(NodeConstants.BaseUserId)
+        || type.ThisAndAllInheritedTypes.ContainsKey(NodeConstants.BaseUserGroupId)
+        || type.ThisAndAllInheritedTypes.ContainsKey(NodeConstants.BaseCultureId);
     /// <summary>
     /// When there are any, requests must carry one that has not expired, in an "X-Api-Key" header or as a bearer
     /// token. Keys that have all expired keep the endpoint closed: expiry never opens it.
     /// </summary>
     public List<GraphQLApiKey> ApiKeys { get; set; } = [];
+    /// <summary>
+    /// Who the requests to an endpoint without <see cref="ApiKeys"/> read and write as: an anonymous visitor unless set. Not used
+    /// while there are keys, as each says it for its own requests.
+    /// </summary>
+    public GraphQLApiKeyReader ReadAs { get; set; }
+    /// <summary>The user node they read as, when <see cref="ReadAs"/> is <see cref="GraphQLApiKeyReader.User"/>.</summary>
+    public Guid? UserId { get; set; }
     /// <summary>The single key of files written before <see cref="ApiKeys"/>; <see cref="FromJson"/> moves it there.</summary>
     [JsonInclude, JsonPropertyName("apiKey")]
     string? legacyApiKey { get => null; set => _legacyApiKey = value; }
@@ -152,7 +167,7 @@ public sealed class GraphQLApiKey {
     public string Key { get; set; } = "";
     /// <summary>The moment the key stops working, in UTC; null for a key that does not expire.</summary>
     public DateTime? Expires { get; set; }
-    /// <summary>Who a request with this key reads as: an anonymous visitor unless set.</summary>
+    /// <summary>Who a request with this key reads and writes as: an anonymous visitor unless set.</summary>
     public GraphQLApiKeyReader ReadAs { get; set; }
     /// <summary>The user node a request with this key reads as, when <see cref="ReadAs"/> is <see cref="GraphQLApiKeyReader.User"/>.</summary>
     public Guid? UserId { get; set; }
@@ -160,9 +175,12 @@ public sealed class GraphQLApiKey {
     public bool IsExpired(DateTime utcNow) => Expires is DateTime e && e <= utcNow;
 
     /// <summary>The query context a request with this key reads in. A user key that names no user reads as an anonymous visitor.</summary>
-    public QueryContext Context() => ReadAs switch {
+    public QueryContext Context() => ContextOf(ReadAs, UserId);
+
+    /// <summary>The query context of a reader. A user that is not named reads as an anonymous visitor.</summary>
+    public static QueryContext ContextOf(GraphQLApiKeyReader readAs, Guid? userId) => readAs switch {
         GraphQLApiKeyReader.Admin => QueryContext.MasterAdmin,
-        GraphQLApiKeyReader.User when UserId is Guid id && id != Guid.Empty => QueryContext.Anonymous.User(id),
+        GraphQLApiKeyReader.User when userId is Guid id && id != Guid.Empty => QueryContext.Anonymous.User(id),
         _ => QueryContext.Anonymous,
     };
 

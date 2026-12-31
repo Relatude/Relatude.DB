@@ -138,7 +138,9 @@ public interface IArticle : IPage {
   some template names a site.
 - `IWebUser` and `IWebUserGroup` are the users and groups. A user signs in with `Username` (unique, lower-cased when
   written) or `Email` and `Password`, Relatude.DB's `PasswordValue`: hashed when set, checked with
-  `user.Password.Verify(typed)`, never sent out of the server.
+  `user.Password.Verify(typed)`, never sent out of the server. Users are the administrators' to read and change
+  (`ISystemUser`'s default groups, which user types inherit), so `VisitorDB` finds none, the visitor's own neither:
+  `RelatudeRequest.User` is the signed-in one, and a person's own details are saved through `AdminDB`, field by field.
 - `IItem` and `IPage` are abstract (`[Node(Abstract = true)]`): content is of a type inheriting them. Mark a site's own
   bases the same way, and a type whose nodes only live inside another node `[Node(InnerNode = true)]`. A type whose
   nodes are settings, never a page, says `NoPreview`, `NoCultures` and `NoRevisions`: an editing interface then shows

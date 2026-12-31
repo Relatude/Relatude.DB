@@ -140,6 +140,12 @@ a.api-page-button:hover {
   border-color: var(--danger);
 }
 
+/* who reads where there are no keys: a field as wide as the ones above */
+.api-open-reader {
+  max-width: 340px;
+  margin-bottom: 10px;
+}
+
 .api-apikey-head {
   margin-bottom: 4px;
   font-size: 11px;

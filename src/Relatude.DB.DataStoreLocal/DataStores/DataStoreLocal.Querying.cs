@@ -656,14 +656,14 @@ internal readonly struct OuterConverter(Indexes.Meta.NodeTypesByIds index, Query
     }
     /// <summary>An administrator, the master administrator too, who reads whatever a read by id finds.</summary>
     public readonly bool ReadsAll = key.UserType == SystemUserType.Admin;
-    // what names no group is everyone's here: no type names a default, the database's is Everyone, and outside edit
-    // view no edit-view group counts, so such a node is read with nothing looked up
+    // what names no group is everyone's here, but for the few types that name one: the database's default is Everyone, and
+    // outside edit view no edit-view group counts
     readonly bool _openByDefault = !key.EditView && index.OpenByDefault;
     /// <summary>Whether the reader may read the revision picked, judged as queries judge it (NodeTypesByIds.MayRead).</summary>
     public bool MayRead(INodeDataExternal node) {
         if (ReadsAll) return true;
         var meta = node.Meta;
-        if (_openByDefault && (meta is null || meta.ReadAccess == NodeConstants.UserGroupUnspecified)) return true;
+        if (_openByDefault && (meta is null || meta.ReadAccess == NodeConstants.UserGroupUnspecified) && !index.NamesReadGroup(node.NodeType)) return true;
         return index.MayRead(meta ?? IInnerNodeMeta.Empty, node.NodeType, key);
     }
     /// <summary>What a read by id answers: false too when the reader may not read the revision picked.</summary>

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
@@ -14,6 +15,7 @@ internal static class FFmpegProcess {
     /// <summary>The folder the downloader puts ffmpeg and ffprobe in.</summary>
     public static string? BinaryFolder { get; set; }
     const int _errorLinesKept = 12;
+    const int _accessDenied = 5;
 
     /// <summary>
     /// Runs ffmpeg with arguments that name the input and the output; an output already there is
@@ -58,10 +60,9 @@ internal static class FFmpegProcess {
             StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var argument in arguments) psi.ArgumentList.Add(argument);
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) psi.KillOnParentExit = true;
         using var process = new Process { StartInfo = psi };
         try {
-            process.Start();
+            Start(process, p => p.Start());
         } catch (Exception ex) {
             throw new InvalidOperationException($"Could not start {name} ({psi.FileName}): {ex.Message}", ex);
         }
@@ -81,6 +82,17 @@ internal static class FFmpegProcess {
         if (process.ExitCode != 0) {
             var errors = errorLines.Count > 0 ? string.Join(Environment.NewLine, errorLines) : "no error output";
             throw new InvalidOperationException($"{name} failed (exit code {process.ExitCode}): {errors}");
+        }
+    }
+    /// <summary>Starts a process that ends when this one does, or a plain one where Windows denies that.</summary>
+    internal static void Start(Process process, Action<Process> start) {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) process.StartInfo.KillOnParentExit = true;
+        try {
+            start(process);
+        } catch (Win32Exception ex) when (OperatingSystem.IsWindows() && ex.NativeErrorCode == _accessDenied) {
+            // it takes a job object, and Azure App Service on Windows keeps a site in one of its own
+            process.StartInfo.KillOnParentExit = false;
+            start(process);
         }
     }
     static async Task readLinesAsync(StreamReader reader, Action<string> onLine) {

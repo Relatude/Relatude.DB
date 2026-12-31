@@ -128,9 +128,13 @@ public sealed class GraphQLEndpointServer {
         }
     }
 
-    /// <summary>Mutations go through the NodeStore so transaction plugins see them; the facet search, when given, answers the page's facets.</summary>
+    /// <summary>
+    /// Mutations go through the NodeStore so transaction plugins see them, as whoever the request reads as, so write access
+    /// is checked; without a context (the admin UI's Try it) as the store itself. The facet search, when given, answers
+    /// the page's facets.
+    /// </summary>
     public static GraphQLOptions OptionsFor(Nodes.NodeStore nodeStore, IGraphQLFacetSearch? facetSearch = null) => new() {
-        TransactionExecutor = (_, transaction, _) => nodeStore.Execute(transaction),
+        TransactionExecutor = (_, transaction, ctx) => (ctx == null ? nodeStore : nodeStore.Context.With(ctx).Create()).Execute(transaction),
         FacetSearch = facetSearch,
     };
 

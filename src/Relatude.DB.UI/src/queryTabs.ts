@@ -85,6 +85,8 @@ export interface VisualDefinition {
    */
   pictures?: boolean;
   solidPictures?: boolean;
+  /** How wide a card is on the screen, in css px, before it shows its picture, in both kinds; absent is the usual. */
+  pictureWidth?: number;
   /**
    * Whether the picture of solids turns on its own, slowly, whenever it is left alone. Absent is
    * still - a picture that will not hold still is no good for reading a chart, so it is asked for.

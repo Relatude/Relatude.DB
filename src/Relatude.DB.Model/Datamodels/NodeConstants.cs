@@ -38,7 +38,8 @@ public static class NodeConstants {
 
     public static readonly Guid MasterAdminUserId = Guid.Parse("FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF");
 
-    public static readonly Guid UserGroupAdmins = Guid.Parse("FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF");
+    public const string UserGroupAdminsString = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"; // for attributes
+    public static readonly Guid UserGroupAdmins = Guid.Parse(UserGroupAdminsString);
     public static readonly Guid UserGroupEveryone = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid UserGroupMember = Guid.Parse("22222222-2222-2222-2222-222222222222");
     public static readonly Guid UserGroupUnspecified = Guid.Empty;

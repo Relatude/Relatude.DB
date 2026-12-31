@@ -10,7 +10,7 @@ internal sealed class SimilarTerms(string word, int maxDistance) {
     const int _tooFar = 1000;
     readonly int _width = word.Length + 1;
     int[] _rows = firstRow(word.Length); // row n: the distances of the term's first n letters to every beginning of the word
-    string _term = "";
+    char[] _term = new char[64];
     int _known; // letters of _term the rows hold for
 
     static int[] firstRow(int length) {
@@ -20,12 +20,13 @@ internal sealed class SimilarTerms(string word, int maxDistance) {
     }
 
     /// <summary>The distance when it is within the limit, else -1; <paramref name="deadLetters"/> then says how many of the term's first letters rule it out, 0 when it takes the whole term.</summary>
-    public int Distance(string term, out int deadLetters) {
+    public int Distance(ReadOnlySpan<char> term, out int deadLetters) {
         deadLetters = 0;
         var shared = 0;
         var most = Math.Min(_known, term.Length);
         while (shared < most && _term[shared] == term[shared]) shared++;
-        _term = term;
+        if (_term.Length < term.Length) _term = new char[term.Length * 2];
+        term.CopyTo(_term);
         _known = shared;
         // past this length no term is near enough, but what it begins with may still be another's
         var letters = Math.Min(term.Length, word.Length + maxDistance);
@@ -51,9 +52,9 @@ internal sealed class SimilarTerms(string word, int maxDistance) {
         var distance = term.Length > letters ? _tooFar : _rows[letters * _width + word.Length];
         return distance <= maxDistance ? distance : -1;
     }
-    /// <summary>The first text after every one that begins with these letters of a term; null when there is none.</summary>
-    public static string? After(string term, int letters) {
-        while (letters > 0 && term[letters - 1] == char.MaxValue) letters--;
-        return letters == 0 ? null : string.Concat(term.AsSpan(0, letters - 1), [(char)(term[letters - 1] + 1)]);
+    /// <summary>The first text after every one that begins with these letters; null when there is none.</summary>
+    public static string? After(ReadOnlySpan<char> letters) {
+        letters = letters.TrimEnd(char.MaxValue);
+        return letters.IsEmpty ? null : string.Concat(letters[..^1], [(char)(letters[^1] + 1)]);
     }
 }

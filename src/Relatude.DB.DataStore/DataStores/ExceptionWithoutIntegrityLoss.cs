@@ -41,7 +41,7 @@ namespace Relatude.DB.DataStores {
         Publish, // the node's publish group, for a change readers see
         Property, // a property's own write group
         UserType, // an administrator, to change a user's type
-        Relation, // the edit group of either node, to link, unlink or reorder
+        Relation, // to link, unlink or reorder: the edit group of either node, and the relation's own write group
     }
     /// <summary>A transaction would change what its user may not change. Nothing of it is written.</summary>
     public class WriteAccessException : ExceptionWithoutIntegrityLoss {

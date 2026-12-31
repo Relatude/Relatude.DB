@@ -173,13 +173,14 @@ public sealed class NodeTypeOverride {
     /// <summary>What the type is for (<see cref="NodeTypeModel.Description"/>): this type's alone.</summary>
     [OverrideScope(OverrideScope.ThisType), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Description { get; set; }
-    [OverrideScope(OverrideScope.ThisType), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    /// <summary>Who reads nodes of the type that name no group themselves (<see cref="NodeTypeModel.DefaultReadAccess"/>), which the types inheriting from it without one of their own follow, as the three below.</summary>
+    [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? DefaultReadAccess { get; set; }
-    [OverrideScope(OverrideScope.ThisType), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? DefaultEditViewAccess { get; set; }
-    [OverrideScope(OverrideScope.ThisType), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? DefaultEditAccess { get; set; }
-    [OverrideScope(OverrideScope.ThisType), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? DefaultPublishAccess { get; set; }
     /// <summary>How text search weights hits on nodes of this type (<see cref="NodeTypeModel.TextIndexBoost"/>).</summary>
     [OverrideScope(OverrideScope.ThisType), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

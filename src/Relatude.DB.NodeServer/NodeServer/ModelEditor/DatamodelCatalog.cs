@@ -24,7 +24,7 @@ public static class DatamodelCatalog {
         public required string Label { get; init; }
         public required string Help { get; init; }
         /// <summary>text, textarea, integer, number, toggle, tristate (a bool that may be unset), choice,
-        /// guid, typeRef, typeRefs, relationRef, propertyRef, sourceRef, stringList, intList, regex.</summary>
+        /// guid, userGroup (a user group's id: a built-in one by name, or any), typeRef, typeRefs, relationRef, propertyRef, sourceRef, stringList, intList, regex.</summary>
         public required string Editor { get; init; }
         public required string Group { get; init; }
         public int Order { get; init; }
@@ -66,6 +66,7 @@ public static class DatamodelCatalog {
     static readonly HashSet<string> hiddenPropertyFields = ["Id", "NodeType", "PropertyType", "AutoAssigned", "NodeTypesNames", "InnerNodeTypesNames", "KeyPropertyName"];
     static readonly HashSet<string> hiddenSourceFields = ["Id"];
 
+    const string fromBases = " Unset takes it from the closest type it inherits from that has one, else the collection's, else the database's default.";
     static readonly Dictionary<string, Entry> nodeType = new(StringComparer.Ordinal) {
         ["CodeName"] = new() { Label = "Name", Help = "The class or interface name, as it appears in code and in queries.", Order = 1 },
         ["Namespace"] = new() { Label = "Namespace", Help = "The namespace the type lives in. Types with the same name in different namespaces are different types.", Order = 2 },
@@ -99,10 +100,10 @@ public static class DatamodelCatalog {
         ["NameOfAddressProperty"] = new() { Label = "Address member", Help = "The string member holding the node's address (its URL path segment).", Group = "System members", Order = 9 },
         ["MinNoInstances"] = new() { Label = "Minimum instances", Help = "How few nodes of the type, its descendants included, there may be: a transaction that takes the count below it fails. The count may start below it, so 1 keeps the last node from being deleted. Leave at 0 or the minimum value for no limit.", Group = "Constraints", Order = 1 },
         ["MaxNoInstances"] = new() { Label = "Maximum instances", Help = "How many nodes of the type, its descendants included, there may be: a transaction that takes the count above it fails. Leave at the maximum value for no limit.", Group = "Constraints", Order = 2 },
-        ["DefaultReadAccess"] = new() { Label = "Default read access", Help = "The user group new nodes of this type are readable by, as a group id. The unspecified group leaves it to the node.", Group = "Access", Order = 1 },
-        ["DefaultEditAccess"] = new() { Label = "Default edit access", Help = "The user group that may make nodes of this type and change those that name no edit group of their own. Unspecified leaves it to the database's default write access.", Group = "Access", Order = 2 },
-        ["DefaultEditViewAccess"] = new() { Label = "Default edit view access", Help = "The user group that may view the edit form of new nodes of this type.", Group = "Access", Order = 3 },
-        ["DefaultPublishAccess"] = new() { Label = "Default publish access", Help = "The user group that may change what readers see of nodes of this type (publishing, published values, deleting) when a node names none of its own. Unspecified leaves it to the database's default write access.", Group = "Access", Order = 4 },
+        ["DefaultReadAccess"] = new() { Label = "Default read access", Help = "Who reads nodes of this type that name no group themselves." + fromBases, Editor = "userGroup", Group = "Access", Order = 1 },
+        ["DefaultEditAccess"] = new() { Label = "Default edit access", Help = "Who makes nodes of this type, and changes those that name no group themselves." + fromBases, Editor = "userGroup", Group = "Access", Order = 2 },
+        ["DefaultEditViewAccess"] = new() { Label = "Default edit view access", Help = "Who sees nodes of this type in edit view, drafts too, when they name no group themselves." + fromBases, Editor = "userGroup", Group = "Access", Order = 3 },
+        ["DefaultPublishAccess"] = new() { Label = "Default publish access", Help = "Who changes what readers see of nodes of this type (publishing, published values, deleting) when a node names no group itself." + fromBases, Editor = "userGroup", Group = "Access", Order = 4 },
     };
     static readonly Dictionary<string, Entry> relation = new(StringComparer.Ordinal) {
         ["CodeName"] = new() { Label = "Name", Help = "The relation class name. Application code refers to the relation by it.", Order = 1 },
@@ -117,6 +118,7 @@ public static class DatamodelCatalog {
         ["MaxCountFrom"] = new() { Label = "Max from a source", Help = "How many targets one source node may relate to. Leave at the maximum value for no limit.", Group = "Constraints", Order = 1 },
         ["MaxCountTo"] = new() { Label = "Max to a target", Help = "How many sources may relate to one target node. Leave at the maximum value for no limit.", Group = "Constraints", Order = 2 },
         ["DisallowCircularReferences"] = new() { Label = "No cycles", Help = "Rejects a link that would make a node reach itself through the relation.", Group = "Constraints", Order = 3 },
+        ["WriteAccess"] = new() { Label = "Write access", Help = "Who may link, unlink and reorder through the relation, besides having edit access to one of the two nodes. Unset leaves it to the nodes. Changing it rebuilds nothing.", Editor = "userGroup", Group = "Access", Order = 1 },
         ["CultureSpecific"] = new() { Label = "Per culture", Help = "Keeps separate links per culture.", Group = "Advanced" },
     };
     static readonly Dictionary<string, Entry> property = new(StringComparer.Ordinal) {
@@ -130,8 +132,8 @@ public static class DatamodelCatalog {
         ["CultureSensitive"] = new() { Label = "Culture sensitive", Help = "Gives the property's indexes a copy per culture, each holding what readers of that culture read: the culture's own published version of a node, else the one they fall back to. A query in a culture uses its copy; one with no culture uses the index the property has either way, holding the version a reader of no culture reads. Costs a copy of the indexes per culture. Turning it on makes the copies at the next open.", Group = "Indexing", Order = 7 },
         ["CultureSpecific"] = new() { Label = "Per culture", Help = "Keeps a separate value per culture.", Group = "Advanced" },
         ["Internal"] = new() { Label = "Internal", Help = "An engine-owned property that is not part of the generated code.", Group = "Advanced", ReadOnly = true },
-        ["ReadAccess"] = new() { Label = "Read access", Help = "The user group that may read the value, as a group id. Empty leaves it to the node.", Group = "Access", Order = 1 },
-        ["WriteAccess"] = new() { Label = "Write access", Help = "The user group that may write the value.", Group = "Access", Order = 2 },
+        ["ReadAccess"] = new() { Label = "Read access", Help = "Who may read the value. Unset leaves it to the node.", Editor = "userGroup", Group = "Access", Order = 1 },
+        ["WriteAccess"] = new() { Label = "Write access", Help = "Who may write the value. Unset leaves it to the node.", Editor = "userGroup", Group = "Access", Order = 2 },
         // string
         ["TextIndexType"] = new() { Label = "Text index storage", Help = "Where the word index of this property lives.", Group = "Text search", Order = 4 },
         ["IndexedByWords"] = new() { Label = "Word index", Help = "The value is searchable word by word (WhereSearch, BM25 ranking).", Group = "Text search", Order = 2 },
@@ -228,6 +230,8 @@ public static class DatamodelCatalog {
     static readonly Dictionary<string, string[]> propertyCommonHidden = new(StringComparer.Ordinal) {
         // a password is never indexed, unique, a facet, in the text index, in the display name or per culture
         ["Password"] = ["Indexed", "NotFacet", "IndexType", "UniqueValues", "ExcludeFromTextIndex", "IndexBoost", "CultureSensitive", "CultureSpecific"],
+        // who may link is the relation's to say
+        ["Relation"] = ["WriteAccess"],
     };
     static readonly Dictionary<string, Entry> source = new(StringComparer.Ordinal) {
         ["Name"] = new() { Label = "Name", Help = "What this source is called. A label only - the model refers to it by id.", Order = 1 },

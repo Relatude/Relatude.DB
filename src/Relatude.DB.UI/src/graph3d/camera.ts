@@ -168,6 +168,10 @@ export class FlyCamera {
     this.vFly = [0, 0, 0];
     this.tween = null;
   }
+  /** Where a glide lands, or where the camera is without one. */
+  goal(): Pose {
+    return this.tween?.to ?? this.pose();
+  }
   animateTo(to: Pose, ms = 520) {
     this.stop();
     this.tween = { from: this.pose(), to, start: performance.now(), ms };

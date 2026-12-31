@@ -168,6 +168,9 @@ public enum StatisticsType {
     GeoZones = 10, // count per named zone (a circle), the first one a position is in, or "Outside"
     GeoCoverage = 11, // estimated number of distinct grid cells with a position in them (HyperLogLog)
     GeoHeatmap = 12, // count per grid cell, cells merged where there is little in them to stay within a budget
+    // ---- numbers: the two are read from the same buckets, so a column with both keeps them once ----
+    Median = 13, // the middle value, within 0.8%
+    Histogram = 14, // how the values are spread, and any percentile of them
 }
 public class StatisticsInfo {
     /// <summary>The cell level a coverage or a heatmap uses when none is given: about 300 m tall.</summary>
@@ -207,7 +210,7 @@ public class StatisticsInfo {
     [JsonIgnore]
     public int EffectiveLevel => Level <= 0 ? DefaultGeoLevel : Math.Min(Level, Common.GeoCell.MaxLevel);
     [JsonIgnore]
-    public bool IsGeo => StatisticsType >= StatisticsType.GeoSpread;
+    public bool IsGeo => StatisticsType is >= StatisticsType.GeoSpread and <= StatisticsType.GeoHeatmap;
 
     /// <summary>What is wrong with the parameters a statistic needs, or null when nothing is.</summary>
     public string? ProblemWithParameters() {

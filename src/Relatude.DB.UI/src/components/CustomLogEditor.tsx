@@ -938,7 +938,7 @@ function ChangesDialog({ name, plan, onAnswer }: { name: string; plan: Definitio
         </ul>
         {plan.canRebuildStatistics && (
           <label className="dialog-option clog-rebuild-option">
-            <input type="checkbox" checked={rebuild} onChange={(e) => setRebuild(e.currentTarget.checked)} /> Rebuild the statistics from the entries already recorded
+            <input type="checkbox" checked={rebuild} onChange={(e) => setRebuild(e.currentTarget.checked)} /> Build the new statistics from the entries already recorded
             <span className="muted"> - reads every entry once</span>
           </label>
         )}

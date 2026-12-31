@@ -54,8 +54,9 @@ public interface ICustomLogs {
     /// <summary>
     /// Changes a log's definition (the key says which log, and cannot change). What it has recorded is
     /// kept: a new file interval moves the entries into files of the new size, and a column whose type
-    /// changed is read as the new type. <paramref name="rebuildStatistics"/> aggregates the statistics
-    /// again from the entries, which is how statistics added to a log cover what it recorded before.
+    /// changed is read as the new type. <paramref name="rebuildStatistics"/> counts the entries into the
+    /// statistics that are new, or start over, which is how they cover what the log recorded before; the
+    /// others keep what they hold, which may be from before the oldest entry.
     /// </summary>
     CustomLogChanges Update(LogSettings settings, bool rebuildStatistics = false);
     /// <summary>Turns recording, statistics, or both on or off, and saves it. Omitted switches are left alone.</summary>

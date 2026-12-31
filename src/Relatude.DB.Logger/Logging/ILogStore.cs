@@ -48,6 +48,15 @@ namespace Relatude.DB.Logging {
         IEnumerable<Interval<GeoHeatmap>> AnalyseGeoHeatmap(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, bool estimateNowInterval, bool fillInBlanks, DateTime? nowSimulated = null);
         /// <summary>...and of a whole range, in at most <paramref name="maxCells"/> cells.</summary>
         Interval<GeoHeatmap> AnalyseCombinedGeoHeatmap(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, int maxCells = StatisticsGeoHeatmap.DefaultCombinedCells);
+        /// <summary>The median of a column of numbers per interval, within 0.8% (<see cref="StatisticsType.Median"/>, or <see cref="StatisticsType.Histogram"/>).</summary>
+        IEnumerable<Interval<double>> AnalyseMedians(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, bool estimateNowInterval, bool fillInBlanks, DateTime? nowSimulated = null);
+        /// <summary>...and of a whole range, just as close: it is worked out from the numbers' spread, not from the intervals' medians.</summary>
+        Interval<double> AnalyseCombinedMedian(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc);
+        /// <summary>How the numbers of a column were spread per interval, with any percentile of them (<see cref="StatisticsType.Histogram"/>, or
+        /// <see cref="StatisticsType.Median"/>; <paramref name="statistic"/> says which, where a column keeps the two for different lengths of time).</summary>
+        IEnumerable<Interval<Histogram>> AnalyseHistograms(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, bool estimateNowInterval, bool fillInBlanks, DateTime? nowSimulated = null, StatisticsType? statistic = null);
+        /// <summary>...and over a whole range.</summary>
+        Interval<Histogram> AnalyseCombinedHistogram(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, StatisticsType? statistic = null);
         IEnumerable<Interval<int>> AnalyseUniqueCounts(string logKey, string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, bool estimateNowInterval, bool fillInBlanks, DateTime? nowSimulated = null);
         void DeleteAll();
         void DeleteLogAndStatistics(string logKey);

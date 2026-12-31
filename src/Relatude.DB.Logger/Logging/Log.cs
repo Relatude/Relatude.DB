@@ -42,12 +42,22 @@ internal class Log : IDisposable {
     static string getStatisticsFileKey(string property, StatisticsInfo info, LogSettings settings) {
         // a unique that prevents collisions between different statistical settings
         // if a change is made to the stat settings it will simply have a different key and last state will be ignored and not corrupt the new state
-        var key = "stat_" + property + "_" + info.Resolution + "_" + settings.FirstDayOfWeek + "_" + info.StatisticsType;
+        // a median and a histogram are one and the same state
+        var kept = info.StatisticsType is StatisticsType.Median or StatisticsType.Histogram ? "Distribution" : info.StatisticsType.ToString();
+        var key = "stat_" + property + "_" + info.Resolution + "_" + settings.FirstDayOfWeek + "_" + kept;
         // ...and the same goes for what a statistic about positions is measured against: distances
         // from another reference point, or cells of another size, are another statistic. Statistics
         // without parameters keep the key they always had.
         var parameters = info.ParameterSignature();
         return parameters.Length == 0 ? key : key + "_" + parameters.XXH64Hash().ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+    }
+    static string getRowStatisticsFileKey(LogSettings settings) => getStatisticsFileKey("r_o_w", new(StatisticsType.Count, settings.ResolutionRowStats), settings);
+    /// <summary>What the statistics of these settings are kept under: two settings share a statistic's state when they share its key.</summary>
+    internal static HashSet<string> StatisticsKeysOf(LogSettings settings) {
+        var keys = new HashSet<string> { getRowStatisticsFileKey(settings) };
+        foreach (var (column, property) in settings.Properties)
+            foreach (var info in property.Statistics ?? []) if (info != null) keys.Add(getStatisticsFileKey(column, info, settings));
+        return keys;
     }
     public Log(LogSettings settings, IIOProvider io, LogOptions? options = null) {
         _setting = settings;
@@ -66,7 +76,7 @@ internal class Log : IDisposable {
     }
     void loadAllStatistics() {
         var ri = new StatisticsInfo(StatisticsType.Count, _setting.ResolutionRowStats);
-        _rowStat = new StatisticsCount(ri, _setting.FirstDayOfWeek, getStatisticsFileKey("r_o_w", ri, _setting));
+        _rowStat = new StatisticsCount(ri, _setting.FirstDayOfWeek, getRowStatisticsFileKey(_setting));
         var statByProp = new Dictionary<string, List<IStatistics>>();
         foreach (var kv in _setting.Properties) {
             if (kv.Value.Statistics == null) continue;
@@ -75,7 +85,7 @@ internal class Log : IDisposable {
                 var stat = createStatisticsIfPossible(kv.Key, kv.Value, info);
                 if (stat == null) continue;
                 if (!statByProp.TryGetValue(kv.Key, out var stats)) statByProp.Add(kv.Key, stats = new());
-                stats.Add(stat);
+                if (!stats.Any(s => s.Key == stat.Key)) stats.Add(stat);
             }
         }
         _statByProp = new(statByProp);
@@ -109,6 +119,7 @@ internal class Log : IDisposable {
             StatisticsType.GeoZones when isGeo && usable => new StatisticsGeoZones(info, f, key),
             StatisticsType.GeoCoverage when isGeo && usable => new StatisticsGeoCoverage(info, f, key),
             StatisticsType.GeoHeatmap when isGeo && usable => new StatisticsGeoHeatmap(info, f, key),
+            StatisticsType.Median or StatisticsType.Histogram when isNumeric => new StatisticsDistribution(info, f, key, property.DataType is LogDataType.Integer),
             _ => null,
         };
     }
@@ -719,12 +730,9 @@ internal class Log : IDisposable {
         using (holdToRead("reading its statistics")) {
             var result = new Dictionary<string, List<StatisticsInfo>>();
             if (_statByProp != null) {
-                foreach (var kv in _statByProp) {
-                    var propName = kv.Key;
-                    foreach (var stat in kv.Value) {
-                        if (!result.ContainsKey(propName)) result.Add(propName, new());
-                        result[propName].Add(stat.Info);
-                    }
+                foreach (var (column, stats) in _statByProp) {
+                    // by the settings, as two of them may be kept as one
+                    result.Add(column, [.. _setting.Properties[column].Statistics.Where(i => i != null && stats.Any(s => s.Key == getStatisticsFileKey(column, i, _setting)))]);
                 }
             }
             return result;
@@ -838,6 +846,36 @@ internal class Log : IDisposable {
             return cn == null ? Array.Empty<Interval<int>>() : cn.GetValues(intervalType, fromUtc, toUtc, estimateNowInterval, fillInBlanks, nowSimulated).Select(c => c.Map(i => i.EstimateCount())).ToList();
         }
     }
+    // either answers for the other: the one asked for, where a column keeps the two for different lengths of time
+    StatisticsDistribution? distributionOf(string property, StatisticsType type) {
+        if (!_statByProp.TryGetValue(property, out var stats)) return null;
+        var kept = stats.OfType<StatisticsDistribution>();
+        return kept.FirstOrDefault(s => s.Info.StatisticsType == type) ?? kept.FirstOrDefault();
+    }
+    public IEnumerable<Interval<double>> AnalyseMedians(string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, bool estimateNowInterval, bool fillInBlanks, DateTime? nowSimulated = null) {
+        using (holdToRead("reading its statistics")) {
+            if (distributionOf(property, StatisticsType.Median) is not { } cn) return [];
+            return cn.GetValues(intervalType, fromUtc, toUtc, estimateNowInterval, fillInBlanks, nowSimulated).Select(c => c.Map(d => d.Percentile(50, cn.WholeNumbers))).ToList();
+        }
+    }
+    public Interval<double> AnalyseCombinedMedian(string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc) {
+        using (holdToRead("reading its statistics")) {
+            if (distributionOf(property, StatisticsType.Median) is not { } cn) return new(fromUtc, toUtc);
+            return cn.GetCombinedValue(intervalType, fromUtc, toUtc).Map(d => d.Percentile(50, cn.WholeNumbers));
+        }
+    }
+    public IEnumerable<Interval<Histogram>> AnalyseHistograms(string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, bool estimateNowInterval, bool fillInBlanks, DateTime? nowSimulated = null, StatisticsType? statistic = null) {
+        using (holdToRead("reading its statistics")) {
+            if (distributionOf(property, statistic ?? StatisticsType.Histogram) is not { } cn) return [];
+            return cn.GetValues(intervalType, fromUtc, toUtc, estimateNowInterval, fillInBlanks, nowSimulated).Select(c => c.Map(d => new Histogram(d, cn.WholeNumbers))).ToList();
+        }
+    }
+    public Interval<Histogram> AnalyseCombinedHistogram(string property, IntervalType intervalType, DateTime fromUtc, DateTime toUtc, StatisticsType? statistic = null) {
+        using (holdToRead("reading its statistics")) {
+            if (distributionOf(property, statistic ?? StatisticsType.Histogram) is not { } cn) return new(fromUtc, toUtc);
+            return cn.GetCombinedValue(intervalType, fromUtc, toUtc).Map(d => new Histogram(d, cn.WholeNumbers));
+        }
+    }
     public Interval<int> AnalyseCombinedRows(IntervalType intervalType, DateTime fromUtc, DateTime toUtc) {
         using (holdToRead("reading its statistics")) {
             return _rowStat.GetCombinedValue(intervalType, fromUtc, toUtc);
@@ -888,12 +926,28 @@ internal class Log : IDisposable {
             return value.Map(v => v.Values.ToDictionary(k => k.Key, v => v.Value));
         }
     }
-    public void RebuildStatistics() {
+    void startOver(IReadOnlySet<string> keys) {
+        using (hold("starting its statistics over")) {
+            var row = new StatisticsInfo(StatisticsType.Count, _setting.ResolutionRowStats);
+            if (keys.Contains(_rowStat.Key)) _rowStat = new StatisticsCount(row, _setting.FirstDayOfWeek, _rowStat.Key);
+            foreach (var (column, stats) in _statByProp) {
+                for (var i = 0; i < stats.Count; i++) {
+                    if (keys.Contains(stats[i].Key)) stats[i] = createStatisticsIfPossible(column, _setting.Properties[column], stats[i].Info)!;
+                }
+            }
+        }
+    }
+    /// <summary>
+    /// Counts the entries the log holds again. With <paramref name="only"/>, just the statistics kept under those keys:
+    /// the others reach further back than the entries do, and what they hold from then would be gone.
+    /// </summary>
+    public void RebuildStatistics(IReadOnlySet<string>? only = null) {
         if (!_setting.EnableStatistics) return;
         var firstRecord = GetTimestampOfFirstRecord();
         var lastRecord = GetTimestampOfLastRecord();
         if (firstRecord == null || lastRecord == null) return; // no records return
-        DeleteStatistics();
+        if (only == null) DeleteStatistics();
+        else startOver(only);
         var filesize = GetTotalFileSize();
         var chunkCount = filesize / (10 * 1024 * 1024);
         // around 10MB chunks, assuming linear distribution of data ( which is a big assumption...).
@@ -907,11 +961,11 @@ internal class Log : IDisposable {
             var entries = Extract(currentFrom, currentTo, 0, int.MaxValue, false, out _);
             using (hold("rebuilding its statistics")) {
                 foreach (var entry in entries) {
-                    _rowStat.RecordIfPossible(entry.Timestamp, _true);
+                    if (only == null || only.Contains(_rowStat.Key)) _rowStat.RecordIfPossible(entry.Timestamp, _true);
                     foreach (var value in entry.Values) {
                         if (_statByProp.TryGetValue(value.Key, out var stats)) {
                             foreach (var stat in stats) {
-                                stat.RecordIfPossible(entry.Timestamp, value.Value);
+                                if (only == null || only.Contains(stat.Key)) stat.RecordIfPossible(entry.Timestamp, value.Value);
                             }
                         }
                     }

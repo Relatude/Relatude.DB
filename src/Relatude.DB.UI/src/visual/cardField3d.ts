@@ -8,8 +8,6 @@ import {
   ease,
   fadeSeconds,
   imageFadeMs,
-  imageLevels,
-  imageShare,
   moveDuration,
   moveStagger,
   overshoot,
@@ -21,8 +19,10 @@ import {
   type FieldTheme,
   type PulseFade,
   type RGBf,
+  type Sight,
 } from "./cardField";
 import type { Bounds } from "./layouts";
+import { arrayTextureParameters, createLevelTextures, imageLevels, imageShare, levelsGlsl } from "./levelTextures";
 import { shapeCount, shapeField, shapeFieldSize, shapeVariants } from "./shapes";
 import { FlyCamera, type Channel, type Pose } from "../graph3d/camera";
 import { add, cross, distance, dot, multiply, normalize, perspective, rayPlane, scale, sub, view, type Mat4, type Vec3 } from "../graph3d/math";
@@ -162,6 +162,7 @@ export interface CardField3D extends CardFieldCommon, FieldSurface {
    * colour. One switch in the shader, so it costs nothing and takes effect on the next frame.
    */
   setPictures(on: boolean): void;
+  setPictureWidth(cssPx: number): void;
   /** How the picture is being drawn and how long a frame is taking, for the note over the canvas. */
   detail(): { level: DetailLevel; ceiling: DetailLevel; frameMs: number };
   /** The most detail the picture may be drawn with. */
@@ -237,8 +238,6 @@ const keyLight: RGBf = [1.38, 1.32, 1.22];
 const fillLight: RGBf = [0.46, 0.51, 0.62];
 const rimDir = normalize([-0.55, 0.42, -0.72]);
 const rimLight: RGBf = [0.3, 0.34, 0.4];
-/** the most layers a picture level is ever given (see cardField.ts, which bounds it the same way) */
-const maxLayersWanted = 2048;
 /**
  * How fast the camera closes on where the wheel is taking it, as a share of what is left per second,
  * and how long a wheel gesture is held to be still going after its last notch.
@@ -256,6 +255,16 @@ const coastFloorPxPerSecond = 20;
 const coastMinPxPerSecond = 90;
 const coastShare = 0.62;
 const gestureGapMs = 400;
+/** a look (see sight) is drawn a pixel for this many css pixels, for fewer where smaller cards are to be seen, and is never larger than this */
+const sightCssPx = 3;
+const sightMaxPixels = 1_500_000;
+/** how much further out than the screen it reaches, so what a small pan brings in is there already */
+const sightReach = 1.12;
+/** how often one is taken while the camera moves; a large set, whose frames are long, is given more time */
+const sightEveryMs = 120;
+const sightMaxCards = 131_072;
+/** a card's width as a share of the one its picture shows at, from which it is counted as seen */
+const sightShare = 0.85;
 /** the guard: a frame this long, this many times running, takes a level of detail away */
 const slowFrameMs = 45;
 const slowFramesBeforeDrop = 30;
@@ -403,7 +412,9 @@ void main() {
   if (s < 0.0) uv.x = 1.0 - uv.x;
   vUv = uv;
   vPxPerWorld = uPxScale / max(length(uEye - world), 1e-4);
-  vDetail = smoothstep(uDetailPx * 0.9, uDetailPx * 1.1, fill * uZoom);
+  // by how far ahead this card is, not by the zoom at the point in focus, which may be nowhere near it
+  float ahead = dot(vec4(uViewProj[0][3], uViewProj[1][3], uViewProj[2][3], uViewProj[3][3]), vec4(centre, 1.0));
+  vDetail = smoothstep(uDetailPx * 0.9, uDetailPx * 1.1, fill * uPxScale / max(ahead, 1e-4));
   vTex = aTex;
   int slot = int(aShape);
   bool pulsed = int(aGroup) == uPulseGroup || slot == uPulseShape;
@@ -455,17 +466,7 @@ const float SHARE = ${imageShare.toFixed(4)};
 const float FADE_MS = ${imageFadeMs.toFixed(1)};
 const float ROUND = ${roundShare.toFixed(4)};
 const float BEVEL = ${bevelShare.toFixed(4)};
-vec3 sampleLevel(int level, vec3 uv) {
-  switch (level) {
-    case 0: return texture(uLevel0, uv).rgb;
-    case 1: return texture(uLevel1, uv).rgb;
-    case 2: return texture(uLevel2, uv).rgb;
-    case 3: return texture(uLevel3, uv).rgb;
-    case 4: return texture(uLevel4, uv).rgb;
-    default: return texture(uLevel5, uv).rgb;
-  }
-}
-// signed distance to a triangle (Inigo Quilez)
+${levelsGlsl}// signed distance to a triangle (Inigo Quilez)
 float sdTriangle(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
   vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2;
   vec2 v0 = p - p0, v1 = p - p1, v2 = p - p2;
@@ -506,9 +507,9 @@ vec3 cardFace(vec3 c, vec2 uv0, out float shown) {
     if (levelA >= 0) {
       int levelB = int((w0 >> 20u) & 15u) - 1;
       float fade = clamp((uNowMs - float(vTex.z)) / FADE_MS, 0.0, 1.0);
-      vec3 a = sampleLevel(levelA, vec3(uv, float(w0 & 0xFFFFu)));
+      vec3 a = samplePicture(levelA, vec3(uv, float(w0 & 0xFFFFu)), vPxPerWorld * vSide);
       if (levelB >= 0) {
-        pic = mix(sampleLevel(levelB, vec3(uv, float(vTex.y & 0xFFFFu))), a, fade);
+        pic = mix(samplePicture(levelB, vec3(uv, float(vTex.y & 0xFFFFu)), vPxPerWorld * vSide), a, fade);
         show = 1.0;
       } else {
         pic = a;
@@ -616,6 +617,7 @@ uniform mediump sampler2DArray uLevel2;
 uniform mediump sampler2DArray uLevel3;
 uniform mediump sampler2DArray uLevel4;
 uniform mediump sampler2DArray uLevel5;
+uniform mediump sampler2DArray uLevel6;
 uniform mat4 uViewProj;
 uniform vec3 uEye;
 uniform vec3 uLightPos;
@@ -874,7 +876,6 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
   const context = canvas.getContext("webgl2", { antialias: true, alpha: false, depth: true, powerPreference: "high-performance" });
   if (!context) return null;
   const gl: WebGL2RenderingContext = context;
-  const maxLayers = Math.max(1, Math.min(maxLayersWanted, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number));
 
   const plain = program(gl, vertexSource, plainFragmentSource);
   const solid = program(gl, vertexSource, solidFragmentSource);
@@ -1013,14 +1014,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255]));
 
-  const emptyLevel = gl.createTexture()!;
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, emptyLevel);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 1);
-  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255]));
-  arrayTextureParameters(gl);
-  const levelTextures: (WebGLTexture | null)[] = imageLevels.map(() => null);
-  const levelLayers: number[] = imageLevels.map(() => 0);
-  let resizeCanvas: HTMLCanvasElement | null = null;
+  const levels = createLevelTextures(gl);
 
   // the silhouettes, a layer per shape, filled in the first time a shape is actually used
   let shapeAtlas: WebGLTexture | null = null;
@@ -1056,6 +1050,14 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, pickDepth);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   const pickPixel = new Uint8Array(4);
+
+  // the same for the whole view, small, and read back when the card is done with it rather than waited for
+  const sightTexture = gl.createTexture()!;
+  const sightDepth = gl.createRenderbuffer()!;
+  const sightFramebuffer = gl.createFramebuffer()!;
+  const sightPixels = gl.createBuffer()!;
+  let sightWidth = 0;
+  let sightHeight = 0;
   /** what pickRect fills and hands back a view on, grown to the largest set it has been asked about */
   let rectFound = new Int32Array(0);
 
@@ -1099,6 +1101,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
   let bounds: Bounds = { x0: 0, y0: 0, x1: 1, y1: 1 };
   let frameCallback: (() => void) | null = null;
   let picturesOn = true;
+  let pictureWidth: number = detailCssPx;
   let raf = 0;
   let lastFrame = 0;
   let frameNow = 0;
@@ -1112,6 +1115,21 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
   // the matrix of the frame just drawn, for worldToCss and for the depth written per pixel
   let viewProj: Mat4 = new Float32Array(16);
   let origin: Vec3 = [0, 0, 0];
+
+  let sight: Sight = { at: 0, count: 0, cards: new Int32Array(0), widths: new Float32Array(0), ranks: new Float32Array(0) };
+  /** another number whenever the cards are others, or are to stand elsewhere */
+  let placed = 0;
+  /** what the last look was taken of (see viewKey), and when */
+  let sightKey = "";
+  let sightTaken = -Infinity;
+  let looking = false;
+  let sightTimer = 0;
+  /** card index → its place in the look being read, -1 for none yet */
+  let sightSlot = new Int32Array(0);
+  /** by place in the look: how many of its pixels the card has, and the sums of where they are */
+  let sightHits = new Float64Array(0);
+  /** the box the cards are to stand in, and which placing it was measured for */
+  let box: { placed: number; lo: Vec3; hi: Vec3 } = { placed: -1, lo: [0, 0, 0], hi: [0, 0, 0] };
 
   /**
    * Where the wheel is taking the camera, or null when it is not taking it anywhere. A notch moves
@@ -1218,15 +1236,16 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
     return { eye };
   }
 
-  function setUniforms(prog: WebGLProgram, now: number, pickMode: boolean, eye: Vec3) {
+  /** `landed` draws every card where it is going, whatever is left of the way. */
+  function setUniforms(prog: WebGLProgram, now: number, pickMode: boolean, eye: Vec3, landed = false) {
     const u = uniforms.get(prog)!;
     gl.useProgram(prog);
     gl.uniformMatrix4fv(u.uViewProj, false, viewProj);
     gl.uniform3fv(u.uEye, eye);
     gl.uniform3fv(u.uOrigin, origin);
-    gl.uniform1f(u.uTime, cardsMoving ? elapsed(now) : 1e6);
+    gl.uniform1f(u.uTime, cardsMoving && !landed ? elapsed(now) : 1e6);
     gl.uniform1f(u.uDuration, duration);
-    gl.uniform1f(u.uDepthT, depthProgress(now));
+    gl.uniform1f(u.uDepthT, landed ? 1 : depthProgress(now));
     gl.uniform1f(u.uFill, cardFill);
     gl.uniform1f(u.uFade, fadeSeconds);
     gl.uniform1f(u.uZoom, zoomDev());
@@ -1235,7 +1254,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
     // no face ever gets a picture or a placeholder laid over its colour. A small enough set does the
     // opposite and brings the width down to a single device pixel, so the zoom stops deciding (see
     // alwaysPicturesBelow); not 0, because the shader smoothsteps between 0.9 and 1.1 of it.
-    gl.uniform1f(u.uDetailPx, !picturesOn ? 1e9 : count > 0 && count < alwaysPicturesBelow ? 1 : detailCssPx * dpr);
+    gl.uniform1f(u.uDetailPx, !picturesOn ? 1e9 : count > 0 && count < alwaysPicturesBelow ? 1 : pictureWidth * dpr);
     gl.uniform1i(u.uHover, hover);
     gl.uniform1i(u.uPulseGroup, pulsedGroup);
     gl.uniform1i(u.uPulseShape, pulsedShape);
@@ -1258,14 +1277,10 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, palette);
     gl.uniform1i(u.uPalette, 0);
-    for (let i = 0; i < imageLevels.length; i++) {
-      gl.activeTexture(gl.TEXTURE1 + i);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, levelTextures[i] ?? emptyLevel);
-      gl.uniform1i(u["uLevel" + i], 1 + i);
-    }
+    levels.bind(1, imageLevels.map((_, i) => u["uLevel" + i]));
     const shapeUnit = 1 + imageLevels.length;
     gl.activeTexture(gl.TEXTURE0 + shapeUnit);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, shapeAtlas ?? emptyLevel);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, shapeAtlas ?? levels.empty);
     gl.uniform1i(u.uShapeAtlas, shapeUnit);
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -1386,8 +1401,205 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
     drawFloorLines();
     dirty = false;
     frameCallback?.();
+    see(now);
     if (cardsMoving || depthProgress(now) < 1 || pulsing() || cam.moving() || zoomTo !== null || coasting !== null || spinning || fading(now) || texDirty.size > 0) schedule();
     else lastFrame = 0;
+  }
+
+  // ---- what the camera sees ----
+
+  /** Where the camera is going: what is asked for should be there when it arrives. */
+  function goal(): Pose {
+    return zoomTo ?? cam.goal();
+  }
+
+  function viewKey(to: Pose): string {
+    return [...to.pos, to.yaw, to.pitch, to.dist, width, height, placed, pictureWidth].join();
+  }
+
+  /** Takes a look if the view has changed since the last one, now or as soon as it may: a change is never left without one. */
+  function see(now: number) {
+    if (looking || destroyed || count === 0) return; // one is on its way, and comes back here
+    if (viewKey(goal()) === sightKey) return;
+    const wait = Math.max(sightEveryMs, frameMs * 8) - (now - sightTaken);
+    if (wait <= 0) look(now);
+    else if (sightTimer === 0) {
+      sightTimer = window.setTimeout(() => {
+        sightTimer = 0;
+        see(performance.now());
+      }, wait);
+    }
+  }
+
+  function boxOfCards() {
+    if (box.placed === placed) return box;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const x = to[i * 2], y = to[i * 2 + 1];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    box = { placed, lo: [x0, -y1 - 1, rowSpan[0]], hi: [x1 + 1, -y0, rowSpan[1] + maxDepth] };
+    return box;
+  }
+
+  /** Whether any card can be wide enough for a picture from there: most of the time a large set is seen from too far off. */
+  function anyWideEnough(from: Vec3): boolean {
+    if (count < alwaysPicturesBelow) return true;
+    const { lo, hi } = boxOfCards();
+    const off = [0, 1, 2].map((k) => Math.max(lo[k] - from[k], 0, from[k] - hi[k]));
+    // a card in a corner of the view is less far ahead than it is far away
+    return cardWidth(Math.hypot(off[0], off[1], off[2]) * 0.6) >= pictureWidth * dpr * sightShare;
+  }
+
+  /** How wide a card is on the screen, in device pixels, this far ahead of the camera. */
+  function cardWidth(ahead: number): number {
+    return (cardFill * height) / 2 / Math.tan(cam.fov / 2) / Math.max(0.05, ahead);
+  }
+
+  /**
+   * Every card drawn as its own number into a small picture, from where the camera is going and where the cards are.
+   * Only what stands in front of the rest is in it, which nothing worked out from a layout can say.
+   */
+  function look(now: number) {
+    const from = goal();
+    sightKey = viewKey(from);
+    sightTaken = now;
+    if (!anyWideEnough(from.pos)) {
+      if (sight.count > 0) publish(0);
+      return;
+    }
+    const step = Math.max(Math.min(sightCssPx, pictureWidth / 4) * dpr, 1, Math.sqrt((width * height) / sightMaxPixels));
+    const w = Math.max(1, Math.round(width / step));
+    const h = Math.max(1, Math.round(height / step));
+    if (w !== sightWidth || h !== sightHeight) {
+      sightWidth = w;
+      sightHeight = h;
+      gl.bindTexture(gl.TEXTURE_2D, sightTexture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, sightDepth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sightFramebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sightTexture, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, sightDepth);
+    }
+    // the camera stands there for this one drawing, and the matrix of the frame on the screen is kept
+    const was = cam.pose();
+    const frameViewProj = viewProj;
+    const frameOrigin = origin;
+    Object.assign(cam, { pos: from.pos, yaw: from.yaw, pitch: from.pitch, dist: from.dist });
+    const { eye } = matrices();
+    for (const k of [0, 1, 4, 5, 8, 9, 12, 13]) viewProj[k] /= sightReach;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sightFramebuffer);
+    gl.viewport(0, 0, w, h);
+    drawingState(false);
+    gl.clearColor(1, 1, 1, 1);
+    gl.clearDepth(1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    setUniforms(currentProgram(), now, true, eye, true);
+    draw();
+    Object.assign(cam, was);
+    viewProj = frameViewProj;
+    origin = frameOrigin;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sightPixels);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    if (done === null) {
+      sightKey = ""; // not taken: the context is lost
+      return;
+    }
+    looking = true;
+    const of = placed;
+    const collect = () => {
+      if (destroyed) return;
+      const state = gl.clientWaitSync(done, 0, 0);
+      if (state === gl.TIMEOUT_EXPIRED) {
+        window.setTimeout(collect, 8);
+        return;
+      }
+      gl.deleteSync(done);
+      looking = false;
+      if (state === gl.WAIT_FAILED) sightKey = "";
+      else if (of === placed) read(w, h, from);
+      else see(performance.now()); // the numbers are of cards that have gone
+    };
+    window.setTimeout(collect, 4);
+  }
+
+  /** The look read: which cards are in it, how wide each is, and which matter most. */
+  function read(w: number, h: number, from: Pose) {
+    const pixels = new Uint32Array(w * h);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sightPixels);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, new Uint8Array(pixels.buffer));
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    if (sightSlot.length < count) sightSlot = new Int32Array(count).fill(-1);
+    const cp = Math.cos(from.pitch);
+    const forward: Vec3 = [Math.sin(from.yaw) * cp, Math.sin(from.pitch), -Math.cos(from.yaw) * cp];
+    const least = count < alwaysPicturesBelow ? 0 : pictureWidth * dpr * sightShare;
+    const met: number[] = [];
+    const small = -2;
+    let found = 0;
+    for (let p = 0; p < pixels.length; p++) {
+      const card = pixels[p] & 0xffffff;
+      if (card >= count) continue;
+      let slot = sightSlot[card];
+      if (slot === small) continue;
+      if (slot < 0) {
+        const at: Vec3 = [to[card * 2] + 0.5, -(to[card * 2 + 1] + 0.5), rowTo[card] + depths[card] * 0.5];
+        const wide = cardWidth(dot(sub(at, from.pos), forward) - cardFill / 2);
+        met.push(card);
+        if (wide < least || found >= sightMaxCards) {
+          sightSlot[card] = small;
+          continue;
+        }
+        if (found === sight.cards.length) makeRoom(Math.max(1024, found * 2));
+        slot = sightSlot[card] = found++;
+        sight.cards[slot] = card;
+        sight.widths[slot] = wide;
+        sightHits.fill(0, slot * 3, slot * 3 + 3);
+      }
+      sightHits[slot * 3]++;
+      sightHits[slot * 3 + 1] += p % w;
+      sightHits[slot * 3 + 2] += Math.floor(p / w);
+    }
+    for (const card of met) sightSlot[card] = -1;
+    for (let k = 0; k < found; k++) {
+      const hits = sightHits[k * 3];
+      const x = sightHits[k * 3 + 1] / hits - w / 2;
+      const y = sightHits[k * 3 + 2] / hits - h / 2;
+      sight.ranks[k] = (x * x + y * y + 1) / hits;
+    }
+    publish(found);
+  }
+
+  function makeRoom(cards: number) {
+    const grown = { ...sight, cards: new Int32Array(cards), widths: new Float32Array(cards), ranks: new Float32Array(cards) };
+    grown.cards.set(sight.cards);
+    grown.widths.set(sight.widths);
+    sight = grown;
+    const hits = new Float64Array(cards * 3);
+    hits.set(sightHits);
+    sightHits = hits;
+  }
+
+  function publish(found: number) {
+    sight = { ...sight, at: sight.at + 1, count: found };
+    dirty = true;
+    schedule();
+  }
+
+  /** The cards are others, or on their way somewhere else. */
+  function replaced(others = false) {
+    placed++;
+    if (others) sight = { ...sight, at: sight.at + 1, count: 0 };
   }
 
   function upload(buffer: WebGLBuffer, data: ArrayBufferView) {
@@ -1507,11 +1719,6 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
       if (depthFrom[i] > top) top = depthFrom[i];
     }
     maxDepth = Math.max(0.05, top);
-  }
-
-  function sizeOfLevel(level: number): [number, number] {
-    const w = imageLevels[level];
-    return [w, Math.round(w * imageShare)];
   }
 
   function pickAt(cssX: number, cssY: number): number {
@@ -1754,7 +1961,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
   /** The camera as the pictures read it: where it looks on the plane of the layout, and its zoom there. */
   function flatCamera(): Camera {
     const t = cam.target();
-    return { x: t[0], y: -t[1], z: t[2], zoom: zoomDev() / dpr };
+    return { x: t[0], y: -t[1], zoom: zoomDev() / dpr };
   }
 
   /**
@@ -1819,6 +2026,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
   const field: CardField3D = {
     setCards(n, start, targets, fresh = null) {
       count = n;
+      replaced(true);
       to = targets;
       from = start ?? targets;
       cardsMoving = n > 0 && (start !== null || fresh !== null);
@@ -1854,6 +2062,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
       if (count === 0) return;
       from = currentPositions();
       to = targets;
+      replaced();
       cardsMoving = true;
       moveStart = performance.now();
       duration = seconds;
@@ -1887,6 +2096,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
       depthFrom = seconds > 0 ? currentDepths() : wanted.slice();
       if (depthFrom.length !== count) depthFrom = wanted.slice();
       depths = wanted;
+      replaced();
       depthStart = performance.now();
       depthDuration = seconds;
       uploadDepths();
@@ -1900,6 +2110,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
       const leaving = from === undefined ? currentRows() : from;
       rowFrom = leaving !== null && leaving.length === count ? Float32Array.from(leaving) : wanted.slice();
       rowTo = wanted;
+      replaced();
       uploadRows();
       dirty = true;
       schedule();
@@ -1920,6 +2131,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
       schedule();
     },
     setShapes(assignment) {
+      replaced(); // what stands behind a hole can be seen
       if (assignment === null) {
         shaped = false;
       } else {
@@ -2123,6 +2335,12 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
       spinning = on;
       schedule();
     },
+    setPictureWidth(cssPx) {
+      if (cssPx === pictureWidth) return;
+      pictureWidth = cssPx;
+      dirty = true;
+      schedule();
+    },
     setPictures(on) {
       if (on === picturesOn) return;
       picturesOn = on;
@@ -2164,6 +2382,7 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
     },
     camera: flatCamera,
     cameraTarget: flatCamera,
+    sight: () => sight,
     size: () => ({ width: width / dpr, height: height / dpr, dpr }),
     moving: () => cardsMoving || depthProgress(performance.now()) < 1 || pulsing() || cam.moving() || zoomTo !== null || coasting !== null || spinning || fading(performance.now()),
     onFrame(callback) {
@@ -2186,40 +2405,9 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
       schedule();
     },
 
-    ensureImageLevel(level, layers) {
-      layers = Math.max(1, Math.min(maxLayers, Math.floor(layers)));
-      if (levelTextures[level] !== null && levelLayers[level] >= layers) return;
-      if (levelTextures[level] !== null) gl.deleteTexture(levelTextures[level]);
-      const [w, h] = sizeOfLevel(level);
-      const texture = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, w, h, layers);
-      arrayTextureParameters(gl);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-      levelTextures[level] = texture;
-      levelLayers[level] = layers;
-    },
-    imageLayers: (level) => levelLayers[level],
-    uploadImage(level, layer, image) {
-      const texture = levelTextures[level];
-      if (texture === null || layer < 0 || layer >= levelLayers[level]) return;
-      const [w, h] = sizeOfLevel(level);
-      let source: TexImageSource = image;
-      if (image.width !== w || image.height !== h) {
-        if (resizeCanvas === null) resizeCanvas = document.createElement("canvas");
-        resizeCanvas.width = w;
-        resizeCanvas.height = h;
-        const ctx = resizeCanvas.getContext("2d");
-        if (!ctx) return;
-        ctx.drawImage(image, 0, 0, w, h);
-        source = resizeCanvas;
-      }
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, source);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-    },
+    ensureImageLevel: levels.ensure,
+    imageLayers: levels.room,
+    uploadImage: levels.upload,
     setCardImage(index, kind, level, layer, fromLevel, fromLayer, arrivalMs) {
       if (index < 0 || index >= count) return;
       const at = index * 3;
@@ -2241,6 +2429,11 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
       destroyed = true;
       if (raf !== 0) cancelAnimationFrame(raf);
       raf = 0;
+      window.clearTimeout(sightTimer);
+      gl.deleteTexture(sightTexture);
+      gl.deleteRenderbuffer(sightDepth);
+      gl.deleteFramebuffer(sightFramebuffer);
+      gl.deleteBuffer(sightPixels);
       gl.deleteBuffer(meshBuffer);
       gl.deleteBuffer(indexBuffer);
       gl.deleteBuffer(fromBuffer);
@@ -2255,9 +2448,8 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
       gl.deleteVertexArray(vao);
       gl.deleteVertexArray(lineVao);
       gl.deleteTexture(palette);
-      gl.deleteTexture(emptyLevel);
+      levels.destroy();
       if (shapeAtlas !== null) gl.deleteTexture(shapeAtlas);
-      for (const t of levelTextures) if (t !== null) gl.deleteTexture(t);
       gl.deleteTexture(pickTexture);
       gl.deleteRenderbuffer(pickDepth);
       gl.deleteFramebuffer(pickFramebuffer);
@@ -2269,12 +2461,6 @@ export function createCardField3D(canvas: HTMLCanvasElement): CardField3D | null
   return field;
 }
 
-function arrayTextureParameters(gl: WebGL2RenderingContext) {
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-}
 
 function program(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
   const compile = (type: number, source: string) => {

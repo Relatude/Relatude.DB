@@ -194,33 +194,44 @@ internal sealed class Segment : IDisposable {
             }
         }
     }
-    /// <summary>The terms within a distance of a word, exact matches left out, in ordinal order.</summary>
-    public void FindSimilar(string word, int maxDistance, TextIndexCache? cache, int owner, List<(string term, int distance)> found) {
+    const int _blocksPerRead = 16; // some hundred bytes each: a read costs more than what it reads
+    /// <summary>
+    /// The terms within a distance of a word, exact matches left out, in ordinal order. Reads the blocks as they are stored, past
+    /// the cache: only the terms that are near become strings. Those that begin with letters that are too far off already follow
+    /// each other, and going past them often skips blocks.
+    /// </summary>
+    public void FindSimilar(string word, int maxDistance, List<(string term, int distance)> found) {
         var similar = new SimilarTerms(word, maxDistance);
-        var b = 0;
-        string? from = null; // everything before it is ruled out
-        while (b < _blockFirstTerms.Length) {
-            if (from != null) b = Math.Max(b, findBlock(from));
-            var terms = getBlock(b, cache, owner).Terms;
-            var i = 0;
-            while (i < terms.Length) {
-                if (from != null) {
-                    if (string.CompareOrdinal(terms[i], from) < 0) {
-                        i = Array.BinarySearch(terms, i, terms.Length - i, from, StringComparer.Ordinal);
-                        if (i < 0) i = ~i;
-                        if (i >= terms.Length) break; // on to the block it would be in, with the same bound
-                    }
-                    from = null;
-                }
-                var distance = similar.Distance(terms[i], out var dead);
-                if (distance > 0) found.Add((terms[i], distance));
-                if (dead > 0) {
-                    from = SimilarTerms.After(terms[i], dead);
-                    if (from == null) return;
-                }
-                i++;
+        var term = new char[128];
+        byte[] bytes = [];
+        long bytesAt = 0;
+        var readTo = 0; // the blocks before it are in bytes
+        var block = 0;
+        while (block < _blockFirstTerms.Length) {
+            if (block >= readTo) {
+                readTo = Math.Min(_blockFirstTerms.Length, block + _blocksPerRead);
+                bytesAt = _blockOffsets[block];
+                bytes = readAt(bytesAt, (int)(_blockOffsets[readTo - 1] + _blockLengths[readTo - 1] - bytesAt));
             }
-            b++;
+            var pos = (int)(_blockOffsets[block] - bytesAt);
+            var deadLetters = 0;
+            for (var i = 0; i < _blockTermCounts[block]; i++) { // see decodeBlock
+                var shared = VarInt.ReadInt(bytes, ref pos);
+                var suffix = VarInt.ReadInt(bytes, ref pos);
+                if (term.Length < shared + suffix) Array.Resize(ref term, (shared + suffix) * 2);
+                var length = shared + Encoding.UTF8.GetChars(bytes, pos, suffix, term, shared);
+                pos += suffix;
+                if (i == 0) VarInt.ReadLong(bytes, ref pos);
+                VarInt.ReadInt(bytes, ref pos);
+                if (deadLetters > 0 && shared >= deadLetters) continue;
+                var distance = similar.Distance(term.AsSpan(0, length), out deadLetters);
+                if (distance > 0) found.Add((new string(term, 0, length), distance));
+            }
+            block++;
+            if (deadLetters == 0 || block == _blockFirstTerms.Length) continue;
+            var next = SimilarTerms.After(term.AsSpan(0, deadLetters));
+            if (next == null) return;
+            if (string.CompareOrdinal(_blockFirstTerms[block], next) < 0) block = Math.Max(block, findBlock(next));
         }
     }
     public SegPostings ReadPostings(TermEntry entry) {

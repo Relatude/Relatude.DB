@@ -25,7 +25,9 @@ export type StatisticsType =
   | "GeoDistanceBands"
   | "GeoZones"
   | "GeoCoverage"
-  | "GeoHeatmap";
+  | "GeoHeatmap"
+  | "Median"
+  | "Histogram";
 
 export const fileIntervals: FileInterval[] = ["Minute", "Hour", "Day", "Month"];
 export const daysOfWeek: DayOfWeek[] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -67,6 +69,20 @@ export const statisticInfos: StatisticInfo[] = [
     label: "Count, total, average, min, max",
     short: "all",
     help: "Everything above in one statistic: how many, their total, average, lowest and highest.",
+    numericOnly: true,
+  },
+  {
+    type: "Median",
+    label: "Median",
+    short: "median",
+    help: "The middle value per interval: half are below it and half above, so a few very large ones do not move it as they move an average. Within one percent, and right for any range too.",
+    numericOnly: true,
+  },
+  {
+    type: "Histogram",
+    label: "Histogram",
+    short: "histogram",
+    help: "How the values are spread over the range, with the median and the 90th, 95th and 99th percentiles. Read from the same counts as the median, so a column that keeps both takes no more room than one.",
     numericOnly: true,
   },
   {
@@ -721,6 +737,8 @@ export function definitionFromFileJson(text: string): LogDefinition {
     "GeoZones",
     "GeoCoverage",
     "GeoHeatmap",
+    "Median",
+    "Histogram",
   ];
   const columns: ColumnDefinition[] = [];
   const properties = get(o, "Properties");

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { IconArrowsMaximize, IconArrowsMinimize, IconChartBar, IconChartHistogram, IconChartLine, IconDownload, IconEye, IconMap, IconPercentage } from "@tabler/icons-react";
 import { Chart, groupColor, intervalLabel } from "./Chart";
-import { ShareBars, StatTiles, type Tile } from "./LogCharts";
+import { Histogram, ShareBars, StatTiles, type Tile } from "./LogCharts";
 import { CentresView, HeatmapView, bearingText, spreadTiles } from "./CustomLogGeo";
 import { rebuildCustomStatistics, saveText, type CustomLogSeries, type CustomLogSummary } from "../server/customLogs";
 import type { IntervalType, SeriesData, SeriesPoint } from "../server/logs";
@@ -290,6 +290,8 @@ function summaryTiles(log: CustomLogSummary, data: Record<string, SeriesData>, i
         value: trim(d.summary.avg),
         hint: `lowest ${d.summary.min == null ? "—" : trim(d.summary.min)}, highest ${d.summary.max == null ? "—" : trim(d.summary.max)}`,
       });
+    } else if (s.kind === "median" && d.summary.median != null) {
+      tiles.push({ label: name + " · median", value: trim(d.summary.median), hint: `nineteen in twenty are under ${trim(d.summary.p95 ?? d.summary.median)}` });
     } else if (s.kind === "sum" && d.summary.total != null) {
       tiles.push({ label: s.label.replace(/ · .*$/, "") + " · total", value: trim(d.summary.total) });
     } else if (s.kind === "groups" && d.summary.groups && d.summary.groups.length > 0) {
@@ -369,7 +371,7 @@ function SeriesPanel({
     series.kind === "count" ||
     series.kind === "groups" ||
     series.kind === "heatmap" ||
-    (series.dataType === "Integer" && series.kind !== "geo") ||
+    (series.dataType === "Integer" && series.kind !== "geo" && series.kind !== "median") ||
     ((series.kind === "full" || series.kind === "geo") && measure === "count");
   const tall = series.kind === "heatmap" || (series.kind === "geo" && onMap);
   const intervalOf = useCallback((i: number) => (data ? intervalLabel(data.points[i]?.fromUtc ?? data.fromUtc, data.interval) : ""), [data]);
@@ -425,6 +427,28 @@ function SeriesPanel({
       ) : data && series.kind === "heatmap" ? (
         <>
           <HeatmapView logKey={log.key} data={data} height={expanded ? 560 : 340} />
+          <div className="clog-graph-foot muted">
+            {intervalLabel(data.fromUtc, data.interval)} — {intervalLabel(data.toUtc, data.interval)}
+            {data.clamped && <span className="logs-warn"> · kept only this far back at one point per {data.interval.toLowerCase()}</span>}
+          </div>
+        </>
+      ) : data && series.kind === "histogram" ? (
+        <>
+          {data.summary?.bars && data.summary.bars.length > 0 ? (
+            <Histogram
+              bins={data.summary.bars}
+              format={valueFormatter(series, data.kind, measure)}
+              height={expanded ? 320 : 190}
+              marks={[
+                { value: data.summary.median!, label: "median" },
+                { value: data.summary.p95!, label: "p95" },
+              ]}
+            />
+          ) : (
+            <div className="chart" style={{ height: expanded ? 320 : 190 }}>
+              <div className="chart-empty">Nothing recorded in this range.</div>
+            </div>
+          )}
           <div className="clog-graph-foot muted">
             {intervalLabel(data.fromUtc, data.interval)} — {intervalLabel(data.toUtc, data.interval)}
             {data.clamped && <span className="logs-warn"> · kept only this far back at one point per {data.interval.toLowerCase()}</span>}
@@ -537,6 +561,7 @@ function viewOf(
     };
   }
   if (data.kind === "heatmap") return { kind: "count", points: data.points, valueLabel: "positions" };
+  if (data.kind === "median") return { kind: "sum", points: data.points, valueLabel: "median" };
   if (data.kind === "full" || data.kind === "avgminmax") {
     if (measure === "avg") return { kind: data.kind, points: data.points };
     const pick = (p: SeriesPoint) => (measure === "sum" ? p.sum : measure === "count" ? p.count : measure === "min" ? p.min : p.max);
@@ -574,6 +599,10 @@ function summaryLine(data: SeriesData, measure: Measure, unit?: string | null): 
       if (measure === "sum") return `${n(s.sum)} in total`;
       if (measure === "count") return `${formatCount(s.count ?? 0)} entries`;
       return `${formatCount(s.count ?? 0)} entries · avg ${n(s.avg)} · min ${n(s.min)} · max ${n(s.max)}`;
+    case "median":
+      return `${n(s.median)} · 95% under ${n(s.p95)}`;
+    case "histogram":
+      return `${formatCount(s.count ?? 0)} values · median ${n(s.median)} · 95% under ${n(s.p95)} · 99% under ${n(s.p99)}`;
     case "geo":
       if (s.count == null) return "";
       return `${formatCount(s.count)} positions${s.standardDistance != null ? ` · spread ${formatDistance(s.standardDistance)}` : ""}${
@@ -601,6 +630,14 @@ function seriesCsv(data: SeriesData): string {
     case "avgminmax":
       lines.push("Interval,Average,Lowest,Highest");
       for (const p of data.points) lines.push([p.fromUtc, cell(p.value), cell(p.min), cell(p.max)].join(","));
+      break;
+    case "median":
+      lines.push("Interval,Median");
+      for (const p of data.points) lines.push([p.fromUtc, cell(p.value)].join(","));
+      break;
+    case "histogram":
+      lines.push("From,To,Entries");
+      for (const b of data.summary?.bars ?? []) lines.push([b.from, b.to, b.count].join(","));
       break;
     case "geo":
       lines.push("Interval,Positions,Latitude,Longitude,Spread (m),Along (m),Across (m),Bearing,Centre moved (m)");

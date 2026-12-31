@@ -55,13 +55,16 @@ public interface IOrganizer { /* ... */ }
 ```csharp
 [Relation(
     Id = "9f4e2c11-77a3-4d5e-8b21-0c6f9a3e7d54",
-    DisallowCircularReferences = true   // enforce acyclicity on self-referential relations
+    DisallowCircularReferences = true,  // enforce acyclicity on self-referential relations
+    WriteAccess = NodeConstants.UserGroupAdminsString // who may link, a user group's id; left out, whoever may edit either node
 )]
 public class VenueTree : OneToMany<IVenue, IVenue> {
     public class Parent : One { }
     public class Children : Many { }
 }
 ```
+
+- `WriteAccess` is the group it takes to link, unlink and reorder through the relation, besides edit access to one of the two nodes. For links that give something away; the engine's own memberships (`UsersToGroups`, `GroupsToGroups`) are the administrators' by it. Links that go with a deleted node do not take it. Set it on the relation: `WriteAccess` on a `[RelationProperty]` is not checked, and the store logs a warning at open. Out of the store's checksum (changing it rebuilds nothing).
 
 Also accepts `SourceTypes` / `TargetTypes` as full type-name strings, but the generic parameters already carry that information — you rarely need them.
 
@@ -106,7 +109,7 @@ All of them inherit shared options from `PropertyAttribute`:
 public abstract class PropertyAttribute : Attribute {
     public string? Id { get; set; }              // stable property id, rename-proof
     public string? ReadAccess { get; set; }      // ACL slot
-    public string? WriteAccess { get; set; }
+    public string? WriteAccess { get; set; }     // who may give a new value; not for a relation property, whose [Relation] has its own
     public bool ExcludeFromTextIndex { get; set; }
     public int TextIndexBoost { get; set; }
     public TitleLayout TitleLayout { get; set; } // editor presentation: Default (unset), Left, Above or None

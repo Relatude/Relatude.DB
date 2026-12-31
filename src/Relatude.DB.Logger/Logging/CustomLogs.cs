@@ -237,8 +237,12 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
                     _store.DeleteStatistics(next.Key);
                 }
             } else if (rebuildStatistics && next.EnableStatistics && hasEntries) {
-                _store.RebuildStatistics(next.Key);
-                changes.StatisticsRebuilt = true;
+                // turned on again, all of them lack what was recorded meanwhile
+                var lacking = old.EnableStatistics ? newStatistics(old, next) : Log.StatisticsKeysOf(next);
+                if (lacking.Count > 0) {
+                    _store.RebuildStatistics(next.Key, lacking);
+                    changes.StatisticsRebuilt = true;
+                }
             }
             return changes;
         }
@@ -347,8 +351,6 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
                 + $"The entries recorded so far ({bytes(logBytes)}) are moved into files of the new size, which reads and writes every one of them.");
         }
 
-        var statisticsRestart = false;
-        var statisticsAdded = false;
         // The level of statistical detail is how far back the statistics reach. The admin UI sets it
         // for every statistic at once (the entry count's is the log's), so a change of level is said
         // once, and only a statistic that went to some other level is named on its own.
@@ -356,7 +358,6 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
         if (levelChanged) {
             notes.Add($"The level of statistical detail changes from {old.ResolutionRowStats} to {next.ResolutionRowStats}: the statistics start over, and from now on reach "
                 + (next.ResolutionRowStats > old.ResolutionRowStats ? "further back." : "less far back."));
-            statisticsRestart = true;
         }
         foreach (var (column, before) in old.Properties) {
             var label = columnLabel(column, before);
@@ -374,38 +375,36 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
             var has = statisticsOf(after);
             foreach (var (type, (resolution, parameters)) in had) {
                 if (!has.TryGetValue(type, out var now)) {
-                    notes.Add($"{label} no longer keeps {statisticName(type)} statistics; what they hold is dropped.");
+                    // a median and a histogram are kept as one, which stays for as long as either is there
+                    var other = type == StatisticsType.Median ? StatisticsType.Histogram : type == StatisticsType.Histogram ? StatisticsType.Median : type;
+                    var stays = has.TryGetValue(other, out var left) && left.Resolution == resolution;
+                    notes.Add($"{label} no longer keeps {statisticName(type)} statistics" + (stays ? "." : "; what they hold is dropped."));
                     continue;
                 }
                 if (now.Parameters != parameters) {
                     // measured from another point, by other bands or zones, in cells of another size:
                     // another statistic, which starts empty (its state is kept under another key)
-                    statisticsRestart = true;
                     notes.Add($"{label} keeps its {statisticName(type)} statistics {parameterChange(type)}. They start over.");
                 } else if (now.Resolution != resolution) {
-                    statisticsRestart = true;
                     if (levelChanged && now.Resolution == next.ResolutionRowStats) continue; // said with the level
                     notes.Add($"{label} keeps its {statisticName(type)} statistics at level {now.Resolution} instead of {resolution}. They start over at the new level.");
                 }
             }
-            if (has.Keys.Any(t => !had.ContainsKey(t))) statisticsAdded = true;
         }
         foreach (var (column, added) in next.Properties) {
             if (old.Properties.ContainsKey(column)) continue;
             // what an entry carried for the key before the log declared it is kept in the entry, and is
             // read as the column from now on - an application recording ahead of the definition loses nothing
             notes.Add($"{columnLabel(column, added)} is a new column: the entries recorded so far have no value for it, unless they were recorded with one under its key before it was declared - those values are read as the new column.");
-            if (added.Statistics.Count > 0) statisticsAdded = true;
         }
         if (old.FirstDayOfWeek != next.FirstDayOfWeek) {
             notes.Add($"Weeks start on {next.FirstDayOfWeek} instead of {old.FirstDayOfWeek}, which every statistic is kept by: they all start over.");
-            statisticsRestart = true;
         }
         if (changes.DiscardsStatistics) {
             notes.Add(next.EnableStatistics
                 ? "A column with statistics changed type, and what they hold was aggregated as the old one: the statistics are rebuilt from the entries."
                 : "A column with statistics changed type, and what they hold was aggregated as the old one: the statistics are deleted. Turn them on and rebuild them from the entries to get them back.");
-        } else if ((statisticsAdded || statisticsRestart) && hasEntries && next.EnableStatistics) {
+        } else if (hasEntries && next.EnableStatistics && newStatistics(old, next).Count > 0) {
             changes.CanRebuildStatistics = true;
             notes.Add("New statistics start empty and cover only what is recorded from now on, unless they are rebuilt from the entries already recorded.");
         }
@@ -423,6 +422,12 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
             notes.Add($"The entries take {bytes(logBytes)}, more than the new limit of {next.MaxTotalSizeOfLogFilesInMb} MB: the oldest files are deleted at the next clean-up.");
         }
         return changes;
+    }
+    // those that start empty: added, or kept another way than before
+    static HashSet<string> newStatistics(LogSettings old, LogSettings next) {
+        var keys = Log.StatisticsKeysOf(next);
+        keys.ExceptWith(Log.StatisticsKeysOf(old));
+        return keys;
     }
     static Dictionary<StatisticsType, (int Resolution, string Parameters)> statisticsOf(LogProperty property) {
         var result = new Dictionary<StatisticsType, (int, string)>();
@@ -462,6 +467,8 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
         StatisticsType.GeoZones => "zone",
         StatisticsType.GeoCoverage => "areas covered",
         StatisticsType.GeoHeatmap => "heatmap",
+        StatisticsType.Median => "median",
+        StatisticsType.Histogram => "histogram",
         _ => type.ToString(),
     };
     static string bytes(long value) {

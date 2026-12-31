@@ -367,7 +367,8 @@ internal sealed class Definition {
         info.DatamodelIndexCount = _indexes.Count - 2; // due to nodeTypeIndex and textindex
     }
     internal Property[] GetFacetPropertiesForSet(IdSet nodeIds) {
-        if (_facetPropCache.TryGet(nodeIds.StateId, out var result)) return result;
+        var cachable = nodeIds.StateId != long.MaxValue; // the one id all uncachable sets share
+        if (cachable && _facetPropCache.TryGet(nodeIds.StateId, out var result)) return result;
         // look at every relevant property:
         var relevantNodeTypes = new HashSet<Guid>();
         if (nodeIds.Count > 2000) {
@@ -387,7 +388,7 @@ internal sealed class Definition {
             foreach (var prop in Datamodel.NodeTypes[typeId].AllProperties.Values) allPossibleProps.Add(prop.Id);
         }
         result = allPossibleProps.Select(pId => Properties[pId]).Where(p => p.CanBeFacet()).ToArray();
-        _facetPropCache.Set(nodeIds.StateId, result, 1);
+        if (cachable) _facetPropCache.Set(nodeIds.StateId, result, 1);
         return result;
     }
 

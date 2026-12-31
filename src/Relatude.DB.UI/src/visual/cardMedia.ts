@@ -1,4 +1,5 @@
-import { CardKind, alwaysPicturesBelow, cardFill, detailCssPx, imageLevels, imageShare, tileSlots, tileWidths, type FieldSurface, type TileOnScreen } from "./cardField";
+import { CardKind, alwaysPicturesBelow, cardFill, detailCssPx, imageLevels, imageShare, tileSlots, tileWidths, type FieldSurface, type Sight, type TileOnScreen } from "./cardField";
+import { leastFetchedWidth } from "./levelTextures";
 import type { Layout } from "./layouts";
 import { IntMap } from "./intMap";
 import type { CardSource } from "./visualSource";
@@ -12,18 +13,24 @@ import type { CardSource } from "./visualSource";
  *
  * How it works, per frame drawn:
  *
- *  1. The cards in view are found from the layout, not by searching the cards: both layouts put a
- *     card on an integer cell, so the cells under the viewport are simply looked up in a cell-to-card
- *     map (built once per layout, when first needed). The viewport is the camera's destination, so
- *     a wheel step fetches for where it is going, and a glide fetches for where it lands.
- *  2. A card whose name and picture are not known is put on a list; the lists go to the server in
- *     batches (query.cards). A card with a picture is wanted at the level whose width is at least the
- *     card's width on the screen; if it does not hold that level yet, it is put on the list of that
- *     level, nearest the centre first. One request per level is in flight at a time, each a stream
- *     of encoded pictures (card-images), decoded off the main thread as they arrive.
- *  3. Decoded pictures are uploaded into a free layer of their level - or the layer of the card
- *     that has been out of view longest - within a budget of texels per frame, so a burst of arrivals
- *     never stalls a pan. Each upload rewrites the three picture words of one card.
+ *  1. The cards in view are found. The flat picture looks them up: its layouts put a card on an
+ *     integer cell, so the cells under the viewport are read from a cell-to-card map (built once per
+ *     layout, when first needed). A picture of solids is asked what its camera sees (FieldSurface.sight),
+ *     as cards there hide one another and each has a width of its own. Both answer for where the camera
+ *     is going, so a wheel step and a glide fetch for where they land.
+ *  2. Every card in view is given the level it is to have (assign): the one its width asks for while
+ *     that has layers, those in the middle first, and the closest with room after that.
+ *  3. A card whose name and picture are not known is asked about (query.cards), and one that does not
+ *     hold its level is put on that level's list. The lists go out in batches, each a stream of encoded
+ *     pictures (card-images), decoded off the main thread as they arrive. Few requests are on their way
+ *     at once, and one whose cards have mostly left the view is stopped, so what is looked at now never
+ *     waits for what was looked at before.
+ *  4. Decoded pictures are uploaded into a free layer of their level - or the least missed of those
+ *     no card in view needs - within a budget of texels per frame, so a burst of arrivals never
+ *     stalls a pan. Each upload rewrites the three picture words of one card.
+ *
+ * Nothing may be left waiting for the next movement: whatever is still to come keeps the passes
+ * going (kick), and anything that holds a picture back has an end.
  *
  * Levels are held loosely: a card keeps every level it was given until the layer is needed by
  * someone else, so zooming back out costs nothing, and zooming in again finds the sharper level
@@ -55,6 +62,8 @@ export interface CardMedia {
    * setPictures), since it is the one that decides what a card draws.
    */
   setPictures(on: boolean): void;
+  /** How wide a card is, in css px, when it shows its picture; the field is told the same. */
+  setPictureWidth(cssPx: number): void;
   /** Called after every frame the field draws: keeps the pictures of the cards in view coming, within a time budget. */
   frame(now: number): void;
   /** The cards in view as of the last frame, by card index; valid until the next frame. */
@@ -75,33 +84,43 @@ export interface CardMedia {
 const marginCells = 1;
 /** how often the lists are looked at and requests sent */
 const scheduleEveryMs = 100;
-/** a card's width on screen, as a share of detailCssPx, at which fetching starts: a little before the pictures show */
+/** and how soon after an answer, as there is room for another request then */
+const soonMs = 10;
+/** requests for pictures on their way at once, all levels together: a browser on plain http gives a host six connections, and the names and the page's events need theirs */
+const maxRequests = 4;
+/** a request is stopped when less than this share of what it still owes is wanted, but not before it has had time to answer what was ready */
+const staleShare = 1 / 3;
+const staleAfterMs = 250;
+/** a card's width on screen, as a share of the one its picture shows at, at which fetching starts: a little before the pictures show */
 const engageShare = 0.85;
 /** how many pictures one request asks for (the server allows 128; the small levels take the most, a screen holds thousands of them), and how many names */
-const imagesPerBatchFor = (level: number) => (level <= 1 ? 128 : 64);
+const imagesPerBatchFor = (level: number) => (level <= 2 ? 128 : 64);
 /**
  * How many requests one level may have on its way at once. A screen of the smallest cards is
  * thousands of pictures - a dozen batches - and one at a time would fill the screen in stages you
  * could count; the small pictures are a few kilobytes each, so several batches at once cost little.
  * The large levels stay at one: those requests are megabytes and seconds of conversion.
  */
-const maxRequestsFor = (level: number) => (level <= 1 ? 4 : level <= 3 ? 2 : 1);
-const namesPerBatch = 500;
+const maxRequestsFor = (level: number) => (level <= 2 ? 4 : level <= 4 ? 2 : 1);
+const namesPerBatch = 1000;
 /** texels uploaded per frame at most: a 2048 picture is three million, a 256 one fifty thousand */
 const uploadTexelBudget = 3_500_000;
-/** and pictures per frame at most, whatever their size: an upload is a driver call, and the small levels arrive in hundreds */
-const uploadsPerFrame = 64;
-/** decodes running at once */
-const maxDecoding = 6;
+/** and no more once this long has been spent on it, or a fifth of a long frame: an upload is a driver call, and the small levels arrive in hundreds */
+const uploadMs = 6;
+const uploadMostMs = 24;
+/** decodes running at once, of large pictures and of small */
+const maxDecodingFor = (level: number) => (level <= 2 ? 16 : 6);
+/** pictures in hand that wait for the decoder at most: the rest are taken up by the next pass */
+const maxToDecode = 1024;
 /** encoded bytes kept, across results */
 const byteCacheBudget = 96 * 1024 * 1024;
 /**
- * The most layers each level is given. Each layer is a picture: 12 KB at 64, 48 KB at 128, 192 KB
- * at 256, 768 KB at 512, 3 MB at 1024, 12 MB at 2048 - so these bound the GPU memory at about 200 MB
- * with every level in use, and a level is only made when the zoom first reaches it. Fewer layers
- * than cards on screen at a level means the rest draw the level below, one step softer.
+ * The most layers each level is given, a picture each: 1 KB at 16, 16 KB at 64, 64 KB at 128, 256 KB at
+ * 256, 1 MB at 512, 4 MB at 1024, 16 MB at 2048. A level is made when it is first needed and grows with
+ * what is (see fit). Fewer layers than cards on screen at a level means the rest draw the level below,
+ * one step softer.
  */
-const layerCaps = [2048, 1024, 160, 48, 12, 2];
+const layerCaps = [65536, 8192, 1024, 160, 48, 12, 2];
 /** how long tiles are kept after the zoom has left them before their textures are let go */
 const tileIdleMs = 8000;
 /** how far beyond the part in view a tile is asked for, as a share of the part in view */
@@ -110,11 +129,18 @@ const tileMargin = 0.1;
 const tileMaxMagnification = 2;
 /** tile requests in flight at once */
 const maxTileRequests = 2;
-/** how long to wait before asking again for a picture still being converted, doubling each time, and how often */
-const retryBaseMs = 1500;
-const maxRetries = 6;
-/** the most cells a viewport scan will visit: past this the cards are too small to carry pictures anyway */
-const maxVisible = 8192;
+/** how long to wait before asking again for a picture still being converted, or after a request that failed: doubling each time, and never long, as it may be ready by then */
+const retryBaseMs = 400;
+const retryMostMs = 4000;
+/** the most cards in view that are looked after: past this they are too small to carry pictures anyway */
+const maxVisible = 131_072;
+/** the level a card with nothing gets on its way to a sharper one */
+const quickLevel = 3;
+/** no level had room for the card */
+const noLevel = 255;
+
+/** a picture of a node at a level, as a number; a part of one, as text (tileKey) */
+type Key = number | string;
 
 const enum State {
   Unknown = 0,
@@ -127,20 +153,28 @@ interface Level {
   layers: number;
   /** the card in each layer, -1 for free */
   slotCard: Int32Array;
-  /** when the card in each layer was last in view */
-  slotSeen: Float64Array;
+  /** the last pass (see mark) at which a card in view needed the layer */
+  slotNeeded: Int32Array;
   free: number[];
-  /** card index → layer */
-  cardSlot: Map<number, number>;
+  /** the layer of each card, -1 for none; empty until the level is made */
+  placeOf: Int32Array;
+  /** where the search for a layer to take goes on: round and round, so what was given longest ago goes first */
+  hand: number;
+  /** the pass at which no layer was to be had */
+  fullAt: number;
   /** requests on their way for this level */
   requests: number;
+  /** pictures on their way for this level, asked for or being decoded */
+  coming: number;
 }
 
-interface Shown {
+/** A request for pictures of one level. */
+interface Asked {
   level: number;
-  layer: number;
-  fromLevel: number;
-  fromLayer: number;
+  /** the nodes it has not answered for yet */
+  left: Set<number>;
+  sent: number;
+  stop: AbortController;
 }
 
 interface Ready {
@@ -181,6 +215,7 @@ export interface CardMediaOptions {
 export function createCardMedia(field: FieldSurface, initialSource: CardSource, options: CardMediaOptions = {}): CardMedia {
   const useTiles = options.tiles !== false && initialSource.tiles !== false;
   let pictures = true;
+  let pictureWidth: number = detailCssPx;
   let source = initialSource;
   let ids: Int32Array = new Int32Array(0);
   let count = 0;
@@ -191,10 +226,6 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
   let cellX0 = 0;
   let cellY0 = 0;
   let spanX = 1;
-  let spanY = 1;
-  let cellZ0 = 0;
-  /** how many cells deep the picture is: one when it lies in a plane */
-  let spanZ = 1;
   /**
    * Bumped whenever a node is forgotten. Requests and decodes carry the epoch they were started in,
    * and an answer from an older one is dropped: a picture that left the server before the file
@@ -206,64 +237,106 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
   const images = new Map<number, { p: string; v: string; w: number; h: number }>();
   // per card of the current result
   let state: Uint8Array = new Uint8Array(0);
-  const shown = new Map<number, Shown>();
-  const levels: Level[] = imageLevels.map(() => ({ layers: 0, slotCard: new Int32Array(0), slotSeen: new Float64Array(0), free: [], cardSlot: new Map(), requests: 0 }));
+  /** the level each card was last given (see assign) */
+  let wantOf: Uint8Array = new Uint8Array(0);
+  /** the level each card draws and the one it fades from, -1 for none */
+  let shownLevel: Int8Array = new Int8Array(0);
+  let shownFrom: Int8Array = new Int8Array(0);
+  const levels: Level[] = imageLevels.map(() => ({ layers: 0, slotCard: new Int32Array(0), slotNeeded: new Int32Array(0), free: [], placeOf: new Int32Array(0), hand: 0, fullAt: -1, requests: 0, coming: 0 }));
   // the viewport, as of the last frame
   const visibleIndexes = new Int32Array(maxVisible);
-  const visibleDist = new Float32Array(maxVisible);
+  /** the lowest first */
+  const visibleRank = new Float32Array(maxVisible);
+  /** the level each one's width asks for */
+  const visibleLevel = new Uint8Array(maxVisible);
+  /** the visible ones by rank, as places in the arrays above, once they are assigned */
+  const order = new Int32Array(maxVisible);
+  const sortKeys = new Float64Array(maxVisible);
+  let assigned = false;
+  let sightAt = -1; // the look the visible cards were read from
   let visibleCount = 0;
-  let visibleSet = new Set<number>();
-  let scanStamp = 0; // performance.now() of the last scan: a layer seen at this stamp is in view
-  let desired = 0; // the level the cards in view are wanted at
-  let engaged = false;
+  /** the number of the view, and the last one each card was in */
+  let view = 1;
+  let seenIn: Uint32Array = new Uint32Array(0);
+  let scanned = ""; // what the flat picture's visible cards were read from
+  let needs = 0; // the number of the last pass over what is needed
   // requests
   let abort = new AbortController();
-  let namesInFlight = false;
-  const inFlight = new Set<string>(); // "id:level"
-  const retries = new Map<string, { tries: number; notBefore: number }>();
+  let namesInFlight = 0; // requests
+  const inFlight = new Set<Key>();
+  const requests = new Set<Asked>();
+  const refused = new Set<Key>(); // what the server has no picture for
+  let failures = 0; // requests that failed in a row, and when to ask again
+  let quietUntil = 0;
+  const retries = new Map<Key, { tries: number; notBefore: number }>();
   // bytes and bitmaps
-  const byteCache = new Map<string, Uint8Array>(); // "id:v:level", oldest first
+  const byteCache = new Map<string, Uint8Array>(); // "id:v:width", oldest first
   let byteTotal = 0;
   const toDecode: { index: number; id: number; level: number; bytes: Uint8Array }[] = [];
   let decoding = 0;
   const ready: Ready[] = [];
   // tiles
   const tiles: (TileSlot | null)[] = Array.from({ length: tileSlots }, () => null);
-  let tilesInFlight = 0; // tile requests on their way; a couple at a time, they are large and the server converts them beside each other
+  const tilesAsked = new Map<string, { sent: number; stop: AbortController }>(); // tile requests on their way, by key; a couple at a time, they are large and the server converts them beside each other
+  let tileTimer = 0;
   let tilesWantedAt = 0; // when a tile was last wanted, for letting the textures go
   const noTiles = new Set<number>(); // node ids whose picture cannot be tiled (its size unknown, or the server said so)
   const tileRegions = new Map<string, Float32Array>(); // by byte cache key: the part of the picture a cached tile shows
   const tileReady: { want: TileWanted; bitmap: ImageBitmap; region: Float32Array }[] = [];
   let lastSchedule = 0;
+  let lastFrame = 0;
   let timer = 0;
+  let timerAt = 0;
   let destroyed = false;
 
   // ---- helpers ----
 
-  function key(id: number, level: number): string {
-    return id + ":" + level;
+  function key(id: number, level: number): Key {
+    return id * 8 + level;
+  }
+  /** the width a level is fetched at: the smallest is made from the one after it, so what is held for one is held for both */
+  function fetchedWidth(level: number): number {
+    return Math.max(leastFetchedWidth, imageLevels[level]);
   }
   function cacheKey(id: number, v: string, level: number): string {
-    return id + ":" + v + ":" + level;
+    return id + ":" + v + ":" + fetchedWidth(level);
+  }
+  function isVisible(index: number): boolean {
+    return seenIn[index] === view;
+  }
+  function holds(level: number, index: number): boolean {
+    return levels[level].placeOf[index] >= 0;
   }
   /** the smallest level at least as wide as a card of `devPx` device pixels, or the largest there is */
   function levelFor(devPx: number): number {
     for (let i = 0; i < imageLevels.length; i++) if (imageLevels[i] >= devPx) return i;
     return imageLevels.length - 1;
   }
-  function heldLevels(index: number): number[] {
-    const held: number[] = [];
-    for (let l = 0; l < levels.length; l++) if (levels[l].cardSlot.has(index)) held.push(l);
-    return held;
-  }
-  /** the level a card should draw out of those it holds: the smallest at least `want`, else the largest */
-  function choose(held: number[], want: number): number {
+  /** the level a card should draw out of those it holds: the smallest at least `want`, else the largest; -1 for none */
+  function bestHeld(index: number, want: number): number {
     let best = -1;
-    for (const l of held) {
-      if (l >= want) return l; // held is ascending
+    for (let l = 0; l < levels.length; l++) {
+      if (!holds(l, index)) continue;
       best = l;
+      if (l >= want) break;
     }
     return best;
+  }
+  /** a picture is on its way, asked for or being decoded */
+  function begin(id: number, level: number) {
+    const k = key(id, level);
+    if (inFlight.has(k)) return;
+    inFlight.add(k);
+    levels[level].coming++;
+  }
+  function end(id: number, level: number) {
+    if (inFlight.delete(key(id, level))) levels[level].coming--;
+  }
+  /** to be asked for again, a little later each time */
+  function putOff(k: Key) {
+    const r = retries.get(k) ?? { tries: 0, notBefore: 0 };
+    r.notBefore = performance.now() + Math.min(retryMostMs, retryBaseMs * Math.pow(2, r.tries++));
+    retries.set(k, r);
   }
   function ensureIndexOf(): IntMap {
     if (indexOf === null) {
@@ -272,8 +345,16 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
     }
     return indexOf;
   }
-  function kick() {
-    if (timer === 0 && !destroyed) timer = window.setTimeout(tick, scheduleEveryMs);
+  /** Another pass, soon; sooner when there is something for it to do. */
+  function kick(ms = scheduleEveryMs) {
+    if (destroyed) return;
+    const at = performance.now() + ms;
+    if (timer !== 0) {
+      if (timerAt <= at) return;
+      window.clearTimeout(timer);
+    }
+    timerAt = at;
+    timer = window.setTimeout(tick, ms);
   }
   function tick() {
     timer = 0;
@@ -285,95 +366,93 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
 
   /** tells the field what a card draws, from the levels it holds; `now` stamps a change of level */
   function present(index: number, now: number) {
-    const held = heldLevels(index);
-    if (held.length === 0) {
-      if (shown.delete(index)) field.setCardImage(index, CardKind.Image, -1, -1, -1, -1, 0);
+    const best = bestHeld(index, wantOf[index]);
+    const was = shownLevel[index];
+    if (best < 0) {
+      if (was >= 0) setKind(index, CardKind.Image);
       return;
     }
-    const best = choose(held, desired);
-    const cur = shown.get(index);
-    if (cur !== undefined && cur.level === best) {
+    const layer = levels[best].placeOf[index];
+    if (was === best) {
       // the same picture; the one it was fading from may have lost its layer meanwhile
-      if (cur.fromLevel >= 0 && !levels[cur.fromLevel].cardSlot.has(index)) {
-        cur.fromLevel = -1;
-        cur.fromLayer = -1;
-        field.setCardImage(index, CardKind.Image, cur.level, cur.layer, -1, -1, now);
+      if (shownFrom[index] >= 0 && !holds(shownFrom[index], index)) {
+        shownFrom[index] = -1;
+        field.setCardImage(index, CardKind.Image, best, layer, -1, -1, now);
       }
       return;
     }
-    const layer = levels[best].cardSlot.get(index)!;
-    let fromLevel = -1;
-    let fromLayer = -1;
-    if (cur !== undefined && levels[cur.level].cardSlot.has(index)) {
-      fromLevel = cur.level;
-      fromLayer = cur.layer;
-    }
-    shown.set(index, { level: best, layer, fromLevel, fromLayer });
-    field.setCardImage(index, CardKind.Image, best, layer, fromLevel, fromLayer, now);
+    const from = was >= 0 && holds(was, index) ? was : -1;
+    shownLevel[index] = best;
+    shownFrom[index] = from;
+    field.setCardImage(index, CardKind.Image, best, layer, from, from < 0 ? -1 : levels[from].placeOf[index], now);
   }
 
   function setKind(index: number, kind: CardKind) {
-    shown.delete(index);
+    shownLevel[index] = -1;
+    shownFrom[index] = -1;
     field.setCardImage(index, kind, -1, -1, -1, -1, 0);
   }
 
   // ---- layers ----
 
-  /** how many layers a level gets: enough for a screen of the smallest cards it serves, within its cap */
+  /** how many layers a level may have: enough for a screen of the smallest cards it serves, within its cap */
   function capacityFor(level: number): number {
-    const { dpr } = field.size();
-    const sw = (window.screen?.width ?? 1920) * dpr;
-    const sh = (window.screen?.height ?? 1080) * dpr;
-    const minPx = level === 0 ? detailCssPx * dpr : imageLevels[level - 1];
-    const need = (Math.ceil(sw / minPx) + 2) * (Math.ceil(sh / minPx) + 2);
-    return Math.max(2, Math.min(layerCaps[level], need));
+    const { width, height, dpr } = field.size();
+    const sw = Math.max(window.screen?.width ?? 1920, width) * dpr;
+    const sh = Math.max(window.screen?.height ?? 1080, height) * dpr;
+    const small = count < alwaysPicturesBelow; // whose cards show theirs at any size
+    const screenOf = (l: number) => {
+      const minPx = Math.max(l > 0 ? imageLevels[l - 1] : 1, small ? 1 : pictureWidth * dpr);
+      return Math.min(count, (Math.ceil(sw / minPx) + 2) * (Math.ceil(sh / minPx) + 2));
+    };
+    // the cards a small level has no room for have a larger picture (see assign)
+    const over = level > 0 && level <= quickLevel ? Math.max(0, screenOf(level - 1) - layerCaps[level - 1]) : 0;
+    return Math.max(2, Math.min(layerCaps[level], count, screenOf(level) + over));
   }
 
-  function ensureLevel(level: number): Level {
+  /** Sees to it that a level has this many layers, and some to spare for what comes next; the pictures it has stay. */
+  function fit(level: number, needed: number) {
     const L = levels[level];
-    if (L.layers > 0) return L;
-    field.ensureImageLevel(level, capacityFor(level));
+    if (L.placeOf.length !== count) L.placeOf = new Int32Array(count).fill(-1);
+    if (needed <= L.layers) return;
+    field.ensureImageLevel(level, Math.min(Math.max(needed, capacityFor(level)), Math.ceil(needed * 1.5)));
     const layers = field.imageLayers(level);
-    L.layers = layers;
-    L.slotCard = new Int32Array(layers).fill(-1);
-    L.slotSeen = new Float64Array(layers);
-    L.free = [];
-    for (let s = layers - 1; s >= 0; s--) L.free.push(s);
-    L.cardSlot.clear();
-    return L;
+    const slotCard = new Int32Array(layers).fill(-1);
+    const slotNeeded = new Int32Array(layers);
+    slotCard.set(L.slotCard);
+    slotNeeded.set(L.slotNeeded);
+    for (let s = layers - 1; s >= L.layers; s--) L.free.push(s);
+    Object.assign(L, { layers, slotCard, slotNeeded, fullAt: -1 });
   }
 
-  /** a layer for a card at a level: a free one, else the one whose card has been out of view longest; -1 when every layer is in view */
+  /** a layer for a card at a level: a free one, else one no card in view needs, of a card out of view if there is one; -1 when every layer is needed */
   function allocate(level: number, index: number, now: number): number {
-    const L = ensureLevel(level);
-    let layer = -1;
-    if (L.free.length > 0) {
-      layer = L.free.pop()!;
-    } else {
-      let oldest = Infinity;
-      for (let s = 0; s < L.layers; s++) {
-        const seen = L.slotSeen[s];
-        if (seen < scanStamp && seen < oldest) {
-          oldest = seen;
-          layer = s;
-        }
+    const L = levels[level];
+    let layer = L.free.pop() ?? -1;
+    if (layer < 0) {
+      if (L.fullAt === needs) return -1;
+      for (let n = 0; n < L.layers * 2 && layer < 0; n++) {
+        L.hand = (L.hand + 1) % L.layers;
+        if (L.slotNeeded[L.hand] < needs && (n >= L.layers || !isVisible(L.slotCard[L.hand]))) layer = L.hand;
       }
-      if (layer < 0) return -1;
+      if (layer < 0) {
+        L.fullAt = needs;
+        return -1;
+      }
       const evicted = L.slotCard[layer];
-      L.cardSlot.delete(evicted);
+      L.placeOf[evicted] = -1;
       present(evicted, now); // it draws what it still holds, or goes back to its colour
     }
     L.slotCard[layer] = index;
-    L.slotSeen[layer] = now;
-    L.cardSlot.set(index, layer);
+    L.slotNeeded[layer] = needs;
+    L.placeOf[index] = layer;
     return layer;
   }
 
   function freeAllLayers() {
     for (const L of levels) {
-      L.cardSlot.clear();
+      L.placeOf = new Int32Array(0);
       L.slotCard.fill(-1);
-      L.slotSeen.fill(0);
       L.free = [];
       for (let s = L.layers - 1; s >= 0; s--) L.free.push(s);
     }
@@ -387,200 +466,256 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
     cellX0 = Math.floor(b.x0) - 1;
     cellY0 = Math.floor(b.y0) - 1;
     spanX = Math.ceil(b.x1) - cellX0 + 2;
-    spanY = Math.ceil(b.y1) - cellY0 + 2;
-    // A depth grouping puts several cards on the same cell of the plane - one per row - so the row
-    // has to be part of the key, or every row but one would be invisible to this and go without a
-    // picture. The row is keyed by its place in the list rather than by its z.
-    const rows = layout.rows;
-    cellZ0 = rows === null ? 0 : Math.floor(b.z0 ?? 0) - 1;
-    spanZ = rows === null ? 1 : Math.ceil(b.z1 ?? 0) - cellZ0 + 2;
     const map = new IntMap(count);
     const p = layout.positions;
     for (let i = 0; i < count; i++) {
       const cx = Math.round(p[i * 2]) - cellX0;
       const cy = Math.round(p[i * 2 + 1]) - cellY0;
-      const cz = rows === null ? 0 : Math.round(rows[i]) - cellZ0;
-      const k = (cz * spanY + cy) * spanX + cx;
+      const k = cy * spanX + cx;
       if (k >= 0 && k < 0x7fffffff) map.set(k, i);
     }
     cells = map;
     return cells;
   }
 
-  function scan(now: number) {
-    visibleCount = 0;
-    const map = ensureCells();
-    if (map === null || layout === null) {
-      visibleSet = new Set();
-      return;
-    }
+  /** The cards in view of a picture that lies flat; none while they are too small. */
+  function scan() {
     const cam = field.cameraTarget();
-    const { width, height } = field.size();
-    const halfW = width / 2 / cam.zoom;
-    const halfH = height / 2 / cam.zoom;
-    const b = layout.bounds;
-    const x0 = Math.max(Math.floor(b.x0), Math.floor(cam.x - halfW - marginCells));
-    const x1 = Math.min(Math.ceil(b.x1), Math.ceil(cam.x + halfW + marginCells));
-    const y0 = Math.max(Math.floor(b.y0), Math.floor(cam.y - halfH - marginCells));
-    const y1 = Math.min(Math.ceil(b.y1), Math.ceil(cam.y + halfH + marginCells));
-    const set = new Set<number>();
-    // A depth grouping puts several cards on one cell of the plane - a block of them, one behind
-    // another - so the depth is walked as well, outward from where the camera is looking: what the
-    // cap on the scan then takes away is the far side of the picture, which is the part standing
-    // behind the rest of it. A picture that lies in a plane walks one cell and is as it was.
-    const camZ = Math.round(cam.z ?? 0) - cellZ0;
-    const zMin = 0;
-    const zMax = spanZ - 1;
-    for (let step = 0; step < spanZ && visibleCount < maxVisible; step++) {
-      // 0, +1, -1, +2, -2 … about the camera, skipping what is outside the picture
-      const offset = step === 0 ? 0 : (step % 2 === 1 ? (step + 1) / 2 : -step / 2);
-      const cz = camZ + offset;
-      if (cz < zMin || cz > zMax) continue;
-      const dz = offset;
+    const { width, height, dpr } = field.size();
+    const from = [cam.x, cam.y, cam.zoom, width, height, dpr, pictureWidth].join();
+    if (from === scanned) return;
+    scanned = from;
+    visibleCount = 0;
+    assigned = false;
+    view++;
+    // Wide enough to be worth a picture - or few enough cards that the width was never the point:
+    // the threshold exists to keep a screen of a million from asking for a million pictures, and a
+    // small set has nothing to be kept from (see alwaysPicturesBelow). The field is told the same
+    // thing separately, through the width it draws them at.
+    const map = count < alwaysPicturesBelow || cardFill * cam.zoom >= pictureWidth * engageShare ? ensureCells() : null;
+    if (map !== null && layout !== null) {
+      const level = levelFor(cardFill * cam.zoom * dpr);
+      const halfW = width / 2 / cam.zoom;
+      const halfH = height / 2 / cam.zoom;
+      const b = layout.bounds;
+      const x0 = Math.max(Math.floor(b.x0), Math.floor(cam.x - halfW - marginCells));
+      const x1 = Math.min(Math.ceil(b.x1), Math.ceil(cam.x + halfW + marginCells));
+      const y0 = Math.max(Math.floor(b.y0), Math.floor(cam.y - halfH - marginCells));
+      const y1 = Math.min(Math.ceil(b.y1), Math.ceil(cam.y + halfH + marginCells));
       for (let cy = y0; cy <= y1 && visibleCount < maxVisible; cy++) {
         for (let cx = x0; cx <= x1 && visibleCount < maxVisible; cx++) {
-          const i = map.get((cz * spanY + (cy - cellY0)) * spanX + (cx - cellX0));
+          const i = map.get((cy - cellY0) * spanX + (cx - cellX0));
           if (i < 0) continue;
-          visibleIndexes[visibleCount] = i;
           const dx = cx + 0.5 - cam.x;
           const dy = cy + 0.5 - cam.y;
-          visibleDist[visibleCount] = dx * dx + dy * dy + dz * dz;
-          visibleCount++;
-          set.add(i);
+          visibleIndexes[visibleCount] = i;
+          visibleRank[visibleCount] = dx * dx + dy * dy;
+          visibleLevel[visibleCount++] = level;
+          seenIn[i] = view;
         }
       }
     }
-    visibleSet = set;
-    scanStamp = now;
-    // the layers of the cards in view are marked seen, so they are the last to be taken
+  }
+
+  /** The same for a picture of solids, which has looked for itself. */
+  function readSight(sight: Sight) {
+    if (sight.at === sightAt) return;
+    sightAt = sight.at;
+    visibleCount = 0;
+    assigned = false;
+    view++;
+    for (let k = 0; k < sight.count && visibleCount < maxVisible; k++) {
+      const i = sight.cards[k];
+      if (i >= count) continue; // on its way out of the picture
+      visibleIndexes[visibleCount] = i;
+      visibleRank[visibleCount] = sight.ranks[k];
+      visibleLevel[visibleCount++] = levelFor(sight.widths[k]);
+      seenIn[i] = view;
+    }
+  }
+
+  /**
+   * Gives every card in view the level it is to have. The sharp levels have few layers, so they go to the cards that
+   * matter most and the next ones have the level below, a step softer - rather than waiting for a layer that is not
+   * coming. The smallest pictures are the other way round: with their layers taken, a card has a larger one.
+   */
+  function assign() {
+    assigned = true;
+    // the rank and the place in one number, which sorts many times faster than places compared by their rank
+    for (let k = 0; k < visibleCount; k++) sortKeys[k] = Math.min(2 ** 34, Math.round(visibleRank[k] * 64)) * maxVisible + k;
+    sortKeys.subarray(0, visibleCount).sort();
+    for (let n = 0; n < visibleCount; n++) order[n] = sortKeys[n] % maxVisible;
+    const left = levels.map((L, l) => Math.max(L.layers, capacityFor(l)));
+    const given = levels.map(() => 0);
+    for (let n = 0; n < visibleCount; n++) {
+      const k = order[n];
+      if (state[visibleIndexes[k]] === State.None) continue; // no picture to have a layer for
+      const asks = visibleLevel[k];
+      let level = asks;
+      while (level >= 0 && left[level] === 0) level--;
+      if (level < 0) {
+        level = asks + 1;
+        while (level <= quickLevel && left[level] === 0) level++;
+        if (level > quickLevel) level = noLevel;
+      }
+      if (level !== noLevel) {
+        left[level]--;
+        given[level]++;
+        if (level > quickLevel) given[quickLevel]++; // which it has first
+      }
+      wantOf[visibleIndexes[k]] = level;
+    }
+    given.forEach((n, l) => {
+      if (n > 0) fit(l, Math.min(n, Math.max(levels[l].layers, capacityFor(l))));
+    });
+  }
+
+  /** Notes the layers the cards in view draw from: every other one may be taken. */
+  function mark() {
+    needs++;
     for (let k = 0; k < visibleCount; k++) {
       const i = visibleIndexes[k];
-      for (const L of levels) {
-        if (L.layers === 0) continue;
-        const s = L.cardSlot.get(i);
-        if (s !== undefined) L.slotSeen[s] = now;
-      }
+      if (wantOf[i] === noLevel) continue;
+      const best = bestHeld(i, wantOf[i]);
+      if (best >= 0) levels[best].slotNeeded[levels[best].placeOf[i]] = needs;
     }
+  }
+
+  /** How many more pictures a level can take in, those on their way counted. */
+  function roomAt(level: number): number {
+    const L = levels[level];
+    let n = L.free.length;
+    for (let s = 0; s < L.layers; s++) if (L.slotCard[s] >= 0 && L.slotNeeded[s] < needs) n++;
+    return n - L.coming;
   }
 
   // ---- requests ----
 
   function schedule(now: number) {
     lastSchedule = now;
-    if (destroyed || !engaged || visibleCount === 0) return;
-    let outstanding = false;
+    if (destroyed) return;
+    if (!assigned) assign();
+    stopStale(now);
+    // whether anything is still to come, by itself or by asking again: then there is another pass
+    let more = requests.size > 0;
     // names first: a card cannot ask for its picture before it knows which property holds it
     const needNames: number[] = [];
-    for (let k = 0; k < visibleCount; k++) {
-      const i = visibleIndexes[k];
-      if (state[i] === State.Unknown) {
-        // known from an earlier result, or another card of the same node?
-        const id = ids[i];
-        if (names.has(id)) {
-          settle(i, id, now);
-          continue;
-        }
-        needNames.push(id);
-        if (needNames.length >= namesPerBatch) break;
-      }
+    const askNames = now >= quietUntil ? Math.max(namesInFlight === 0 ? 1 : 0, maxRequests - requests.size - namesInFlight) : 0;
+    for (let n = 0; n < visibleCount && needNames.length < namesPerBatch * Math.max(1, askNames); n++) {
+      const i = visibleIndexes[order[n]];
+      if (state[i] !== State.Unknown) continue;
+      // known from an earlier result, or another card of the same node?
+      if (names.has(ids[i])) settle(i, ids[i]);
+      else needNames.push(ids[i]);
     }
     if (needNames.length > 0) {
-      outstanding = true;
-      if (!namesInFlight) requestNames(needNames);
+      more = true;
+      for (let k = 0; k < askNames && needNames.length > 0; k++) requestNames(needNames.splice(0, namesPerBatch));
     }
     // with the pictures turned off the names are the whole of it: a card draws nothing, but the
     // tooltip over it still says what it is
     if (!pictures) {
-      if (outstanding || namesInFlight) kick();
+      if (more) kick();
       return;
     }
-    // then pictures, per level, nearest the centre first
-    const wanted: { index: number; dist: number }[][] = imageLevels.map(() => []);
-    for (let k = 0; k < visibleCount; k++) {
-      const i = visibleIndexes[k];
-      if (state[i] !== State.Image) continue;
-      const held = heldLevels(i);
-      const best = choose(held, desired);
-      if (best !== (shown.get(i)?.level ?? -1)) present(i, now);
-      if (best < desired) {
+    mark();
+    const room = levels.map((_, l) => roomAt(l));
+    const wanted: number[][] = levels.map(() => []);
+    const spare: number[][] = levels.map(() => []);
+    /** puts a card on a level's list, unless it is on its way or has to wait; false when nothing will come of it */
+    const ask = (index: number, level: number, lists: number[][]): boolean => {
+      // as many as this pass can send for: the rest are looked at by the next
+      if (lists[level].length >= maxRequests * imagesPerBatchFor(level) || toDecode.length >= maxToDecode) return true;
+      const id = ids[index];
+      const k = key(id, level);
+      if (inFlight.has(k)) return true;
+      const info = images.get(id);
+      if (info === undefined || refused.has(k)) return false;
+      if ((retries.get(k)?.notBefore ?? 0) > now) return true;
+      const cached = byteCache.get(cacheKey(id, info.v, level));
+      if (cached === undefined) lists[level].push(index);
+      else if (room[level] > 0) {
+        // in hand: straight to the decoder, once (it is in flight while it decodes)
+        room[level]--;
+        begin(id, level);
+        toDecode.push({ index, id, level, bytes: cached });
+      }
+      return true;
+    };
+    for (let n = 0; n < visibleCount; n++) {
+      const i = visibleIndexes[order[n]];
+      const want = wantOf[i];
+      if (state[i] !== State.Image || want === noLevel) continue;
+      const best = bestHeld(i, want);
+      if (best !== shownLevel[i]) present(i, now);
+      if (best === want) continue;
+      if (best < want) {
         // nothing sharp enough: the level wanted, and a quick small one first when it has nothing at all
-        if (best < 0 && desired > 2) want(i, 2, visibleDist[k] + 1e6, wanted, now);
-        want(i, desired, visibleDist[k], wanted, now);
-      } else if (best > desired + 1) {
-        // far sharper than the card is wide, which shimmers: the right level, after everything else
-        want(i, desired, visibleDist[k] + 1e7, wanted, now);
+        if (best < 0 && want > quickLevel && ask(i, quickLevel, wanted)) more = true;
+        if (ask(i, want, wanted)) more = true;
+      } else if (best > want + 1 || room[best] <= 0) {
+        // far sharper than the card is wide, which shimmers, or in the way of a card that needs the
+        // layer: the right level, after everything else
+        if (ask(i, want, spare)) more = true;
       }
     }
-    for (let l = 0; l < levels.length; l++) {
-      const list = wanted[l];
-      if (list.length === 0) continue;
-      outstanding = true;
-      const L = levels[l];
-      let spare = maxRequestsFor(l) - L.requests;
-      if (spare <= 0) continue;
-      // a level whose every layer is in view has no room for more: asking would only waste the decode
-      if (L.layers > 0 && L.free.length === 0 && L.cardSlot.size >= L.layers && everyLayerInView(L)) continue;
-      // and no level is asked for more pictures than it has layers, nearest the centre first
-      let room = L.layers > 0 ? L.layers - L.cardSlot.size + countOutOfView(L) : capacityFor(l);
-      if (room <= 0) continue;
-      list.sort((a, b) => a.dist - b.dist);
-      // as many batches as the level will carry, the nearest cards in the first of them
-      const batch = imagesPerBatchFor(l);
-      for (let at = 0; at < list.length && spare > 0 && room > 0; at += batch) {
-        const take = Math.min(batch, room, list.length - at);
-        requestImages(l, list.slice(at, at + take).map((w) => w.index));
-        spare--;
-        room -= take;
+    pumpDecodes();
+    // Every level has one request on its way before any has a second, so neither the many small ones nor the slow
+    // large ones hold the rest up; and none is asked for more pictures than it has room for.
+    if (now >= quietUntil) {
+      const lists = wanted.map((list, l) => list.concat(spare[l]));
+      for (let round = 0; round < maxRequests; round++) {
+        for (let l = 0; l < levels.length && requests.size < maxRequests; l++) {
+          if (levels[l].requests !== round || round >= maxRequestsFor(l) || room[l] <= 0 || lists[l].length === 0) continue;
+          const batch = lists[l].splice(0, Math.min(imagesPerBatchFor(l), room[l]));
+          room[l] -= batch.length;
+          requestImages(l, batch, now);
+        }
       }
     }
-    if (outstanding || inFlight.size > 0 || namesInFlight || retries.size > 0) kick();
+    if (more || namesInFlight > 0) kick();
   }
 
-  function everyLayerInView(L: Level): boolean {
-    for (let s = 0; s < L.layers; s++) if (L.slotSeen[s] < scanStamp) return false;
-    return true;
-  }
-  /** the taken layers whose card is out of view: what a new picture could take over */
-  function countOutOfView(L: Level): number {
-    let n = 0;
-    for (let s = 0; s < L.layers; s++) if (L.slotCard[s] >= 0 && L.slotSeen[s] < scanStamp) n++;
-    return n;
-  }
-
-  /** puts a card on a level's list, unless it is on its way, waiting to be asked again, or already in the byte cache */
-  function want(index: number, level: number, dist: number, wanted: { index: number; dist: number }[][], now: number) {
-    const id = ids[index];
-    const k = key(id, level);
-    if (inFlight.has(k)) return;
-    const retry = retries.get(k);
-    if (retry !== undefined && retry.notBefore > now) return;
-    const info = images.get(id);
-    if (info === undefined) return;
-    const cached = byteCache.get(cacheKey(id, info.v, level));
-    if (cached !== undefined) {
-      // in hand: straight to the decoder, once (it is in flight while it decodes)
-      inFlight.add(k);
-      toDecode.push({ index, id, level, bytes: cached });
-      pumpDecodes();
-      return;
+  /** Stops the requests that are mostly for cards no longer in view, or no longer wanted at that level. */
+  function stopStale(now: number) {
+    for (const r of requests) {
+      if (now - r.sent < staleAfterMs) continue;
+      let wanted = 0;
+      const map = ensureIndexOf();
+      for (const id of r.left) {
+        const i = map.get(id);
+        if (i >= 0 && isVisible(i) && (wantOf[i] === r.level || bestHeld(i, 0) < 0)) wanted++;
+      }
+      if (wanted < r.left.size * staleShare) letGo(r);
     }
-    wanted[level].push({ index, dist });
+  }
+
+  function letGo(r: Asked) {
+    if (!requests.delete(r)) return;
+    for (const id of r.left) end(id, r.level);
+    levels[r.level].requests--;
+    r.stop.abort();
+  }
+
+  /** After a request that failed as a whole, the next ones wait a little; `ok` when the server answers again. */
+  function answered(ok: boolean) {
+    failures = ok ? 0 : failures + 1;
+    quietUntil = ok ? 0 : performance.now() + Math.min(retryMostMs, retryBaseMs * Math.pow(2, failures - 1));
   }
 
   /** what is known about a node, applied to a card of it */
-  function settle(index: number, id: number, _now: number) {
+  function settle(index: number, id: number) {
     if (images.has(id)) {
       state[index] = State.Image;
-      if (!shown.has(index)) setKind(index, CardKind.Image);
+      if (shownLevel[index] < 0) setKind(index, CardKind.Image);
     } else {
-      state[index] = State.None;
-      setKind(index, CardKind.Placeholder);
+      noPicture(index);
     }
   }
 
   function requestNames(list: number[]) {
-    namesInFlight = true;
-    const asked = list.slice();
+    namesInFlight++;
+    const asked = list;
     const map = ensureIndexOf();
     for (const id of asked) {
       const i = map.get(id);
@@ -604,7 +739,7 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
           release(); // a node was forgotten under this request; what it carries may be the old file
           return;
         }
-        const now = performance.now();
+        answered(true);
         const seen = new Set<number>();
         for (const card of answer.cards) {
           seen.add(card.id);
@@ -612,7 +747,7 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
           if (card.image) images.set(card.id, { p: card.image, v: card.version ?? "", w: card.width ?? 0, h: card.height ?? 0 });
           else images.delete(card.id);
           const i = map.get(card.id);
-          if (i >= 0) settle(i, card.id, now);
+          if (i >= 0) settle(i, card.id);
         }
         // a node the server did not answer for is gone: no name, no picture
         for (const id of asked) {
@@ -620,91 +755,81 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
           names.set(id, "");
           images.delete(id);
           const i = map.get(id);
-          if (i >= 0) settle(i, id, now);
+          if (i >= 0) settle(i, id);
         }
         field.invalidate();
       })
       .catch(() => {
         if (signal.aborted) return;
+        answered(false);
         release(); // asked again on a later pass
       })
       .finally(() => {
         if (signal.aborted) return;
-        namesInFlight = false;
-        kick();
+        namesInFlight--;
+        kick(soonMs);
       });
   }
 
-  function requestImages(level: number, indexes: number[]) {
-    const L = levels[level];
-    L.requests++;
+  function requestImages(level: number, indexes: number[], now: number) {
     const items: { id: number; p: string }[] = [];
-    for (const i of indexes) {
-      const id = ids[i];
-      const info = images.get(id);
-      if (info === undefined) continue;
-      inFlight.add(key(id, level));
-      items.push({ id, p: info.p });
-    }
-    if (items.length === 0) {
-      L.requests--;
-      return;
-    }
-    const signal = abort.signal;
+    for (const i of indexes) items.push({ id: ids[i], p: images.get(ids[i])!.p });
+    const r: Asked = { level, left: new Set(items.map((item) => item.id)), sent: now, stop: new AbortController() };
+    requests.add(r);
+    levels[level].requests++;
+    for (const item of items) begin(item.id, level);
     const asOf = epoch;
     const map = ensureIndexOf();
     source.cardImages(
-      imageLevels[level],
+      fetchedWidth(level),
       items,
       (id, status, bytes) => {
-        if (signal.aborted) return;
-        if (asOf !== epoch) return; // the finally clears what is in flight, and it is asked for again
+        if (!requests.has(r)) return; // let go of
+        if (asOf !== epoch) return; // what is left is cleared when it ends, and asked for again
+        answered(true);
+        r.left.delete(id);
+        end(id, level);
         const k = key(id, level);
-        inFlight.delete(k);
         const i = map.get(id);
         const info = images.get(id);
         if (status === 0) {
           retries.delete(k);
           if (info !== undefined) cacheBytes(cacheKey(id, info.v, level), bytes);
-          if (i >= 0 && visibleSet.has(i)) {
-            inFlight.add(k); // while it decodes
+          if (i >= 0 && isVisible(i)) {
+            begin(id, level); // while it decodes
             toDecode.push({ index: i, id, level, bytes });
             pumpDecodes();
           }
         } else if (status === 1) {
-          // still converting: asked again later, a little later each time, and given up on in the end
-          const r = retries.get(k) ?? { tries: 0, notBefore: 0 };
-          r.tries++;
-          r.notBefore = performance.now() + retryBaseMs * Math.pow(2, r.tries - 1);
-          retries.set(k, r);
-          if (r.tries > maxRetries) {
-            retries.delete(k);
-            giveUp(id, i);
-          }
+          putOff(k); // still converting
         } else {
-          giveUp(id, i);
+          // no picture of this size: the card keeps what it has, or is a card without one
+          refused.add(k);
+          if (i >= 0 && bestHeld(i, 0) < 0 && !levels.some((_, l) => inFlight.has(key(id, l)))) giveUp(id, i);
         }
       },
-      signal,
+      r.stop.signal,
     )
       .catch(() => {
-        // the request failed as a whole: what it carried is asked for again on a later pass
+        if (requests.has(r)) answered(false); // what it carried is asked for again on a later pass
       })
       .finally(() => {
-        if (signal.aborted) return;
-        for (const item of items) inFlight.delete(key(item.id, level));
-        L.requests--;
-        kick();
+        if (!requests.has(r)) return;
+        letGo(r);
+        kick(soonMs);
       });
   }
 
   /** a picture that will not come: the card shows the placeholder from here on */
   function giveUp(id: number, index: number) {
     images.delete(id);
-    if (index >= 0) {
-      state[index] = State.None;
-      setKind(index, CardKind.Placeholder);
-    }
+    noPicture(index);
+  }
+
+  function noPicture(index: number) {
+    state[index] = State.None;
+    assigned = false; // the layer it was to have goes to another
+    setKind(index, CardKind.Placeholder);
   }
 
   function cacheBytes(k: string, bytes: Uint8Array) {
@@ -805,6 +930,10 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
   function tileFrame(now: number) {
     if (!useTiles || !pictures) return;
     const wanted = wantedTiles(now);
+    // a tile of a view that has been left is not waited for
+    const keys = new Set(wanted.map(tileKey));
+    for (const [k, asked] of tilesAsked) if (!keys.has(k) && now - asked.sent >= staleAfterMs) endTile(k);
+    let wait = Infinity;
     for (const w of wanted) {
       const held = tiles.find((t) => t !== null && sameTile(t, w));
       if (held) {
@@ -814,15 +943,27 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
       const k = tileKey(w);
       if (inFlight.has(k)) continue;
       const retry = retries.get(k);
-      if (retry !== undefined && retry.notBefore > now) continue;
+      if (retry !== undefined && retry.notBefore > now) {
+        wait = Math.min(wait, retry.notBefore - now);
+        continue;
+      }
       const cached = byteCache.get(k);
       const region = tileRegions.get(k);
       if (cached !== undefined && region !== undefined) {
         inFlight.add(k);
         decodeTile(w, cached, region);
-      } else if (tilesInFlight < maxTileRequests) {
+      } else if (tilesAsked.size < maxTileRequests) {
         requestTile(w);
+      } else {
+        wait = Math.min(wait, staleAfterMs); // for one of them to end, or to be let go of
       }
+    }
+    // only a frame asks for tiles, and nothing else may be about to draw one
+    if (wait < Infinity && tileTimer === 0) {
+      tileTimer = window.setTimeout(() => {
+        tileTimer = 0;
+        field.invalidate();
+      }, wait);
     }
     uploadTilesReady(now);
     // tiles nobody has wanted for a while go, textures and all
@@ -837,48 +978,45 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
     const info = images.get(w.id);
     if (info === undefined) return;
     const k = tileKey(w);
-    tilesInFlight++;
+    const stop = new AbortController();
+    tilesAsked.set(k, { sent: performance.now(), stop });
     inFlight.add(k);
-    const signal = abort.signal;
+    const current = () => tilesAsked.get(k)?.stop === stop;
     const asOf = epoch;
     const n = 1 << w.p;
     source.cardImages(
       w.width,
       [{ id: w.id, p: info.p, tile: { x: w.i / n, y: w.j / n, size: 1 / n, width: w.width } }],
       (id, status, bytes, region) => {
-        if (signal.aborted || id !== w.id || asOf !== epoch) return;
-        inFlight.delete(k);
+        if (!current() || id !== w.id || asOf !== epoch) return;
         if (status === 0 && region !== null) {
           retries.delete(k);
           cacheBytes(k, bytes);
           tileRegions.set(k, region);
-          inFlight.add(k); // while it decodes
+          tilesAsked.delete(k); // and in flight while it decodes
           decodeTile(w, bytes, region);
         } else if (status === 1) {
-          const r = retries.get(k) ?? { tries: 0, notBefore: 0 };
-          r.tries++;
-          r.notBefore = performance.now() + retryBaseMs * Math.pow(2, r.tries - 1);
-          retries.set(k, r);
-          if (r.tries > maxRetries) {
-            retries.delete(k);
-            noTiles.add(id);
-          }
+          putOff(k);
         } else {
           noTiles.add(id); // no tile to be had for this picture; it keeps its largest level
         }
       },
-      signal,
+      stop.signal,
     )
       .catch(() => {
-        // asked again on a later pass
+        if (current()) putOff(k);
       })
       .finally(() => {
-        if (signal.aborted) return;
-        inFlight.delete(k);
-        tilesInFlight--;
-        kick();
-        field.invalidate();
+        if (current()) endTile(k);
+        if (!destroyed) field.invalidate();
       });
+  }
+
+  function endTile(k: string) {
+    const asked = tilesAsked.get(k);
+    tilesAsked.delete(k);
+    inFlight.delete(k);
+    asked?.stop.abort();
   }
 
   function decodeTile(w: TileWanted, bytes: Uint8Array, region: Float32Array) {
@@ -888,6 +1026,7 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
       .then((bitmap) => {
         if (signal.aborted || destroyed || asOf !== epoch) {
           bitmap.close();
+          if (!signal.aborted) inFlight.delete(tileKey(w));
           return;
         }
         tileReady.push({ want: w, bitmap, region });
@@ -945,51 +1084,60 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
   // ---- decoding and uploading ----
 
   function pumpDecodes() {
-    while (decoding < maxDecoding && toDecode.length > 0) {
+    while (toDecode.length > 0 && decoding < maxDecodingFor(toDecode[0].level)) {
       const job = toDecode.shift()!;
+      if (!isVisible(job.index)) {
+        end(job.id, job.level); // left the view while it waited; its bytes are kept
+        continue;
+      }
       decoding++;
       const signal = abort.signal;
       const asOf = epoch;
-      createImageBitmap(new Blob([job.bytes as BlobPart]), { premultiplyAlpha: "none", colorSpaceConversion: "default" })
+      const width = imageLevels[job.level];
+      const shrunk = width < leastFetchedWidth ? { resizeWidth: width, resizeHeight: Math.round(width * imageShare), resizeQuality: "medium" as const } : {};
+      createImageBitmap(new Blob([job.bytes as BlobPart]), { premultiplyAlpha: "none", colorSpaceConversion: "default", ...shrunk })
         .then((bitmap) => {
           if (signal.aborted || destroyed || asOf !== epoch) {
             bitmap.close();
+            if (!signal.aborted) end(job.id, job.level); // asked for again
             return;
           }
           ready.push({ index: job.index, id: job.id, level: job.level, bitmap });
           field.invalidate(); // the frame uploads it
         })
         .catch(() => {
-          // bytes that do not decode: dropped, and the card is left as it is
-          if (!signal.aborted) inFlight.delete(key(job.id, job.level));
+          // bytes that do not decode: not asked for again, and the card is left as it is
+          if (signal.aborted) return;
+          refused.add(key(job.id, job.level));
+          end(job.id, job.level);
         })
         .finally(() => {
           decoding--;
-          if (!signal.aborted) pumpDecodes();
+          pumpDecodes();
         });
     }
   }
 
   function uploadReady(now: number) {
     let budget = uploadTexelBudget;
-    let uploads = uploadsPerFrame;
-    while (ready.length > 0 && budget > 0 && uploads > 0) {
+    const until = performance.now() + Math.min(uploadMostMs, Math.max(uploadMs, (now - lastFrame) / 5));
+    lastFrame = now;
+    while (ready.length > 0 && budget > 0 && performance.now() < until) {
       const r = ready.shift()!;
-      inFlight.delete(key(r.id, r.level));
+      end(r.id, r.level);
       // meanwhile the card may have left the screen, changed, or been given the level another way
-      if (!visibleSet.has(r.index) || ids[r.index] !== r.id || levels[r.level].cardSlot.has(r.index) || state[r.index] !== State.Image) {
+      if (!isVisible(r.index) || ids[r.index] !== r.id || holds(r.level, r.index) || state[r.index] !== State.Image) {
         r.bitmap.close();
         continue;
       }
       const layer = allocate(r.level, r.index, now);
       if (layer < 0) {
-        r.bitmap.close(); // no room at this level while every layer is in view; the card keeps what it has
+        r.bitmap.close(); // no room at this level while every layer is needed; the card keeps what it has
         continue;
       }
       field.uploadImage(r.level, layer, r.bitmap);
       r.bitmap.close();
       budget -= imageLevels[r.level] * imageLevels[r.level] * imageShare;
-      uploads--;
       present(r.index, now);
     }
     if (ready.length > 0) field.invalidate(); // the rest next frame
@@ -1020,16 +1168,26 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
       tileRegions.delete(k);
       byteTotal -= bytes.byteLength;
     }
-    for (const k of [...retries.keys()]) if (k.startsWith(prefix)) retries.delete(k);
+    for (const k of [...retries.keys()]) if (typeof k === "string" && k.startsWith(prefix)) retries.delete(k);
+    levels.forEach((_, l) => {
+      retries.delete(key(nodeId, l));
+      refused.delete(key(nodeId, l));
+    });
     // bitmaps on their way in are of the file that has just been replaced
-    for (let k = toDecode.length - 1; k >= 0; k--) if (toDecode[k].id === nodeId) toDecode.splice(k, 1);
+    for (let k = toDecode.length - 1; k >= 0; k--) {
+      if (toDecode[k].id !== nodeId) continue;
+      end(nodeId, toDecode[k].level);
+      toDecode.splice(k, 1);
+    }
     for (let k = ready.length - 1; k >= 0; k--) {
       if (ready[k].id !== nodeId) continue;
+      end(nodeId, ready[k].level);
       ready[k].bitmap.close();
       ready.splice(k, 1);
     }
     for (let k = tileReady.length - 1; k >= 0; k--) {
       if (tileReady[k].want.id !== nodeId) continue;
+      inFlight.delete(tileKey(tileReady[k].want));
       tileReady[k].bitmap.close();
       tileReady.splice(k, 1);
     }
@@ -1044,15 +1202,13 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
     for (let i = 0; i < count; i++) {
       if (ids[i] !== nodeId) continue;
       for (const L of levels) {
-        const layer = L.cardSlot.get(i);
-        if (layer === undefined) continue;
-        L.cardSlot.delete(i);
+        const layer = L.placeOf[i] ?? -1;
+        if (layer < 0) continue;
+        L.placeOf[i] = -1;
         L.slotCard[layer] = -1;
-        L.slotSeen[layer] = 0;
         L.free.push(layer);
       }
-      shown.delete(i);
-      field.setCardImage(i, CardKind.Image, -1, -1, -1, -1, 0);
+      setKind(i, CardKind.Image);
       state[i] = State.Unknown;
     }
     field.invalidate();
@@ -1062,22 +1218,28 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
   function reset() {
     abort.abort();
     abort = new AbortController();
+    for (const r of [...requests]) letGo(r);
+    for (const k of [...tilesAsked.keys()]) endTile(k);
     inFlight.clear();
     retries.clear();
-    namesInFlight = false;
-    for (const L of levels) L.requests = 0;
+    namesInFlight = 0;
+    answered(true);
+    for (const L of levels) L.coming = 0;
     toDecode.length = 0;
     for (const r of ready) r.bitmap.close();
     ready.length = 0;
     for (const r of tileReady) r.bitmap.close();
     tileReady.length = 0;
-    tilesInFlight = 0;
     tiles.fill(null);
     field.setTiles([]);
-    shown.clear();
+    shownLevel.fill(-1);
+    shownFrom.fill(-1);
     freeAllLayers();
     visibleCount = 0;
-    visibleSet = new Set();
+    view++;
+    scanned = "";
+    assigned = false;
+    sightAt = -1;
     cells = null;
     indexOf = null;
   }
@@ -1093,6 +1255,7 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
       names.clear();
       images.clear();
       noTiles.clear();
+      refused.clear();
       byteCache.clear();
       tileRegions.clear();
       byteTotal = 0;
@@ -1103,10 +1266,15 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
       ids = nextIds;
       count = nextIds.length;
       state = new Uint8Array(count);
+      wantOf = new Uint8Array(count);
+      shownLevel = new Int8Array(count).fill(-1);
+      shownFrom = new Int8Array(count).fill(-1);
+      seenIn = new Uint32Array(count);
     },
     setLayout(next) {
       layout = next;
       cells = null;
+      scanned = "";
     },
     setPictures(on) {
       if (on === pictures) return;
@@ -1114,37 +1282,21 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
       // what was fetched is let go of either way: turned off there is nothing to hold it for, and
       // turned back on the cards in view ask again from where the camera now is
       reset();
-      kick();
+      state.fill(State.Unknown); // and a card without one is told so again, as the field has forgotten it
+      field.invalidate();
+    },
+    setPictureWidth(cssPx) {
+      pictureWidth = cssPx;
+      field.invalidate();
     },
     frame(now) {
       if (destroyed) return;
       if (count === 0 || layout === null) {
-        engaged = false;
         visibleCount = 0;
         return;
       }
-      const cam = field.cameraTarget();
-      const { dpr } = field.size();
-      const cardCss = cardFill * cam.zoom;
-      // Wide enough to be worth a picture - or few enough cards that the width was never the point:
-      // the threshold exists to keep a screen of a million from asking for a million pictures, and a
-      // small set has nothing to be kept from (see alwaysPicturesBelow). The field is told the same
-      // thing separately, through the width it draws them at.
-      engaged = count < alwaysPicturesBelow || cardCss >= detailCssPx * engageShare;
-      if (!engaged) {
-        visibleCount = 0;
-        visibleSet = new Set();
-        // pictures that arrived for a view since left: kept as bytes, not as layers
-        for (const r of ready) {
-          inFlight.delete(key(r.id, r.level));
-          r.bitmap.close();
-        }
-        ready.length = 0;
-        tileFrame(now);
-        return;
-      }
-      desired = levelFor(cardCss * dpr);
-      scan(now);
+      if (field.sight) readSight(field.sight());
+      else scan();
       uploadReady(now);
       tileFrame(now);
       if (now - lastSchedule >= scheduleEveryMs) schedule(now);
@@ -1160,6 +1312,7 @@ export function createCardMedia(field: FieldSurface, initialSource: CardSource, 
       destroyed = true;
       if (timer !== 0) window.clearTimeout(timer);
       timer = 0;
+      window.clearTimeout(tileTimer);
       reset();
     },
   };

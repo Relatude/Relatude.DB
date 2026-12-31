@@ -48,6 +48,7 @@ sealed class UIGraphQL(RelatudeDBServer server) {
                 key.Key = key.Key?.Trim() ?? "";
                 if (key.ReadAs != GraphQLApiKeyReader.User) key.UserId = null; // only a user key names a user
             }
+            if (def.ReadAs != GraphQLApiKeyReader.User) def.UserId = null;
             var issues = validate(c, def);
             var errors = issues.Where(i => i.IsError).Select(i => i.Message).ToList();
             if (errors.Count > 0) throw new Exception(string.Join(" ", errors));
@@ -136,8 +137,11 @@ sealed class UIGraphQL(RelatudeDBServer server) {
                 issues.Add(new GraphQLEndpointIssue { Severity = "error", Message = $"The url is inside the admin API root {root}." });
             }
         }
-        // a key that reads as a user needs the user: a request with it is turned away while the user is missing
+        // a key, or an endpoint without keys, that reads as a user needs the user: its requests are turned away while the user is missing
         if (c.IsOpen() && c.Store != null) {
+            if (!def.RequiresApiKey && def.ReadAs == GraphQLApiKeyReader.User && def.UserId is Guid reader && reader != Guid.Empty && !c.Store.Datastore.ExistsAndIsType(reader, NodeConstants.BaseUserId)) {
+                issues.Add(new GraphQLEndpointIssue { Severity = "error", Message = "The endpoint reads as a user who is not in the database." });
+            }
             foreach (var key in def.ApiKeys.Where(k => k.ReadAs == GraphQLApiKeyReader.User && k.UserId is Guid id && id != Guid.Empty)) {
                 if (!c.Store.Datastore.ExistsAndIsType(key.UserId!.Value, NodeConstants.BaseUserId)) {
                     var label = string.IsNullOrWhiteSpace(key.Name) ? "(unnamed)" : key.Name.Trim();
@@ -152,7 +156,7 @@ sealed class UIGraphQL(RelatudeDBServer server) {
     const int maxUsersListed = 100;
 
     /// <summary>
-    /// The users an API key can read as: every node of the engine's user type (and its subtypes), named as the admin UI
+    /// The users an API key, or an endpoint without keys, can read as: every node of the engine's user type (and its subtypes), named as the admin UI
     /// names nodes, whose name or id contains <paramref name="search"/>, sorted by name, the first ones only; and the
     /// users named in <paramref name="selected"/> whatever the search, so the keys' own users can always be shown.
     /// </summary>
@@ -228,7 +232,7 @@ sealed class UIGraphQL(RelatudeDBServer server) {
     sealed record EndpointSummary(Guid? Id, string Name, string File, string Source, string? Url, bool Enabled, string Mode, bool ExactNames, bool AllowMutations, bool Explorer, bool Facets, bool Introspection, bool ApiKey, int TypeCount, int ViewCount, string? Error);
 
     static IEnumerable<NodeTypeModel> exposableTypes(Datamodel dm, bool includeSystem)
-        => dm.NodeTypes.Values.Where(t => t.Id != NodeConstants.BaseNodeTypeId && !t.Hidden && !t.IsInnerNode && (includeSystem || t.Namespace != "Relatude.DB.Native.Models"));
+        => dm.NodeTypes.Values.Where(t => t.Id != NodeConstants.BaseNodeTypeId && !t.Hidden && !t.IsInnerNode && (includeSystem || !GraphQLEndpointDefinition.IsSystemType(t)));
 
     /// <summary>The datamodel as the editor shows it: every exposable type with its properties, by id.</summary>
     static object catalog(Datamodel dm) {
@@ -239,7 +243,7 @@ sealed class UIGraphQL(RelatudeDBServer server) {
                 name = t.CodeName,
                 fullName = t.FullName,
                 isInterface = t.IsInterface,
-                isSystem = t.Namespace == "Relatude.DB.Native.Models",
+                isSystem = GraphQLEndpointDefinition.IsSystemType(t),
                 parents = t.Parents,
                 properties = t.AllProperties.Values.Where(p => !p.Internal).OrderBy(p => p.CodeName, StringComparer.Ordinal).Select(p => new {
                     id = p.Id,

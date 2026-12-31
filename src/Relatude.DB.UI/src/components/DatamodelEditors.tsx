@@ -237,6 +237,9 @@ export function FieldEditor({ field, value, onChange, disabled, ctx, typeId, fal
         </span>
       );
       break;
+    case "userGroup":
+      control = <UserGroupField key={(typeId ?? "") + (subject?.id ?? "")} value={typeof current === "string" ? current : null} unsetLabel={frame?.unsetLabel ?? "Not set"} disabled={off} onChange={(v) => onChange(v ?? (field.optional ? null : emptyGuid))} />;
+      break;
     case "typeRef":
       control = (
         <select className="select" value={String(current ?? emptyGuid)} disabled={off} onChange={(e) => onChange(e.target.value)}>
@@ -371,6 +374,68 @@ export function FieldEditor({ field, value, onChange, disabled, ctx, typeId, fal
     <FieldFrame label={field.label} help={field.help} isDefault={isDefault || !!frame?.quiet} canReset={!off && !frame?.overridden && !frame?.quiet} onReset={() => onChange(undefined)} frame={frame}>
       {control}
     </FieldFrame>
+  );
+}
+
+// ---- user groups ----
+
+/** The groups every database has (NodeConstants.UserGroupEveryone and the two beside it), which no node stands for. */
+const builtInGroups = [
+  { id: "11111111-1111-1111-1111-111111111111", name: "Everyone", hint: "visitors who are not signed in too" },
+  { id: "22222222-2222-2222-2222-222222222222", name: "Members", hint: "every signed-in user" },
+  { id: "ffffffff-ffff-ffff-ffff-ffffffffffff", name: "Administrators", hint: "users of the type Admin" },
+];
+const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const builtInGroup = (value: unknown) => (typeof value === "string" ? builtInGroups.find((g) => g.id === value.toLowerCase()) : undefined);
+
+/** A user group's id, chosen by name where it is a built-in one, or typed for a group of the database's own. */
+function UserGroupField({ value, unsetLabel, disabled, onChange }: { value: string | null; unsetLabel: string; disabled: boolean; onChange: (value: string | null) => void }) {
+  const set = !!value && value !== emptyGuid;
+  const known = builtInGroup(value);
+  // "By id" was chosen and nothing typed yet; and what is typed, which is a value only once it is a whole id
+  const [byId, setById] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const typed = byId || (set && !known);
+  const shown = text ?? (set && !known ? value : "");
+  return (
+    <span className="dm-inline dm-group">
+      <select
+        className="select"
+        value={typed ? "id" : known?.id ?? ""}
+        disabled={disabled}
+        onChange={(e) => {
+          setText(null);
+          setById(e.target.value === "id");
+          if (e.target.value !== "id") onChange(e.target.value || null);
+        }}
+      >
+        <option value="">{unsetLabel}</option>
+        {builtInGroups.map((g) => (
+          <option key={g.id} value={g.id} title={g.hint}>
+            {g.name}
+          </option>
+        ))}
+        <option value="id">Another group, by its id</option>
+      </select>
+      {typed && (
+        <input
+          className={"text-input dm-guid" + (shown && !guidPattern.test(shown.trim()) ? " invalid" : "")}
+          type="text"
+          value={shown}
+          disabled={disabled}
+          autoFocus={byId}
+          spellCheck={false}
+          placeholder={emptyGuid}
+          title="The id of a user group's node"
+          onChange={(e) => {
+            setText(e.target.value);
+            const id = e.target.value.trim();
+            if (guidPattern.test(id)) onChange(id);
+          }}
+          onBlur={() => setText(null)}
+        />
+      )}
+    </span>
   );
 }
 
@@ -656,7 +721,8 @@ export function showValue(v: unknown): string {
   if (v === undefined || v === null) return "not set";
   if (v === true) return "yes";
   if (v === false) return "no";
-  if (typeof v === "string") return v === "" ? "empty" : '"' + v + '"';
+  if (v === emptyGuid) return "not set";
+  if (typeof v === "string") return v === "" ? "empty" : builtInGroup(v)?.name ?? '"' + v + '"';
   return String(v);
 }
 
@@ -788,14 +854,14 @@ function typeOverrides(ctx: EditorContext, type: NodeTypeJson, writable: boolean
           <>
             {marks.chip}
             {resolved.kind === "inherited" && resolved.typeId && <FromChip ctx={ctx} typeId={resolved.typeId} value={resolved.value} fromOverride={resolved.fromOverride} />}
-            {resolved.conflict && <ConflictChip ctx={ctx} ids={resolved.conflict} fallback="the database default applies" />}
+            {resolved.conflict && <ConflictChip ctx={ctx} ids={resolved.conflict} fallback={field.editor === "userGroup" ? "administrators alone have it" : "the database default applies"} />}
           </>
         ),
         reset: marks.reset,
         unsetLabel: bases
           ? bases.kind === "inherited" && bases.typeId
             ? "Inherit: " + (field.editor === "propertyRef" ? propertyName(ctx, bases.value) : showValue(bases.value)) + " from " + (ctx.model.NodeTypes[bases.typeId]?.CodeName ?? "?")
-            : field.editor === "propertyRef" ? undefined : "Database default"
+            : field.editor === "propertyRef" ? undefined : field.editor === "userGroup" ? "Not set: the collection's, else the database's" : "Database default"
           : undefined,
       },
     };

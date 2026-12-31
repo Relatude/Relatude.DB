@@ -38,9 +38,10 @@ public static class GraphQLEndpointValidator {
         if (def.MaxQueryDepth < 1) error("The maximum query depth must be at least 1.");
         if (def.MaxIncludeDepth < 0) error("The maximum relation depth cannot be negative.");
         checkApiKeys();
+        checkReader();
         if (def.EnableExplorer && !def.EnableIntrospection) warning("The explorer reads the schema through introspection, which is switched off: the page will say so and stay empty.");
         if (def.EnableFacetSearch && def.MaxFacetCards < 1) error("The facet search's maximum cards must be at least 1.");
-        if (def.AllowMutations && !def.RequiresApiKey) warning("Mutations are allowed without an API key: anyone who can reach the url can change data.");
+        if (def.AllowMutations && !def.RequiresApiKey) warning("Mutations are allowed without an API key: anyone who can reach the url can change what the endpoint's reader may edit.");
 
         if (def.Mode == GraphQLEndpointMode.Selected) {
             if (def.Types.Count == 0) warning("No types are selected, so the endpoint exposes nothing.");
@@ -87,6 +88,14 @@ public static class GraphQLEndpointValidator {
             }
         }
         return issues;
+
+        // who requests read as where the endpoint takes no key; with keys, each says it for itself
+        void checkReader() {
+            if (def.RequiresApiKey) return;
+            if (def.ReadAs == GraphQLApiKeyReader.User && (def.UserId is not Guid user || user == Guid.Empty)) error("The endpoint reads as a user, but names none.");
+            if (def.ReadAs == GraphQLApiKeyReader.Admin) warning("The endpoint takes no API key and reads as the master admin: anyone who can reach the url reads every published node of its types, whatever its read access"
+                + (def.AllowMutations ? ", and changes them." : "."));
+        }
 
         void checkApiKeys() {
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

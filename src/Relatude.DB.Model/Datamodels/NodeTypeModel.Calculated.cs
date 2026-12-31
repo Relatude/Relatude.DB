@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using System.Text.Json.Serialization;
 using Relatude.DB.Datamodels.Properties;
 namespace Relatude.DB.Datamodels {
     public partial class NodeTypeModel {
@@ -51,6 +52,19 @@ namespace Relatude.DB.Datamodels {
         public bool HasNoRevisions => ThisAndAllInheritedTypes.Values.Any(t => t.NoRevisions);
         /// <summary>Whether the type, or one it inherits from, says <see cref="HiddenInCms"/>. Valid once the model is initialized.</summary>
         public bool HasHiddenInCms => ThisAndAllInheritedTypes.Values.Any(t => t.HiddenInCms);
+        /// <summary>
+        /// The group that reads nodes of the type that name none themselves: <see cref="DefaultReadAccess"/>, else that of
+        /// the closest type it inherits from that names one, else unspecified. Valid once the model is initialized.
+        /// </summary>
+        [JsonIgnore] public Guid EffectiveReadAccess => firstOf(DefaultReadAccess, InheritedReadAccess);
+        /// <summary>As <see cref="EffectiveReadAccess"/>, for <see cref="DefaultEditViewAccess"/>.</summary>
+        [JsonIgnore] public Guid EffectiveEditViewAccess => firstOf(DefaultEditViewAccess, InheritedEditViewAccess);
+        /// <summary>As <see cref="EffectiveReadAccess"/>, for <see cref="DefaultEditAccess"/>.</summary>
+        [JsonIgnore] public Guid EffectiveEditAccess => firstOf(DefaultEditAccess, InheritedEditAccess);
+        /// <summary>As <see cref="EffectiveReadAccess"/>, for <see cref="DefaultPublishAccess"/>.</summary>
+        [JsonIgnore] public Guid EffectivePublishAccess => firstOf(DefaultPublishAccess, InheritedPublishAccess);
+        static Guid firstOf(Guid own, Guid inherited) => own != NodeConstants.UserGroupUnspecified ? own : inherited;
+        internal Guid InheritedReadAccess, InheritedEditViewAccess, InheritedEditAccess, InheritedPublishAccess;
         /// <summary>The type this one replaces where nodes are made (<see cref="ReplaceType"/>, resolved), Guid.Empty for none. Valid once the model is initialized.</summary>
         public Guid ReplacesTypeId;
         /// <summary>The type new nodes of this type are made as (<see cref="Datamodel.ReplacementOf"/>), Guid.Empty when it is not replaced. Valid once the model is initialized.</summary>

@@ -401,10 +401,8 @@ sealed class UICustomLogs {
     }
 
     /// <summary>
-    /// How one column's values are spread over a range, read from the entries themselves: what the
-    /// statistics cannot say. They keep a sum and an average per interval, and nothing about the
-    /// middle of the values or their tail - which is what a duration is usually asked about (the
-    /// slowest one in a hundred) - and nothing at all about a column that declares no statistics.
+    /// How one column's values are spread over a range, read from the entries themselves: exact, for
+    /// the entries a search matches alone, and for a column that declares no median or histogram.
     ///
     /// It costs what a search costs: the range is read, and every entry in it tested. So it stops
     /// after <see cref="AnalysePayload.MaxEntries"/> and says so, and the page asks for it with a

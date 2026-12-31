@@ -256,6 +256,7 @@ export type FieldEditor =
   | "tristate"
   | "choice"
   | "guid"
+  | "userGroup"
   | "typeRef"
   | "typeRefs"
   | "relationRef"

@@ -32,7 +32,8 @@ public static class GraphQLHttpHandler {
     /// <summary>
     /// Answers one request to the endpoint's url. <paramref name="queryContext"/> is who the request reads as, the facet
     /// search and the explorer's samples included. Null reads as the API key the request carries says
-    /// (<see cref="GraphQLApiKey.ReadAs"/>), else as an anonymous visitor; never as the store's default context, which for a
+    /// (<see cref="GraphQLApiKey.ReadAs"/>), or the endpoint where it takes no key
+    /// (<see cref="GraphQLEndpointDefinition.ReadAs"/>): an anonymous visitor unless set, and never the store's default context, which for a
     /// database the server opens is the master admin, who reads every node whatever its read access.
     /// </summary>
     public static async Task HandleAsync(HttpContext http, RelatudeGraphQL executor, QueryContext? queryContext) {
@@ -58,14 +59,14 @@ public static class GraphQLHttpHandler {
             });
             return;
         }
-        if (queryContext == null && usedKey != null) {
-            if (usedKey.ReadAs == GraphQLApiKeyReader.User && (usedKey.UserId is not Guid userId || !executor.Store.ExistsAndIsType(userId, NodeConstants.BaseUserId))) {
-                await writeErrors(http, StatusCodes.Status403Forbidden, "The API key reads as a user who is not in the database.");
+        if (queryContext == null) {
+            var (readAs, user) = usedKey != null ? (usedKey.ReadAs, usedKey.UserId) : (definition.ReadAs, definition.UserId);
+            if (readAs == GraphQLApiKeyReader.User && (user is not Guid userId || !executor.Store.ExistsAndIsType(userId, NodeConstants.BaseUserId))) {
+                await writeErrors(http, StatusCodes.Status403Forbidden, (usedKey != null ? "The API key" : "The endpoint") + " reads as a user who is not in the database.");
                 return;
             }
-            queryContext = usedKey.Context();
+            queryContext = GraphQLApiKey.ContextOf(readAs, user);
         }
-        queryContext ??= QueryContext.Anonymous;
         if (HttpMethods.IsOptions(http.Request.Method)) {
             http.Response.StatusCode = StatusCodes.Status204NoContent;
             http.Response.Headers.Allow = "GET, POST, OPTIONS";

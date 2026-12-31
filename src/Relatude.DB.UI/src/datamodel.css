@@ -1629,6 +1629,12 @@ button.dm-source-card {
   gap: 4px;
 }
 
+/* a user group: the select, and under it the id of a group of the database's own */
+.dm-inline.dm-group {
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .dm-field-help {
   font-size: 11.5px;
   color: var(--text-muted);

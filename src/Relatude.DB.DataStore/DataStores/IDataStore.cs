@@ -250,6 +250,18 @@ public interface IDataStore : IDisposable {
     /// cannot say.
     /// </summary>
     Guid[] GetCultureFallbackOrder(Guid collectionId = default) => [];
+    /// <summary>
+    /// Which of the nodes have one version alone, and its type and meta: from memory, so that a list of a million nodes
+    /// can be judged without reading them. Whoever may read them, so it is for administrators. Null from a store that
+    /// cannot say.
+    /// </summary>
+    SingleVersions? GetSingleVersions(IReadOnlyList<Guid> nodeIds, QueryContext? ctx = null) => null;
+    /// <summary>
+    /// What the index of a property has for nodes named by their numbers (<see cref="SingleVersions.Ids"/>), each once. It
+    /// holds published versions alone. For administrators. Null for a property with no such index: one that is not
+    /// indexed, a list, a relation.
+    /// </summary>
+    IndexedValues? GetIndexedValues(Guid propertyId, int[] ids, QueryContext? ctx = null) => null;
     /// <summary>Whether the store still holds the file this value names.</summary>
     Task<bool> FileExistsAsync(FileValue value);
     Task<bool> IsFileUploadedAndAvailableAsync(PropertyPath target, QueryContext? ctx = null);
@@ -374,7 +386,9 @@ public interface IDataStore : IDisposable {
     /// Finds strictly older versions of a node, newest first, read directly from the transaction
     /// log files on every call (nothing is cached). Every write of a node appends the full node to
     /// the log together with the position of its previous version, so history is followed by chain
-    /// rather than by scan — one read per version. The primary log covers the versions since the
+    /// rather than by scan — one read per write. A version is a save, listed at the time of it: the write an
+    /// indexing task makes after it, of the search text, the vector or the links indexed of the same values, is no
+    /// version of its own and does not count towards <paramref name="maxCount"/>. The primary log covers the versions since the
     /// last log rewrite; a secondary backup log survives rewrites and extends the reach. The
     /// current version is not included, deleted nodes are not supported, relations are not part of
     /// node data, and versions written in the pre-chain log format (before the file was created or

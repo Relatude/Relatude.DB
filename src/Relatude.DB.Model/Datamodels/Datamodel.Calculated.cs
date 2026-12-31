@@ -87,6 +87,7 @@ public partial class Datamodel {
             foreach (var t in NodeTypes.Values) findAllInherited(this, t, t.ThisAndAllInheritedTypes);
             foreach (var t in NodeTypes.Values) findAllDescendants(this, t);
             foreach (var t in NodeTypes.Values) findAllProperties(this, t);
+            resolveInheritedAccess();
             foreach (var t in NodeTypes.Values) {
                 foreach (var p in t.Properties.Values) {
                     var fullName = p.GetFullNameAnyType(t);
@@ -107,6 +108,7 @@ public partial class Datamodel {
             resolveFormerPropertyIds();
             identifyNameOfPropertyFromInheritance();
             initializeRelations();
+            noteWriteAccessOfRelationEnds();
 
             foreach (var r in Relations.Values) {
                 if (r.RelationClassType != null) {

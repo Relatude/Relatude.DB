@@ -389,79 +389,10 @@ a {
   transform: translate(-50%, -50%) scale(1);
 }
 
-/* the login screen's wordmark putting itself together (components/AnimatedLogo.tsx): the rings and lines come in
-   waves, go again, and the letters grow out of the rings */
+/* the login screen's wordmark as it appears (components/logoIntro.ts), which reaches outside its own box */
 .logo-anim {
   overflow: visible;
-}
-
-.logo-anim-ring,
-.logo-anim-fill {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.logo-anim-ring {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 0.34;
-  opacity: 0;
-  animation:
-    logo-grow 0.24s ease-out calc(var(--wave) * 0.18s) forwards,
-    logo-shrink 0.24s ease-in calc(1.56s + var(--wave) * 0.12s) forwards;
-}
-
-.logo-anim-lines {
-  animation: logo-out 0.3s ease-out 1.44s forwards;
-}
-
-.logo-anim-lines line {
-  stroke: currentColor;
-  stroke-width: 0.34;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: logo-draw 0.26s ease-in-out calc(0.16s + var(--wave) * 0.18s) forwards;
-}
-
-.logo-anim-fill {
-  fill: currentColor;
-  opacity: 0;
-  animation: logo-grow 0.6s ease-in-out calc(1.56s + var(--wave) * 0.12s) forwards;
-}
-
-@keyframes logo-grow {
-  from {
-    opacity: 1;
-    transform: scale(0.01);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes logo-shrink {
-  from {
-    opacity: 1;
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(0.01);
-  }
-}
-
-@keyframes logo-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes logo-out {
-  to {
-    opacity: 0;
-  }
+  cursor: pointer;
 }
 
 /* the active section, in the same voice as the old page head: muted scope kicker over the title */
@@ -2132,8 +2063,7 @@ a {
   padding: 32px;
 }
 
-/* one height for both logos - the drawn-in intro and the still one shown when the intro played
-   within the hour (Login.tsx) - so the form sits in the same place either way */
+/* with room for the logo's animation around it (components/logoIntro.ts) */
 .login-logo {
   display: flex;
   align-items: center;
@@ -2163,12 +2093,6 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .login-card > *:not(.login-logo) {
     animation: none;
-  }
-
-  /* every animation in the intro runs under 6s and holds its end state, so a delay well past that
-     lands them all on their final frame with no motion */
-  .login-logo * {
-    animation-delay: -10s !important;
   }
 }
 

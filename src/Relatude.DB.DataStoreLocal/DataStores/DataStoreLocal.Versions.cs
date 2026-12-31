@@ -9,6 +9,8 @@ namespace Relatude.DB.DataStores;
 // by following the chain backwards — one read per version — instead of scanning the log. The
 // primary log holds the versions since the last log rewrite; the secondary backup log survives
 // rewrites and extends the reach. Versions are read straight from the log files and never cached.
+// A version is a save: the write an indexing task makes after it, of the search text, the vector or the
+// links of the same values, is none of its own (contentOf).
 public sealed partial class DataStoreLocal : IDataStore {
     public NodeVersionData[] FindOlderVersions(Guid nodeId, int maxCount = 100, QueryContext? ctx = null) {
         validateDatabaseState();
@@ -18,28 +20,25 @@ public sealed partial class DataStoreLocal : IDataStore {
         try {
             validateDatabaseState();
             if (!_guids.TryGetId(nodeId, out var id)) return []; // unknown or deleted nodes have no reachable chain head
-            if (!_nodes.TryGetSegment(id, out var currentSegment)) return [];
-            var records = _wal.CollectOlderVersions(id, nodeId, currentSegment, maxCount);
+            if (!_nodes.TryGetSegment(id, out var currentSegment) || !_nodes.TryGet(id, out var inMemory, out _)) return [];
+            // read back as the log's records are: deserializing materializes datamodel defaults, so the
+            // node in memory, or the stored bytes, would differ from a record of the same content
+            using var ms = new MemoryStream();
+            ToBytes.NodeData(inMemory, Datamodel, ms);
+            ms.Position = 0;
+            var current = FromBytes.NodeData(Datamodel, ms, null);
+            var currentContent = contentOf(current);
+            var records = _wal.CollectOlderVersions(id, nodeId, currentSegment, maxCount, currentContent, contentOf);
             var ordered = records.OrderByDescending(r => r.Timestamp).ToList();
-            // a log rewrite re-writes the then-current version under a fresh timestamp while the
-            // secondary log keeps the original record; identical adjacent versions carry no
-            // information, so collapse them to the oldest. Compared through one re-serialization,
-            // never on stored bytes: deserializing materializes datamodel defaults, so stored bytes
-            // differ between a record and its rewrite even when the content is identical:
-            if (ordered.Count > 1) {
-                var normalized = ordered.Select(r => {
-                    var ms = new MemoryStream();
-                    ToBytes.NodeData(r.Node, Datamodel, ms);
-                    return ms.ToArray();
-                }).ToList();
-                for (var i = ordered.Count - 2; i >= 0; i--) {
-                    if (normalized[i].AsSpan().SequenceEqual(normalized[i + 1])) {
-                        ordered.RemoveAt(i);
-                        normalized.RemoveAt(i);
-                    }
-                }
+            // several writes can hold the same content: a save and the indexing after it, or the copy a log
+            // rewrite makes under a fresh timestamp of a version the secondary log has the original of. The
+            // oldest, the save itself, stands for them; those with the content of the node as it is now are the
+            // current version, not an older one:
+            for (var i = ordered.Count - 2; i >= 0; i--) {
+                if (ordered[i].Content.AsSpan().SequenceEqual(ordered[i + 1].Content)) ordered.RemoveAt(i);
             }
-            if (selectedRevision(id, nodeId, ctx) is { } picked) return versionsOfRevision(picked, ordered, maxCount);
+            if (ordered.Count > 0 && ordered[0].Content.AsSpan().SequenceEqual(currentContent)) ordered.RemoveAt(0);
+            if (selectedRevision(current, nodeId, ctx) is { } picked) return versionsOfRevision(picked, ordered, maxCount);
             return ordered.Take(maxCount).Select(r => new NodeVersionData {
                 Source = r.Source,
                 Timestamp = r.Timestamp,
@@ -50,9 +49,23 @@ public sealed partial class DataStoreLocal : IDataStore {
         }
     }
 
-    NodeDataRevision? selectedRevision(int id, Guid nodeId, QueryContext? ctx) {
-        if (ctx?.SelectedRevisions is not { } selected) return null;
-        if (!_nodes.TryGet(id, out var current, out _) || current is not NodeDataRevisions revs) return null;
+    // what a write of a node holds that someone wrote: everything but what the engine indexes of it
+    // (NodeConstants.IsIndexProperty), in an order of its own, as one node may hold its values in another than the next
+    byte[] contentOf(INodeData node) {
+        using var ms = new MemoryStream();
+        if (node is NodeDataRevisions revs) foreach (var r in revs.Revisions) write(r);
+        else write(node);
+        return ms.ToArray();
+        void write(INodeData version) {
+            var values = new Properties<object>(version.ValueCount);
+            foreach (var v in version.Values.Where(v => !NodeConstants.IsIndexProperty(v.PropertyId)).OrderBy(v => v.PropertyId)) values.Add(v.PropertyId, v.Value);
+            ms.Write((version is NodeDataRevision r ? r.RevisionId : Guid.Empty).ToByteArray());
+            ToBytes.NodeData(new NodeData(version.Id, version.__Id, version.NodeType, version.CreatedUtc, version.ChangedUtc, values, version.Meta), Datamodel, ms);
+        }
+    }
+
+    static NodeDataRevision? selectedRevision(INodeData current, Guid nodeId, QueryContext? ctx) {
+        if (ctx?.SelectedRevisions is not { } selected || current is not NodeDataRevisions revs) return null;
         foreach (var s in selected) {
             if (s.NodeId != nodeId) continue;
             var r = revs.Revisions.FirstOrDefault(r => r.RevisionKey == s.RevisionId);
@@ -67,12 +80,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         var revisionId = current.RevisionId;
         var first = ordered.Select(r => r.Node).LastOrDefault(n => n is NodeDataRevisions) as NodeDataRevisions;
         var plainIsIt = first is { Revisions.Length: 1 } && first.Revisions[0].RevisionId == revisionId;
-        byte[] bytesOf(INodeDataExternal node) {
-            var ms = new MemoryStream();
-            ToBytes.NodeData(node is NodeDataRevision rev ? new NodeDataRevisions(rev.Id, rev.__Id, rev.NodeType, [rev]) : (INodeData)node, Datamodel, ms);
-            return ms.ToArray();
-        }
-        var newer = bytesOf(current);
+        var newer = contentOf(current);
         var result = new List<(NodeVersionRecord record, INodeDataExternal node, byte[] bytes)>();
         foreach (var r in ordered) {
             INodeDataExternal? node = r.Node switch {
@@ -81,7 +89,7 @@ public sealed partial class DataStoreLocal : IDataStore {
                 _ => null,
             };
             if (node == null) continue;
-            var bytes = bytesOf(node);
+            var bytes = contentOf(node);
             if (result.Count == 0 && bytes.AsSpan().SequenceEqual(newer)) continue;
             if (result.Count > 0 && result[^1].bytes.AsSpan().SequenceEqual(bytes)) result[^1] = (r, node, bytes);
             else result.Add((r, node, bytes));

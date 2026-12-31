@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { IconCloudLock, IconMoon, IconSun } from "@tabler/icons-react";
-import { AnimatedLogo, claimLogoIntro } from "./AnimatedLogo";
-import { Logo } from "./Logo";
+import { AnimatedLogo } from "./AnimatedLogo";
 import { beginLicenseLogin, licenseLoginOptions, login, masterLoginOptions, type MasterLoginOptions } from "../server/auth";
 import type { Theme } from "../theme";
 
@@ -65,8 +64,6 @@ export function Login({ onLoggedIn, theme, onToggleTheme }: LoginProps) {
   const [licenseLogin, setLicenseLogin] = useState<boolean | null>(null);
   // on the way out to Relatude Services: the screen fades before the page goes
   const [leaving, setLeaving] = useState(false);
-  // the drawn-in intro at most once an hour; otherwise the still logo
-  const [intro] = useState(claimLogoIntro);
   useEffect(() => {
     masterLoginOptions()
       .then(setMaster)
@@ -128,7 +125,7 @@ export function Login({ onLoggedIn, theme, onToggleTheme }: LoginProps) {
         {theme === "dark" ? <IconSun size={18} stroke={1.8} /> : <IconMoon size={18} stroke={1.8} />}
       </button>
       <form className="login-card" onSubmit={submit}>
-        <div className="login-logo">{intro ? <AnimatedLogo height={28} /> : <Logo height={28} />}</div>
+        <div className="login-logo"><AnimatedLogo height={28} /></div>
         {error && <div className="login-error">{error}</div>}
         {master && licenseLogin !== null && (
           <>

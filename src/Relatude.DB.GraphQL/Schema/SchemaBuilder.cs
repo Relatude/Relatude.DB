@@ -104,7 +104,7 @@ internal sealed class SchemaBuilder {
     bool isExposable(NodeTypeModel t, bool explicitSelection) {
         if (t.Id == NodeConstants.BaseNodeTypeId) return false;
         if (t.Hidden || t.IsInnerNode) return false;
-        if (!explicitSelection && !_def.IncludeSystemTypes && t.Namespace == "Relatude.DB.Native.Models") return false;
+        if (!explicitSelection && !_def.IncludeSystemTypes && GraphQLEndpointDefinition.IsSystemType(t)) return false;
         return _options.TypeFilter?.Invoke(t) ?? true;
     }
 

@@ -556,7 +556,7 @@ public static class ExplorerGuide {
         // filters and orderings on indexed properties answer at once, on any size of database
         if (r.Filter?.InputFields.Any(indexed) == true) s += 3;
         if (r.OrderBy != null) s += 1;
-        if (r.NodeType.Namespace == "Relatude.DB.Native.Models") s -= 10;
+        if (GraphQLEndpointDefinition.IsSystemType(r.NodeType)) s -= 10;
         return s;
     }
 

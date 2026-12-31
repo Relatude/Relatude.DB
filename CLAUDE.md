@@ -85,13 +85,46 @@ Tests for the server's convention, folder names and generated classes are in the
 - **Presentation-like.** The type's own (`OverrideScope.ThisType`), overridable (empty text for none), out of the
   state checksum, the datamodel editor's *Replaces type* under *Editing*, written by `ModelGen`.
 
+## Users are the administrators' (`ISystemUser`, inherited type access)
+
+`ISystemUser` names the administrators for reading, edit view, editing and publishing, in code (28 Dec 2026, as the owner
+asked: until then users were everyone's to read, held back only by having no page). Facts that shape the code (tests:
+`UserAccessTests`, `GraphQLReadAccessTests` in the CMS repository's `Relatude.DB.Tests`):
+
+- **A type's access defaults are inherited** (`Datamodel.resolveInheritedAccess`), or a site's `IWebUser` would not have
+  them: the closest base type with one wins, and where bases disagree it is the administrators, with a notice. Ask
+  `NodeTypeModel.EffectiveReadAccess` and the like, never `DefaultReadAccess`, which is the type's own alone.
+- **Code that makes or reads users needs an administrator's store**: a server's own, `RelatudeRequest.AdminDB`, or
+  `db.Context.Admin().Create()`. A store made by hand writes as anonymous and is refused. `RelatudeRequest.User` reads
+  the visitor's own node that way. Groups and cultures are still everyone's to read.
+- **A user with no `UserType` is anonymous**, whoever signed in, so it is no member either.
+- **A GraphQL endpoint without keys** runs as its own `ReadAs` and `UserId`, anonymous when nothing is said; with keys
+  each key says. Mutations write as the same reader (`GraphQLEndpointServer.OptionsFor`), through the `NodeStore` so
+  plugins see them; only the admin UI's *Try it* and *Explorer* tabs run as the master admin. A whole-datamodel endpoint leaves out users,
+  groups and cultures and an application's own kinds of them (`GraphQLEndpointDefinition.IsSystemType`) unless it
+  includes the system types; a kind of collection stays in, as a website's home page is one.
+
+## Who may link (`RelationModel.WriteAccess`)
+
+A link takes edit access to one of its two nodes, and the relation's own group where it names one,
+`[Relation(WriteAccess = "…")]` (31 Dec 2026, as the owner chose; tests: `RelationWriteAccessTests` in the CMS
+repository's `Relatude.DB.Tests`). Facts that shape the code:
+
+- **`UsersToGroups` and `GroupsToGroups` are the administrators'**: with the one-node rule alone, a user who may edit
+  their own node could put themselves in any group. So code that sets memberships needs an administrator's store.
+- **On the relation, never on its ends**, as a link is written from either end or neither. `WriteAccess` on a relation
+  property is not checked: it is a notice (`OverrideNotices`), and the datamodel editor does not offer it there.
+- **A link that goes with a deleted node** does not take the group; one of a node made in the transaction does.
+- Out of the state checksum, so it rebuilds nothing, and not overridable per database, as no relation setting is.
+- The CMS's `GuardSites` stays: a site's administrators differ from site to site, which one fixed group cannot say.
+
 ## Access by collection (`NativeModelStore`, `NodeIds.cs`, `DataStoreLocal.WriteAccess.cs`)
 
 A collection names default groups for the nodes in it (20 Dec 2026, for the CMS's sites, as the owner chose over
 groups stamped on every node). Facts that shape the code (tests: `CollectionAccessTests` in the CMS repository's
 `Relatude.DB.Tests`):
 
-- **The order.** A right is the node's own group, else its type's default (`[Node(DefaultEditAccess = "…")]`,
+- **The order.** A right is the node's own group, else its type's default, inherited (`[Node(DefaultEditAccess = "…")]`,
   `NodeAttribute`'s four strings, `BuildUtils.groupOf`), else its collection's (`ISystemCollection.DefaultReadAccess`,
   `DefaultEditViewAccess`, `DefaultEditAccess`, `DefaultPublishAccess`, Guids marked `UserGroup` with the
   administrators' `WriteAccess`; property ids in `NodeConstants`), else the database's. Reads: `NodeTypesByIds.MayRead`
@@ -143,6 +176,18 @@ CMS repository's `Relatude.DB.Tests`):
 - **Measured** (Release, 40 million calls): the lookup by the order made in 3.4 ns, the fallback lookup 3.8 ns with
   no collection order and 7.2 ns for a collection with its own; a read by id that falls back 282 ns, with the lookup
   called once a published version. Only reads that fall back call it.
+
+## Versions in the bin (`RevisionType.Binned`)
+
+A version thrown away while its node stays (31 Dec 2026, for the drafts of a project discarded in the CMS). It is read
+only by a context with `Deleted()`, as a node marked deleted is (tests: `RevisionCultureTests` in the CMS repository's
+`Relatude.DB.Tests`). Facts that shape the code:
+
+- **Two places keep to it together**: `isMetaRelevantForContext`, which makes the id sets, and `TryPickBestOuter`, which
+  picks the version. With one of them alone a query finds a node it has no version of to show, and throws.
+- `GetRevisions` answers every version, those in the bin too.
+- **Measured** with CoreBenchmarks' `versions.*` and `get.id*`, old and new engine in turn: no difference beyond that
+  between two copies of the same build.
 
 ## Relatude.DB.Web (`src/Relatude.DB.Web/`)
 
@@ -438,6 +483,18 @@ content lists draw theirs with it too, by an alias to this repository). Facts th
   `layouts.ts` and `cardImages.ts` are its own; keep imports from the rest of the admin UI out of all of them.
 - **Flat to 3D is one movement** up to 250,000 blocks, the flat picture taking over once the camera is straight above.
 - **Its two users are both looked at after a change**: the admin UI's visual pivot, and *Chart* in a content list of the CMS.
+- **The pictures on the blocks** (`cardMedia.ts`; 28 Dec 2026, as they stopped loading until the camera moved again; `test/cardMedia.test.ts`
+  in Relatude.CMS.UI). In 3D the loader asks the renderer what the camera sees (`FieldSurface.sight`): the block ids drawn small off screen
+  and read back without waiting. Never work it out from the layout there: blocks hide one another and each has a width of its own, which is
+  also what the shader shows a picture by (`vDetail`), not the zoom at the point in focus. A look follows every change of view.
+- **Nothing may wait for the next movement.** Whatever is still to come keeps `kick` going; what is put off has an end of 4 s; a request
+  for a view that was left is stopped, and at most four are on their way, as a browser has six connections. A sharp level has few layers:
+  who gets one is settled by `assign`, and the rest get the level below.
+- **How wide a block is before it shows its picture** is the user's (`setPictureWidth`, 5 to 200 css px on a log scale, 25 usual), by a slider in both views that
+  is there only where it does something: pictures on, and `alwaysPicturesBelow` (5,000) blocks or more, as fewer show them at any size. A low
+  limit is tens of thousands of pictures on a screen, so the small ones share texture layers (`levelTextures.ts`, both renderers' storage), a
+  level grows as it is needed, and the 16 px ones are the server's 64 px shrunk in the browser. What `cardMedia.ts` does a frame or a pass is
+  done for all of those: flat arrays by card, no map, set or text key.
 - **What the engine was given for it**: `Buckets()` cuts dates by calendar step and numbers at given places with the pivot's own code
   (`GroupBuckets.cs`), `IdTerminals` answers changed and created times, `WherePublishedIn("*", …)` and its `orNone`.
 - **A min or max of an index** is found again when the last node with the lowest or highest value goes (`ValueIndex`); it was kept before,
@@ -456,16 +513,33 @@ Facts that shape the code:
   Written through under the store's write lock, dropped at a rollback, a reset and when it cannot hold a value. Its bytes
   come out of the page cache (`TryReserveForColumns`, a third of the budget at most), so the engine keeps to its budget.
   `HasFastPointLookup` is true while there is one: ask `ColumnFor` first where a loop is to come.
+- **A property few nodes have is counted from a compact column** (`CompactNumbers`: a bit a node, and two bytes only for
+  those that have a value; 29 Dec 2026), as a shop has fifty of them. A set of ids for each value was slower, as testing a
+  few nodes on hundreds of large sets misses the processor's cache, and an ordinary column for each took 120 MB more for a
+  million nodes. Of a property most nodes have, the set of each value does as well as the column.
+- **A count is kept under the bounds or value as they are**, never under `GetCacheKey`, which reads the index's tree
+  several times for a bound no node has: that took longer than the counting.
 - **An `OrderBy` is not made until something needs it.** `NodeCollectionData` keeps the orders asked for (`_orders`) and
   `Page` and `Take` pick their rows by `SortKeys.First`, a number an id. Every other use goes through `_ids`, which makes
   them. Equal values stay in the order of the set, as a stable sort leaves them; an id with no value is last.
 - **An `IdSet` has an order and a lookup form.** `Bits` is a set that enumerates ascending; `LookupBits` is the bits of
   any set, for counting and testing alone. A list keeps its order (a relation's is the editor's), and an intersection
   has the order of the smaller set, so do not make bits of a result that had an order. An ascending list becomes bits.
+- **All uncachable sets have the same `StateId`**, `long.MaxValue`. Nothing may be remembered by a state id, nor two sets
+  taken for the same by it, without a test for that one (`SetCacheKey.NotCachable`, `Definition.GetFacetPropertiesForSet`,
+  `EvaluateFacetsAndFilter`), or one result gets another's facets. It shows with `SetCacheSizeGb` 0, so test with that too.
 - **Text search matches first and scores after.** The words' documents are combined as bits, and only documents in the
   result and the query's base set are scored (`SearchForRankedHitData(…, within, …)`). `SimilarTerms` finds near words by
-  passing over every term that begins with letters already too far off.
-- **Measure in Release.** A Debug build works out every cached set again to check it (`SetRegister.createOrLookup`).
+  passing over every term that begins with letters already too far off. It reads the blocks as they are stored, not through
+  the cache, and what it found is kept, as a search with no match is asked again with the same words.
+- **Values of very many nodes without reading them** (`DataStoreLocal.ManyNodes.cs`, `ManyNodesTests`): `IDataStore.GetSingleVersions` answers the
+  type and meta of each node that has one version, and none for the others; `GetIndexedValues` a property's indexed values of many
+  ids at once, each different value once. For an administrator's context alone, as they test no read access: whoever
+  asks filters first. Default methods answer null, as a remote store does: read the nodes then. An index holds what
+  readers read, so a value from it is right only for a node with one published version. The CMS's gridviews are made of them.
+- **Measure in Release**, as a Debug build works out every cached set again to check it (`SetRegister.createOrLookup`), and
+  with `DOTNET_TieredCompilation=0` when a run is some seconds: code not yet optimized once hid which of two versions was
+  the quicker.
 
 ## Opening while another process holds the files
 
@@ -653,6 +727,25 @@ that shape the code:
   `CmsUsageReport`): change both together. It keeps each beat as an entry of its license log `license-usage`,
   which the backoffice's Usage page reads. A column added later goes in its `UsageColumnsAddedLater` too, which
   `LicenseLog.AddLaterColumns` adds to a log made before it, as its service logs are otherwise only created when missing.
+
+## Median and histogram in logs (`Logging/Statistics/StatisticsDistribution.cs`)
+
+Two statistics for number columns, `Median` and `Histogram` (31 Dec 2026, as the user asked, about 1% close; the manual's
+§32.3; tests: `LogDistributionTests` in the CMS repository's `Relatude.DB.Tests`). Facts that shape the code:
+
+- **One state for both.** They are kept under one key (`Log.getStatisticsFileKey`'s "Distribution"), so a column with both counts
+  once and either answers for the other. Adding the one to the other builds nothing and loses nothing.
+- **The bucket is the top of the number's own bits** (`ValueBuckets`: the exponent and six bits of the mantissa), a shift and no
+  logarithm. Its middle is at most 1/128 off, and keys sort as numbers do. Whole number columns take the middle of the whole
+  numbers in a bucket, so they are exact below 128. Changing the buckets needs a new `formatVersion`.
+- **Counted in sorted arrays, kept as bytes** once an interval is over (`Condense`): 0.5 MB in place of 2 for a busy column.
+  Measured on the slow cores: about 30 ns to count a value, half a microsecond more for a whole entry.
+- **`Histogram.Bars`** makes the bars from how many values are below each edge, never by putting whole buckets in bars, or bars
+  about as wide as a bucket come out jagged. Growing bars take the standard series of preferred numbers (`_steps`), each step
+  about a quarter wider than the last: with 1, 1.2, 1.5, 2… the wider ones looked like peaks.
+- **`CustomLogs.Update(…, rebuildStatistics: true)` builds only the statistics that start empty** (`newStatistics`, by key). It built
+  all of them again before, from the entries alone, which are kept for a shorter time than the statistics are.
+  `LogStore.RebuildStatistics` still starts all of them over.
 
 ## The link index (`DataStoreLocal.Links.cs`, `LinkExtractor`)
 

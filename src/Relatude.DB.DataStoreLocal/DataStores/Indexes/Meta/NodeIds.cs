@@ -7,6 +7,7 @@ using Relatude.DB.DataStores.Stores;
 using Relatude.DB.DataStores.Transactions;
 using Relatude.DB.IO;
 using Relatude.DB.Native;
+using System.Collections.Frozen;
 namespace Relatude.DB.DataStores.Indexes.Meta;
 
 // Could consider using short instead of uint for the ID of metas, to save memory.
@@ -191,6 +192,7 @@ class nodeMetasByNodeId {
         metaId = default;
         return false;
     }
+    public bool TryGetOnlyMetaId(int nodeId, out uint metaId) => _single.TryGetValue(nodeId, out metaId);
     public void Add(int nodeId, uint metaId) {
         // Console.WriteLine("Adding metaId " + metaId + " to nodeId " + nodeId);
         if (_single.TryGetValue(nodeId, out var existingMetaId)) {
@@ -276,14 +278,17 @@ internal class NodeTypesByIds {
     readonly NativeModelStore _nativeModelStore;
     readonly SettingsLocal _settings;
     readonly Dictionary<Guid, Guid[]> _embeddedPropertiesByType; // only the types that have any
-    readonly bool _typesNameReadAccess, _typesNameEditViewAccess;
+    // the default groups of the types that name one, themselves or by a type they inherit from: few, users above all
+    readonly FrozenDictionary<Guid, Guid> _readGroupByType, _editViewGroupByType;
     internal NodeTypesByIds(Definition definition, NativeModelStore nativeModelStore, SettingsLocal settings) {
         _definition = definition;
         _cachedNodeIdsByCtx = new(1000); // TODO: Make this configurable
         _nativeModelStore = nativeModelStore;
         _settings = settings;
-        _typesNameReadAccess = definition.NodeTypes.Values.Any(t => t.Model.DefaultReadAccess != NodeConstants.UserGroupUnspecified);
-        _typesNameEditViewAccess = definition.NodeTypes.Values.Any(t => t.Model.DefaultEditViewAccess != NodeConstants.UserGroupUnspecified);
+        _readGroupByType = groupsNamed(t => t.EffectiveReadAccess);
+        _editViewGroupByType = groupsNamed(t => t.EffectiveEditViewAccess);
+        FrozenDictionary<Guid, Guid> groupsNamed(Func<NodeTypeModel, Guid> get) => definition.NodeTypes
+            .Where(kv => get(kv.Value.Model) != NodeConstants.UserGroupUnspecified).ToFrozenDictionary(kv => kv.Key, kv => get(kv.Value.Model));
         _embeddedPropertiesByType = definition.NodeTypes
             .Select(kv => (typeId: kv.Key, propertyIds: kv.Value.AllProperties.Values.Where(p => p.PropertyType == PropertyType.Embedded).Select(p => p.Id).ToArray()))
             .Where(t => t.propertyIds.Length > 0)
@@ -340,7 +345,10 @@ internal class NodeTypesByIds {
 
         // A revision that is not published - a draft, an archived one - is read in edit view only, or the reader would
         // find a node it has no revision of to show (PickBestOuter):
-        if (!ctx.IncludeUnpublished && meta.RevisionType != RevisionType.Published) return false;
+        // One in the bin only where deleted content is read, as a node marked deleted:
+        if (!ctx.IncludeUnpublished) {
+            if (meta.RevisionType != RevisionType.Published) return false;
+        } else if (!ctx.IncludeDeleted && meta.RevisionType == RevisionType.Binned) return false;
 
         // Culture:
         if (ctx.OnlyWithCulture && meta.CultureId == Guid.Empty) return false;
@@ -375,15 +383,12 @@ internal class NodeTypesByIds {
     /// </summary>
     internal bool MayRead(IInnerNodeMeta meta, Guid typeId, QueryContextKey ctx) {
         if (ctx.UserType == SystemUserType.Admin) return true; // in every group: nothing is looked up
-        NodeTypeModel? typeDef = null;
         // the collection is looked up only where some collection names a group, as in most databases none does
         var collections = _nativeModelStore.CollectionAccess;
         CollectionAccess? collection = null;
         var readGroup = meta.ReadAccess;
         if (readGroup == NodeConstants.UserGroupUnspecified) {
-            // the type is looked up only where some type names a default, as most datamodels have none
-            if (_typesNameReadAccess) typeDef = _definition.NodeTypes[typeId].Model;
-            var fromType = typeDef?.DefaultReadAccess ?? NodeConstants.UserGroupUnspecified;
+            if (!_readGroupByType.TryGetValue(typeId, out var fromType)) fromType = NodeConstants.UserGroupUnspecified;
             if (collections != null && fromType == NodeConstants.UserGroupUnspecified && collections.TryGet(meta.CollectionId, out collection)) fromType = collection.Read;
             readGroup = FindUserGroup(readGroup, fromType, _settings.DefaultReadAccess);
         }
@@ -391,20 +396,42 @@ internal class NodeTypesByIds {
         if (!ctx.EditView) return true;
         var editViewGroup = meta.EditViewAccess;
         if (editViewGroup == NodeConstants.UserGroupUnspecified) {
-            if (_typesNameEditViewAccess) typeDef ??= _definition.NodeTypes[typeId].Model;
-            var fromType = typeDef?.DefaultEditViewAccess ?? NodeConstants.UserGroupUnspecified;
+            if (!_editViewGroupByType.TryGetValue(typeId, out var fromType)) fromType = NodeConstants.UserGroupUnspecified;
             if (collections != null && fromType == NodeConstants.UserGroupUnspecified && (collection != null || collections.TryGet(meta.CollectionId, out collection))) fromType = collection.EditView;
             editViewGroup = FindUserGroup(editViewGroup, fromType, _settings.DefaultReadAccess);
         }
         return IsUserAMember(editViewGroup, ctx.UserType, ctx.MembershipIds);
     }
-    /// <summary>Whether what names no read group is everyone's: no type and no collection names a default, and the database's is Everyone.</summary>
-    internal bool OpenByDefault => !_typesNameReadAccess && _settings.DefaultReadAccess == SystemGroupType.Everyone && _nativeModelStore.CollectionAccess is not { NamesRead: true };
+    /// <summary>
+    /// Whether what names no read group is everyone's, but for nodes of a type that names one (<see cref="NamesReadGroup"/>):
+    /// no collection names a default, and the database's is Everyone.
+    /// </summary>
+    internal bool OpenByDefault => _settings.DefaultReadAccess == SystemGroupType.Everyone && _nativeModelStore.CollectionAccess is not { NamesRead: true };
+    /// <summary>Whether the type, or one it inherits from, names who reads its nodes.</summary>
+    internal bool NamesReadGroup(Guid typeId) => _readGroupByType.ContainsKey(typeId);
     /// <summary>
     /// The groups a collection names changed: the sets of readable nodes kept by context were made with them as they
     /// were, so they are made again when next asked for. Under the store's write lock.
     /// </summary>
     internal void AccessDefaultsChanged() => _cachedNodeIdsByCtx.ClearAll_NotSize0();
+    /// <summary>For each node the place among the versions answered of the one it has; -1 for a node with several, or none.</summary>
+    internal int[] SingleVersionsOf(int[] nodeIds, out StoredVersion[] versions) {
+        var of = new int[nodeIds.Length];
+        var places = new Dictionary<uint, int>();
+        var met = new List<StoredVersion>();
+        for (var i = 0; i < nodeIds.Length; i++) {
+            of[i] = -1;
+            if (!_metaIdsByNodeId.TryGetOnlyMetaId(nodeIds[i], out var metaId)) continue;
+            if (!places.TryGetValue(metaId, out var place)) {
+                places[metaId] = place = met.Count;
+                var known = _metaById[metaId];
+                met.Add(new(known.TypeId, known.Meta));
+            }
+            of[i] = place;
+        }
+        versions = [.. met];
+        return of;
+    }
     /// <summary>Whether the reader may read any version of the node, judged by the metas held here, with no read of the node.</summary>
     internal bool MayReadAnyVersion(int nodeId, QueryContextKey ctx) {
         if (ctx.UserType == SystemUserType.Admin) return true;
@@ -733,10 +760,10 @@ internal class NodeTypesByIds {
         }
 
         // in edit view, the culture's own revision comes before any other culture's: one published but not yet
-        // released, else a draft or one awaiting approval, else an archived one, else one in the bin
+        // released, else a draft or one awaiting approval, else an archived one, else, where deleted content is read, one in the bin
         if (ctxKey.IncludeUnpublished) {
             var own = ndr.Revisions
-                .Where(r => r.CultureId == ctxKey.CultureId)
+                .Where(r => r.CultureId == ctxKey.CultureId && (r.RevisionType != RevisionType.Binned || ctxKey.IncludeDeleted))
                 .OrderBy(r => unpublishedRank(r.RevisionType))
                 .ThenByDescending(r => r.ChangedUtc)
                 .FirstOrDefault();
@@ -769,7 +796,7 @@ internal class NodeTypesByIds {
         // in fallback order, and of each culture's the one the culture's own reader would get first
         if (ctxKey.IncludeUnpublished) {
             var match = ndr.Revisions
-                .Where(r => !ctxKey.OnlyWithCulture || r.CultureId != Guid.Empty)
+                .Where(r => (!ctxKey.OnlyWithCulture || r.CultureId != Guid.Empty) && (r.RevisionType != RevisionType.Binned || ctxKey.IncludeDeleted))
                 .OrderBy(r => _definition.GetFallbackPriority(r.CultureId, r.CollectionId))
                 .ThenBy(r => unpublishedRank(r.RevisionType))
                 .ThenByDescending(r => r.ChangedUtc)

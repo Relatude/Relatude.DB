@@ -168,7 +168,8 @@ internal class NativeKvValueIndex<T> : PersistedIndexBase, IValueIndex<T>, GapCa
     }
     public ICollection<int> GetIds(T value) {
         if (_idsCache.TryGet(value, out var cached)) return cached;
-        var ids = IdSet.CollectUnique(_index.GetIds(value));
+        // read from a compact column where there is one, rather than an id at a time from the tree
+        var ids = IdSet.CollectUnique(_column is { IsCompact: true } column ? column.CollectWhere(v => EqualityComparer<T>.Default.Equals(v, value))! : _index.GetIds(value));
         _idsCache.Set(value, ids, ids is DenseBitSet bits ? bits.MemSizeEstimate : ids.Count * sizeof(int) + 40);
         _idsCacheUsed = true;
         _hasUnsavedCachedSets = true;

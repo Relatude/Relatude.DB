@@ -795,8 +795,11 @@ internal class WALFile : IDisposable {
     /// secondary log (history across rewrites). Reads straight from the log files — one read per
     /// version, nothing cached. Duplicates (the overlap between the files) are removed by
     /// timestamp; the caller merges, orders and caps the result. Caller must hold the store's read lock.
+    /// Of each file it reads until it has the writes behind <paramref name="maxCount"/> versions: a write whose
+    /// content (<paramref name="contentOf"/>) is that of the write after it, or of the node as it is now, is no version
+    /// of its own and is not counted.
     /// </summary>
-    internal List<NodeVersionRecord> CollectOlderVersions(int id, Guid nodeGuid, NodeSegment currentSegment, int maxCount) {
+    internal List<NodeVersionRecord> CollectOlderVersions(int id, Guid nodeGuid, NodeSegment currentSegment, int maxCount, byte[] currentContent, Func<INodeDataInternal, byte[]> contentOf) {
         var results = new List<NodeVersionRecord>();
         var seenTimestamps = new HashSet<long>();
         if (HasVersionChain(_formatVersion)) {
@@ -811,24 +814,24 @@ internal class WALFile : IDisposable {
                 lock (_chainLock) _chainHeads.TryGetValue(id, out start);
                 skipFirst = false;
             }
-            walkChain(_appendStream, _cipher, FileKey.AsKeyString(), start, skipFirst, nodeGuid, maxCount, seenTimestamps, results);
+            walkChain(_appendStream, _cipher, FileKey.AsKeyString(), start, skipFirst, nodeGuid, maxCount, currentContent, contentOf, seenTimestamps, results);
         }
         if (_secondaryAppendStream != null && HasVersionChain(_secondaryFormatVersion) && _secondaryFileKey != null) {
             NodeSegment head;
             lock (_chainLock) _secondaryChainHeads.TryGetValue(id, out head);
             // the secondary head is the current version, or one the primary walk already covered
             // (the primary is written first within a flush), so it is always skipped
-            walkChain(_secondaryAppendStream, _secondaryCipher, _secondaryFileKey.AsKeyString(), head, skipFirst: true, nodeGuid, maxCount, seenTimestamps, results);
+            walkChain(_secondaryAppendStream, _secondaryCipher, _secondaryFileKey.AsKeyString(), head, skipFirst: true, nodeGuid, maxCount, currentContent, contentOf, seenTimestamps, results);
         }
         return results;
     }
-    void walkChain(IAppendStream stream, LogCipher? cipher, string source, NodeSegment segment, bool skipFirst, Guid nodeGuid, int maxCount, HashSet<long> seenTimestamps, List<NodeVersionRecord> results) {
+    void walkChain(IAppendStream stream, LogCipher? cipher, string source, NodeSegment segment, bool skipFirst, Guid nodeGuid, int maxCount, byte[] newer, Func<INodeDataInternal, byte[]> contentOf, HashSet<long> seenTimestamps, List<NodeVersionRecord> results) {
         var pos = segment.AbsolutePosition;
         var len = segment.Length;
         var lastTimestamp = long.MaxValue;
         var first = true;
         var collected = 0;
-        while (pos > VersionHeaderSize && len > 0 && collected < maxCount) {
+        while (pos > VersionHeaderSize && len > 0) {
             if (pos + len > stream.Length) break;
             var buffer = new byte[VersionHeaderSize + len];
             stream.Get(pos - VersionHeaderSize, buffer.Length, buffer);
@@ -839,14 +842,20 @@ internal class WALFile : IDisposable {
             if (timestamp <= 0 || timestamp >= lastTimestamp) break; // chain timestamps decrease strictly; anything else is a broken chain
             if (!(first && skipFirst)) {
                 INodeDataInternal node;
+                byte[] content;
                 try {
                     node = FromBytes.NodeData(_definition.Datamodel, new MemoryStream(buffer, VersionHeaderSize, len, false), null);
+                    content = contentOf(node);
                 } catch {
                     break; // stop at anything unreadable and return what was found
                 }
                 if (node.Id != nodeGuid) break; // internal node ids can be reused; the chain has crossed into another node's history
-                if (seenTimestamps.Add(timestamp)) results.Add(new NodeVersionRecord(timestamp, source, node));
-                collected++;
+                if (!content.AsSpan().SequenceEqual(newer)) {
+                    if (collected == maxCount) break; // every write of the last version asked for is read
+                    collected++;
+                    newer = content;
+                }
+                if (seenTimestamps.Add(timestamp)) results.Add(new NodeVersionRecord(timestamp, source, node, content));
             }
             lastTimestamp = timestamp;
             first = false;
@@ -868,5 +877,5 @@ internal sealed class WalChainState {
 }
 
 /// <summary>One version of a node found by a chain walk: its transaction timestamp, the log file it
-/// was read from and the deserialized node.</summary>
-internal readonly record struct NodeVersionRecord(long Timestamp, string Source, INodeDataInternal Node);
+/// was read from, the deserialized node, and what it holds apart from what is indexed of it.</summary>
+internal readonly record struct NodeVersionRecord(long Timestamp, string Source, INodeDataInternal Node, byte[] Content);

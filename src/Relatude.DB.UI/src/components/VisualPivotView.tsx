@@ -7,7 +7,7 @@ import { RunGroupContext, useLiveResult } from "../server/hooks";
 import { formatCount, formatQuery } from "../format";
 import { showConfirm } from "../dialogs";
 import type { VisualDefinition } from "../queryTabs";
-import type { RGBf } from "../visual/cardField";
+import { alwaysPicturesBelow, detailCssPx, pictureWidthAt, pictureWidthOf, pictureWidthShare, type RGBf } from "../visual/cardField";
 import type { Bar, Row, Spread } from "../visual/layouts";
 import { CardPicture, refitSeconds, type PictureContent, type PictureTheme } from "../visual/picture";
 import { buildPalette, hashText, paletteSlot, palettes, parseCssColor, type PaletteColor, type RGB } from "../visual/palette";
@@ -80,6 +80,8 @@ const paletteSize = 512; // above the server's cap of groups per property
 const scaleSteps = 15;
 const scaleToSlider = (scale: number) => Math.round(50 + scaleSteps * Math.log2(Math.max(0.05, scale)));
 const sliderToScale = (at: number) => Math.round(Math.pow(2, (at - 50) / scaleSteps) * 100) / 100;
+/** what the sliders set */
+type Slid = Pick<VisualDefinition, "xScale" | "depthScale" | "pictureWidth">;
 /** how long after the last nudge of a slider the picture is laid out again */
 const slideSettleMs = 140;
 /**
@@ -242,14 +244,17 @@ export function VisualPivotView({
    * field again, which at a million of them is not something to do sixty times a second, so the
    * commit waits for the hand to settle. The thumb follows it all the way regardless.
    */
-  const [dragged, setDragged] = useState<{ xScale?: number; depthScale?: number }>({});
+  const [dragged, setDragged] = useState<Slid>({});
   const settle = useRef(0);
-  const pending = useRef<{ xScale?: number; depthScale?: number }>({});
+  const pending = useRef<Slid>({});
   const xScale = def.xScale ?? 1;
   const depthScale = def.depthScale ?? 1;
   const spread: Spread = { x: xScale, z: depthScale };
 
-  function slide(patch: { xScale?: number; depthScale?: number }) {
+  // this one the picture follows as it is dragged, as nothing is laid out again for it
+  const pictureWidth = pictureWidthOf(dragged.pictureWidth ?? def.pictureWidth);
+
+  function slide(patch: Slid) {
     pending.current = { ...pending.current, ...patch };
     setDragged({ ...dragged, ...patch });
     window.clearTimeout(settle.current);
@@ -383,6 +388,7 @@ export function VisualPivotView({
       theme: t,
       solid: solidPicture,
       pictures: picturesOn,
+      pictureWidth,
       spin: spinning,
       onNames: (bars, rows) => setNames({ bars, rows }),
       onHover: (card, x, y) => told.current.hover(card, x, y),
@@ -436,6 +442,7 @@ export function VisualPivotView({
   useEffect(() => picture.current?.setSolid(solidPicture), [solidPicture]);
   useEffect(() => picture.current?.setSource(src), [src]);
   useEffect(() => picture.current?.setPictures(picturesOn), [picturesOn]);
+  useEffect(() => picture.current?.setPictureWidth(pictureWidth), [pictureWidth]);
   useEffect(() => picture.current?.setSpin(spinning), [spinning]);
   useEffect(() => picture.current?.setMarquee(marquee), [marquee]);
   useEffect(() => picture.current?.setMarqueeMode(marqueeMode), [marqueeMode]);
@@ -643,6 +650,29 @@ export function VisualPivotView({
               <span className="pivot-chip">
                 {stretch("Across", "How far the picture reaches across: wider bars, standing lower", xScale, dragged.xScale, (v) => slide({ xScale: v }))}
                 {stretch("Deep", "How far the picture reaches back: more floor between the rows, and thicker cards", depthScale, dragged.depthScale, (v) => slide({ depthScale: v }))}
+              </span>
+            </>
+          )}
+          {/* a set smaller than this shows them at any size */}
+          {picturesOn && !simple && (decoded?.count ?? 0) >= alwaysPicturesBelow && (
+            <>
+              <span className="pivot-builder-label visual-label-2">Pictures</span>
+              <span className="pivot-chip">
+                <span className="visual-stretch" title={"How wide a card is on the screen before it shows its picture: further left, more of them do. Double-click for the usual " + detailCssPx + " pixels"}>
+                  <span className="visual-stretch-label">From</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    aria-label="How wide a card is before it shows its picture"
+                    aria-valuetext={pictureWidth + " pixels"}
+                    value={Math.round(pictureWidthShare(pictureWidth) * 100)}
+                    onChange={(e) => slide({ pictureWidth: pictureWidthAt(Number(e.target.value) / 100) })}
+                    onDoubleClick={() => slide({ pictureWidth: detailCssPx })}
+                  />
+                  <span className="visual-stretch-value">{pictureWidth} px</span>
+                </span>
               </span>
             </>
           )}

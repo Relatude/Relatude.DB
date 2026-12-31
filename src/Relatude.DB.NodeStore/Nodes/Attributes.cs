@@ -106,8 +106,9 @@ public class NodeAttribute : Attribute {
     public bool HiddenInCms { get; set; }
     /// <summary>
     /// The user group, by id (a Guid as text), that reads nodes of the type that name no read group of their own:
-    /// before their collection's and the database's default. <c>NodeConstants.UserGroupAdmins</c>'s id keeps a type
-    /// to administrators. The type's own, not inherited; a database's overrides may say otherwise.
+    /// before their collection's and the database's default. <c>NodeConstants.UserGroupAdminsString</c> keeps a type
+    /// to administrators. The types inheriting from it take it, unless they name one of their own; a type whose base
+    /// types disagree is the administrators'. A database's overrides may say otherwise.
     /// </summary>
     public string? DefaultReadAccess { get; set; }
     /// <summary>As <see cref="DefaultReadAccess"/>, for who reads the nodes in edit view.</summary>
@@ -549,4 +550,10 @@ public class RelationAttribute : Attribute {
     public string[]? SourceTypes { get; set; }
     public string[]? TargetTypes { get; set; }
     public bool DisallowCircularReferences { get; set; }
+    /// <summary>
+    /// The user group, by id, it takes to link, unlink or reorder through the relation, besides edit access to one of the
+    /// two nodes (<see cref="Relatude.DB.Datamodels.RelationModel.WriteAccess"/>). NodeConstants has the built-in ones,
+    /// such as UserGroupAdminsString. Left out, the edit access alone.
+    /// </summary>
+    public string? WriteAccess { get; set; }
 }

@@ -664,14 +664,28 @@ function ApiKeysEditor({
         request is turned away.
       </p>
       <p className="muted api-help">
-        Each key also says who its requests read as: an anonymous visitor, who sees the published nodes everyone may read; a user of the database, with what that
-        user's type and groups may read; or the master admin, who reads every published node whatever its read access.
+        Requests run as an anonymous visitor, who sees the published nodes everyone may read; as a user of the database, with what that user's type and groups may
+        read; or as the master admin, who reads every published node whatever its access. Mutations change what the same reader may edit. Each key has its own choice;
+        without keys, the endpoint has one.
       </p>
+      {keys.length === 0 && (
+        <label className="clog-field api-open-reader">
+          <span className="clog-field-label">Requests run as</span>
+          <span className="api-key-reader">
+            <ReaderPicker storeId={storeId} open={open} readAs={def.readAs} userId={def.userId} onChange={(readAs, userId) => onChange({ readAs, userId })} />
+          </span>
+          <span className={"clog-field-hint" + (def.readAs === "Admin" ? " bad" : "")}>
+            {def.readAs === "Admin"
+              ? `No key is needed: anyone who can reach the url reads ${def.allowMutations ? "and changes " : ""}every published node of the exposed types.`
+              : readerHelp[def.readAs ?? "Anonymous"]}
+          </span>
+        </label>
+      )}
       {keys.length > 0 && (
         <div className="api-apikey-row api-apikey-head">
           <span>Name</span>
           <span>Key</span>
-          <span>Reads as</span>
+          <span>Runs as</span>
           <span>Expires (UTC)</span>
           <span />
           <span />
@@ -690,17 +704,7 @@ function ApiKeysEditor({
               <CopyText text={k.key} title="Copy the key" />
             </span>
             <span className="api-key-reader">
-              <select
-                className="select"
-                value={k.readAs ?? "Anonymous"}
-                title={readerHelp[k.readAs ?? "Anonymous"]}
-                onChange={(e) => updateKey(i, { readAs: e.target.value as ApiKeyReader, userId: e.target.value === "User" ? k.userId ?? null : null })}
-              >
-                <option value="Anonymous">Anonymous visitor</option>
-                <option value="User">A user</option>
-                <option value="Admin">Master admin</option>
-              </select>
-              {k.readAs === "User" && <KeyUserPicker storeId={storeId} open={open} value={k.userId ?? null} onChange={(userId) => updateKey(i, { userId })} />}
+              <ReaderPicker storeId={storeId} open={open} readAs={k.readAs} userId={k.userId} onChange={(readAs, userId) => updateKey(i, { readAs, userId })} />
             </span>
             <span className="api-key-row">
               <input className="text-input" type="date" value={k.expires ? k.expires.slice(0, 10) : ""} onChange={(e) => updateKey(i, { expires: e.target.value ? expiryOf(e.target.value) : null })} />
@@ -721,19 +725,38 @@ function ApiKeysEditor({
         <button className="action-button" onClick={addKey}>
           <IconPlus size={15} stroke={1.8} /> Add key
         </button>
-        {keys.length === 0 && def.allowMutations && <span className="clog-field-hint bad">Mutations without a key: anyone who can reach the url can change data.</span>}
+        {keys.length === 0 && def.allowMutations && <span className="clog-field-hint bad">Mutations without a key: anyone who can reach the url can change what this reader may edit.</span>}
       </div>
     </section>
   );
 }
 
 const readerHelp: Record<ApiKeyReader, string> = {
-  Anonymous: "Reads the published nodes everyone may read.",
-  User: "Reads what the user's type and groups may read.",
-  Admin: "Reads every published node, whatever its read access.",
+  Anonymous: "Reads the published nodes everyone may read, and changes what everyone may edit.",
+  User: "Reads and changes what the user's type and groups may.",
+  Admin: "Reads and changes every published node, whatever its access.",
 };
 
-/** The user a key reads as, chosen from the database's users by name; with many users, typing narrows the list. */
+/** Who requests run as: a visitor, a user of the database or the master admin. */
+function ReaderPicker({ storeId, open, readAs = "Anonymous", userId, onChange }: { storeId: string; open: boolean; readAs?: ApiKeyReader; userId?: string | null; onChange: (readAs: ApiKeyReader, userId: string | null) => void }) {
+  return (
+    <>
+      <select
+        className="select"
+        value={readAs}
+        title={readerHelp[readAs]}
+        onChange={(e) => onChange(e.target.value as ApiKeyReader, e.target.value === "User" ? userId ?? null : null)}
+      >
+        <option value="Anonymous">Anonymous visitor</option>
+        <option value="User">A user</option>
+        <option value="Admin">Master admin</option>
+      </select>
+      {readAs === "User" && <KeyUserPicker storeId={storeId} open={open} value={userId ?? null} onChange={(id) => onChange("User", id)} />}
+    </>
+  );
+}
+
+/** The user requests run as, chosen from the database's users by name; with many users, typing narrows the list. */
 function KeyUserPicker({ storeId, open, value, onChange }: { storeId: string; open: boolean; value: string | null; onChange: (userId: string | null) => void }) {
   const [search, setSearch] = useState("");
   const [answer, setAnswer] = useState<{ users: KeyUser[]; more: boolean } | null>(null);
@@ -1220,8 +1243,8 @@ function TryIt({ storeId, def, preview, open }: { storeId: string; def: Endpoint
             ))}
           </select>
         </label>
-        <span className="muted api-try-note" title="The query runs against the database with the definition as it is here, saved or not. Ctrl+S in an editor runs it too.">
-          Runs with the definition as it is here, saved or not.
+        <span className="muted api-try-note" title="The query runs against the database with the definition as it is here, saved or not, and may read and change everything the endpoint exposes. Requests to the url run as Settings says. Ctrl+S in an editor runs it too.">
+          Runs as the master admin, with the definition as it is here, saved or not.
         </span>
         <button className="action-button primary" onClick={run} disabled={running}>
           <IconPlayerPlay size={15} stroke={1.8} /> {running ? "Running…" : "Run"}
