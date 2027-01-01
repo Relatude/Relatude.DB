@@ -72,6 +72,7 @@ import { peekSearchTarget, takeDatamodelTarget, takeSearchTarget, useNavigationR
 import { HistoryView, MatrixView, ModelsView, RelationsView, SourcesView } from "./DatamodelViews";
 import { linkDatamodelEditor, openChanges, useOnChangesMade } from "../changes";
 import { setOverride } from "../server/overrides";
+import { forgetNames, nodeOfId, ownName, useNodeNames, useUserGroups } from "../server/nodeNames";
 import { IconAssignDialog } from "./IconAssignDialog";
 import { ShareButton } from "./ShareButton";
 import { DatamodelDiagram } from "./diagram/DatamodelDiagram";
@@ -596,12 +597,26 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
     () => ({ settings: overridesInfo?.settings ?? null, settingsLocation: overridesInfo?.settingsLocation ?? "Relatude.Settings/datamodel.json", dataLocation: overridesInfo?.dataLocation ?? "overrides/datamodel.overrides.json" }),
     [overridesInfo],
   );
+  // the names of what the model refers to by id, user groups first, while the database is open to ask
+  const open = db.state === "Open"; // as it is now: the page read is from when it was opened
+  const names = useNodeNames();
+  useUserGroups(db.id, open);
+  const nameOf = useCallback(
+    (id: string) => {
+      const node = open ? nodeOfId(db.id, id) : null;
+      return node ? ownName(node.name) : null;
+    },
+    // names: a new function when names arrive, so what shows them is drawn again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [db.id, open, names],
+  );
+  useEffect(() => () => forgetNames(db.id), [db.id, open]);
   const ctx: EditorContext | null = useMemo(
     () =>
       model && schema
-        ? { storeId: db.id, model, schema, baseTypeId, codeSourceId, sources: sourceInfos, colors, typeCounts: page?.typeCounts ?? {}, writableSource, readOnlyReason, overrides, update, select: setSelection }
+        ? { storeId: db.id, open, nameOf, model, draft: hasDraft ? model : null, schema, baseTypeId, codeSourceId, sources: sourceInfos, colors, typeCounts: page?.typeCounts ?? {}, writableSource, readOnlyReason, overrides, update, select: setSelection }
         : null,
-    [db.id, model, schema, baseTypeId, codeSourceId, sourceInfos, colors, page, writableSource, readOnlyReason, overrides, update],
+    [db.id, open, nameOf, model, hasDraft, schema, baseTypeId, codeSourceId, sourceInfos, colors, page, writableSource, readOnlyReason, overrides, update],
   );
 
   // The changes dialog discards this database's overrides in the draft, which only this editor holds: while
@@ -624,7 +639,7 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
         const wanted = new Set(paths.map((p) => p.typeId + "/" + (p.propertyId ?? "") + "/" + p.attribute));
         const picked = view.entries.filter((e) => wanted.has(e.typeId + "/" + (e.propertyId ?? "") + "/" + e.attribute));
         editor.update((m) => {
-          for (const e of picked) setOverride(m, e.typeId, e.propertyId, e.attribute, e.inSettings ? e.settingsValue : undefined);
+          for (const e of picked) setOverride(m, e.typeId, e.propertyId, e.attribute, e.inSettings ? e.settingsValue : undefined, e.ofRelation);
         });
         return picked.length;
       },

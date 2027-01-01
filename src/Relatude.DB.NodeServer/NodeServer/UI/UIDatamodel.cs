@@ -18,7 +18,7 @@ namespace Relatude.DB.NodeServer.UI;
 /// provider (<see cref="DatamodelDrafts"/>); validation and activation are
 /// <see cref="DatamodelValidator"/> and <see cref="DatamodelActivator"/>.
 /// </summary>
-sealed class UIDatamodel {
+sealed partial class UIDatamodel {
     readonly RelatudeDBServer _server;
     static readonly QueryContext countContext = QueryContext.AllContent;
     internal UIDatamodel(RelatudeDBServer server) => _server = server;
@@ -30,6 +30,7 @@ sealed class UIDatamodel {
         commands.Register("datamodel.draftSave", ctx => saveDraft(ctx.Payload<DraftPayload>()));
         commands.Register("datamodel.draftDiscard", ctx => discardDraft(ctx.Payload<StorePayload>().StoreId));
         commands.Register("datamodel.validate", ctx => validate(ctx.Payload<ValidatePayload>()));
+        commands.Register("datamodel.rulesCheck", ctx => rulesCheck(ctx.Payload<RulesPayload>()));
         commands.Register("datamodel.activate", ctx => activate(ctx.Payload<ActivatePayload>()));
         commands.Register("datamodel.historyLoad", ctx => historyLoad(ctx.Payload<HistoryPayload>()), compress: true);
         commands.Register("datamodel.historyDelete", ctx => historyDelete(ctx.Payload<HistoryPayload>()));
@@ -351,13 +352,14 @@ sealed class UIDatamodel {
         return new {
             Files = describeOverridesFiles(c),
             Entries = DatamodelOverridesLayers.Entries(data).Select(e => {
-                var settingsValue = DatamodelOverridesLayers.Get(settings, new(e.TypeId, e.PropertyId, e.Attribute), out var inSettings);
+                var settingsValue = DatamodelOverridesLayers.Get(settings, e.Path, out var inSettings);
                 return new {
                     e.TypeId,
                     e.PropertyId,
                     e.Attribute,
                     e.TypeName,
                     e.PropertyName,
+                    e.OfRelation, // typeId and typeName are then a relation's
                     // null: the SETTINGS value is taken away on this installation, and the source's applies
                     Reset = e.Value == null,
                     Value = e.Value?.DeepClone(),
@@ -383,7 +385,7 @@ sealed class UIDatamodel {
         return new { Content = file.SettingsTextWith(_server, paths(p), activeOrNull(c)), FileName = Settings.DatabaseShortName.DatamodelFileName, file.SettingsLocation };
     }
     static IEnumerable<DatamodelOverridesLayers.AttributePath> paths(OverridesPathsPayload p)
-        => (p.Entries ?? []).Where(e => !string.IsNullOrEmpty(e.Attribute)).Select(e => new DatamodelOverridesLayers.AttributePath(e.TypeId, e.PropertyId, e.Attribute));
+        => (p.Entries ?? []).Where(e => !string.IsNullOrEmpty(e.Attribute)).Select(e => new DatamodelOverridesLayers.AttributePath(e.TypeId, e.PropertyId, e.Attribute, e.OfRelation));
     // only for the names beside the ids
     Datamodel? activeOrNull(NodeStoreContainer c) {
         try { return new DatamodelValidator(_server, c).LoadActive(); } catch { return null; }
@@ -464,5 +466,5 @@ sealed class UIDatamodel {
     sealed record ReferencePayload(string? Reference);
     sealed record ProbePayload(string? Reference, string? Namespace);
     sealed record OverridesPathsPayload(Guid StoreId, OverridesPath[]? Entries);
-    sealed record OverridesPath(Guid TypeId, Guid? PropertyId, string Attribute);
+    sealed record OverridesPath(Guid TypeId, Guid? PropertyId, string Attribute, bool OfRelation = false);
 }

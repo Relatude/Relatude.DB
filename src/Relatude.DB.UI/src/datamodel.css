@@ -1629,12 +1629,6 @@ button.dm-source-card {
   gap: 4px;
 }
 
-/* a user group: the select, and under it the id of a group of the database's own */
-.dm-inline.dm-group {
-  flex-direction: column;
-  align-items: stretch;
-}
-
 .dm-field-help {
   font-size: 11.5px;
   color: var(--text-muted);
@@ -1728,12 +1722,12 @@ button.dm-source-card {
 .dm-typeadd-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 110; /* over a dialog */
 }
 
 .dm-typeadd-menu {
   position: fixed;
-  z-index: 91;
+  z-index: 111;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -3715,4 +3709,314 @@ img.type-icon {
 .dash-legend-icon {
   margin-right: 5px;
   vertical-align: -2px;
+}
+
+/* ---- the rules of a relation's end (RelationRules.tsx) ---- */
+.rules-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.rules-says p,
+.rules-sentence p,
+.rules-none,
+.rules-note,
+.rules-found p {
+  margin: 0;
+}
+
+.rules-says,
+.rules-none {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.rules-none,
+.rules-note {
+  color: var(--text-soft);
+}
+
+.rules-problem {
+  color: var(--danger);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* the class is doubled up so the width beats .dialog's own */
+.dialog.rules-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 760px;
+  max-height: calc(100vh - 48px);
+  outline: none;
+}
+
+.rules-sentence {
+  flex: none;
+  min-height: 22px;
+  margin-bottom: 10px;
+  font-size: 15px;
+  line-height: 1.5;
+  transition: opacity var(--dur-fast);
+}
+
+.rules-sentence.waiting {
+  opacity: 0.65;
+}
+
+.rules-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-height: 220px;
+  padding: 12px 2px;
+  overflow-y: auto;
+}
+
+.rules-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.rules-group > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+
+.rules-group > header .dm-chip,
+.rules-group > header .dm-chip-add {
+  font-weight: 400;
+}
+
+.rules-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.rules-label {
+  flex: 0 0 92px;
+  padding-top: 7px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.rules-row > .select {
+  flex: 0 0 170px;
+  width: 170px;
+}
+
+.rules-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rules-row > .rules-chips {
+  align-content: center;
+  min-height: 34px;
+}
+
+.rules-chips .dm-chip,
+.rules-both {
+  max-width: 100%;
+}
+
+.rules-both {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.rules-dialog .dm-chip-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dm-chip.missing {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.dm-chip.missing .dm-chip-name {
+  color: inherit;
+}
+
+span.rules-reach {
+  color: var(--text-soft);
+}
+
+select.rules-reach {
+  field-sizing: content;
+  max-width: 130px;
+  padding: 1px 0;
+  font: inherit;
+  color: var(--text-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+select.rules-reach option {
+  color: var(--text);
+  background: var(--panel);
+}
+
+.rules-chips .dm-guid {
+  width: 300px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.rules-note {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.rules-note .dm-check {
+  display: flex;
+  margin-top: 6px;
+  color: var(--text);
+}
+
+.rules-found {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.rules-warning {
+  display: flex;
+  gap: 6px;
+  color: var(--data);
+}
+
+.rules-warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.rules-listed ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.rules-listed li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+}
+
+.rules-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rules-text textarea {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  resize: vertical;
+}
+
+.rules-text dl {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.rules-text dl > div {
+  display: flex;
+  gap: 12px;
+  padding: 1px 0;
+}
+
+.rules-text dt {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.rules-text dd {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.rules-signs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 20px;
+}
+
+.rules-signs dt {
+  min-width: 128px;
+}
+
+.rules-kept {
+  font-size: 12.5px;
+}
+
+.rules-listrow {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.rules-listsays {
+  flex: 1 0 100%;
+  padding-left: 28px;
+  font-size: 12.5px;
+  color: var(--text-soft);
+  text-align: left;
+}
+
+.rules-listrow .header-spacer {
+  flex: 1;
+}
+
+.rules-listadd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 700px) {
+  .rules-row {
+    flex-wrap: wrap;
+  }
+
+  .rules-label {
+    flex-basis: 100%;
+    padding-top: 0;
+  }
+
+  .rules-signs {
+    grid-template-columns: 1fr;
+  }
 }

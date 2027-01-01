@@ -1,11 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import { IconAdjustments, IconAlertTriangle, IconArrowBackUp, IconArrowLeft, IconChevronDown, IconChevronRight, IconLoader2, IconPlus, IconRefreshAlert, IconSearch, IconTrash, IconWand, IconX } from "@tabler/icons-react";
 import { IndexMarks, KindIcon, PropertyIcon, RelationIcon, SourceDot, SourceIcon, relationMeta, sourceKindMeta } from "./DatamodelIcons";
 import { Combobox, type ComboOption } from "./Combobox";
 import { DialogTools } from "./DialogTools";
 import { ColorField } from "./ColorField";
 import { IconField, ShownIcon } from "./IconPicker";
+import { UserGroupField } from "./NodeFinder";
+import { RelationRulesList, RulesField } from "./RelationRules";
+import { TypeAdd } from "./TypeAdd";
+import { builtInGroup, emptyGuid } from "../server/nodeNames";
 import { TypeGlyph, modelIcon } from "./TypeIcon";
 import { CodeTab } from "./DatamodelCodeTab";
 import { RemovedTag, SourceTag } from "./SourceTag";
@@ -20,6 +23,7 @@ import {
   peekNamespaceScan,
   probeTypes,
   propertyFields,
+  relationFields,
   relationsOf,
   scanAssemblies,
   scanNamespaces,
@@ -45,6 +49,7 @@ import {
   ownTypeSetting,
   propertyHasOverrides,
   propertyOverride,
+  relationOverride,
   requestsOf,
   settingsOverride,
   type OverridesPlaces,
@@ -55,13 +60,18 @@ import {
   setOwnPropertyOverride,
 } from "../server/overrides";
 
-const emptyGuid = "00000000-0000-0000-0000-000000000000";
 
 /** What every editor needs to know about the model around the thing it edits. */
 export interface EditorContext {
   /** the database whose model is being edited; the server calls a form makes carry it */
   storeId: string;
+  /** whether the database is open, so its content can be searched for what a setting refers to */
+  open: boolean;
+  /** the name of the node an id in the model is of, while the database is open; null for none, or not known yet */
+  nameOf: (id: string) => string | null;
   model: ModelJson;
+  /** the model again while it is a draft, null while it is what the database runs with */
+  draft: ModelJson | null;
   schema: Schema;
   baseTypeId: string;
   codeSourceId: string;
@@ -99,7 +109,7 @@ export type Selection =
  */
 export function readOnlyNote(selection: Selection, ctx: EditorContext, sourcesLocked: boolean): string | null {
   const overridable = " What can be overridden still can be: those fields stay open, and what is set in them is saved as overrides of this installation.";
-  const bySource = (sourceId: string) => (ctx.writableSource(sourceId) ? null : (ctx.readOnlyReason(sourceId) ?? "This source cannot be written from here.") + (selection.kind === "source" || selection.kind === "relation" ? "" : overridable));
+  const bySource = (sourceId: string) => (ctx.writableSource(sourceId) ? null : (ctx.readOnlyReason(sourceId) ?? "This source cannot be written from here.") + (selection.kind === "source" ? "" : overridable));
   // an inherited property seen from a type: that type's own attributes are what the form edits
   if (selection.kind === "property" && selection.viaTypeId && selection.viaTypeId !== selection.typeId) return null;
   if (selection.kind === "type") {
@@ -132,6 +142,8 @@ interface FieldProps {
   ctx: EditorContext;
   /** for propertyRef: the type whose properties (and inherited ones) are offered */
   typeId?: string;
+  /** the type a property is seen from, when it inherits it */
+  viewId?: string;
   /** for color: the colour in force while the field is empty, so the swatch shows what unset means */
   fallbackColor?: string;
   /** the field takes the keyboard as soon as it is rendered (a just added type's name) */
@@ -162,7 +174,7 @@ interface FrameOverride {
  * Renders one schema field. The value lives in the model object under field.path; an unset value
  * shows the default the server read off a fresh model object, which is what the engine will use.
  */
-export function FieldEditor({ field, value, onChange, disabled, ctx, typeId, fallbackColor, autoFocus, onFocused, placeholder, frame, siblings, subject }: FieldProps & { frame?: FrameOverride }) {
+export function FieldEditor({ field, value, onChange, disabled, ctx, typeId, viewId, fallbackColor, autoFocus, onFocused, placeholder, frame, siblings, subject }: FieldProps & { frame?: FrameOverride }) {
   const focusRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   // only text fields carry the ref; asking a select or a checkbox for the keyboard would be noise
   useEffect(() => {
@@ -226,6 +238,11 @@ export function FieldEditor({ field, value, onChange, disabled, ctx, typeId, fal
       );
       break;
     case "guid":
+      // the default of a Guid that holds a user group
+      if (field.path === "DefaultValue" && siblings?.("GuidType")?.value === "UserGroup") {
+        control = <UserGroupField key={(typeId ?? "") + (subject?.id ?? "")} storeId={ctx.storeId} open={ctx.open} value={typeof current === "string" ? current : null} unsetLabel="None" disabled={off} onChange={(v) => onChange(v ?? emptyGuid)} />;
+        break;
+      }
       control = (
         <span className="dm-inline">
           <input className="text-input dm-guid" type="text" value={String(current ?? "")} disabled={off} onChange={(e) => onChange(e.target.value)} placeholder={emptyGuid} />
@@ -238,7 +255,7 @@ export function FieldEditor({ field, value, onChange, disabled, ctx, typeId, fal
       );
       break;
     case "userGroup":
-      control = <UserGroupField key={(typeId ?? "") + (subject?.id ?? "")} value={typeof current === "string" ? current : null} unsetLabel={frame?.unsetLabel ?? "Not set"} disabled={off} onChange={(v) => onChange(v ?? (field.optional ? null : emptyGuid))} />;
+      control = <UserGroupField key={(typeId ?? "") + (subject?.id ?? "")} storeId={ctx.storeId} open={ctx.open} value={typeof current === "string" ? current : null} unsetLabel={frame?.unsetLabel ?? "Not set"} disabled={off} onChange={(v) => onChange(v ?? (field.optional ? null : emptyGuid))} />;
       break;
     case "typeRef":
       control = (
@@ -341,6 +358,9 @@ export function FieldEditor({ field, value, onChange, disabled, ctx, typeId, fal
     case "regex":
       control = <PatternField value={current} onChange={onChange} disabled={off} siblings={siblings ?? (() => null)} storeId={ctx.storeId} propertyId={subject?.id} typeId={typeId} propertyName={subject?.name ?? "The value"} />;
       break;
+    case "relationRules":
+      control = typeId && subject ? <RulesField key={(viewId ?? typeId) + subject.id} value={typeof current === "string" ? current : ""} disabled={off} ctx={ctx} viewId={viewId ?? typeId} ownerId={typeId} propertyId={subject.id} reset={frame?.reset} onChange={onChange} /> : null;
+      break;
     case "textarea":
       control = (
         <textarea
@@ -374,68 +394,6 @@ export function FieldEditor({ field, value, onChange, disabled, ctx, typeId, fal
     <FieldFrame label={field.label} help={field.help} isDefault={isDefault || !!frame?.quiet} canReset={!off && !frame?.overridden && !frame?.quiet} onReset={() => onChange(undefined)} frame={frame}>
       {control}
     </FieldFrame>
-  );
-}
-
-// ---- user groups ----
-
-/** The groups every database has (NodeConstants.UserGroupEveryone and the two beside it), which no node stands for. */
-const builtInGroups = [
-  { id: "11111111-1111-1111-1111-111111111111", name: "Everyone", hint: "visitors who are not signed in too" },
-  { id: "22222222-2222-2222-2222-222222222222", name: "Members", hint: "every signed-in user" },
-  { id: "ffffffff-ffff-ffff-ffff-ffffffffffff", name: "Administrators", hint: "users of the type Admin" },
-];
-const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const builtInGroup = (value: unknown) => (typeof value === "string" ? builtInGroups.find((g) => g.id === value.toLowerCase()) : undefined);
-
-/** A user group's id, chosen by name where it is a built-in one, or typed for a group of the database's own. */
-function UserGroupField({ value, unsetLabel, disabled, onChange }: { value: string | null; unsetLabel: string; disabled: boolean; onChange: (value: string | null) => void }) {
-  const set = !!value && value !== emptyGuid;
-  const known = builtInGroup(value);
-  // "By id" was chosen and nothing typed yet; and what is typed, which is a value only once it is a whole id
-  const [byId, setById] = useState(false);
-  const [text, setText] = useState<string | null>(null);
-  const typed = byId || (set && !known);
-  const shown = text ?? (set && !known ? value : "");
-  return (
-    <span className="dm-inline dm-group">
-      <select
-        className="select"
-        value={typed ? "id" : known?.id ?? ""}
-        disabled={disabled}
-        onChange={(e) => {
-          setText(null);
-          setById(e.target.value === "id");
-          if (e.target.value !== "id") onChange(e.target.value || null);
-        }}
-      >
-        <option value="">{unsetLabel}</option>
-        {builtInGroups.map((g) => (
-          <option key={g.id} value={g.id} title={g.hint}>
-            {g.name}
-          </option>
-        ))}
-        <option value="id">Another group, by its id</option>
-      </select>
-      {typed && (
-        <input
-          className={"text-input dm-guid" + (shown && !guidPattern.test(shown.trim()) ? " invalid" : "")}
-          type="text"
-          value={shown}
-          disabled={disabled}
-          autoFocus={byId}
-          spellCheck={false}
-          placeholder={emptyGuid}
-          title="The id of a user group's node"
-          onChange={(e) => {
-            setText(e.target.value);
-            const id = e.target.value.trim();
-            if (guidPattern.test(id)) onChange(id);
-          }}
-          onBlur={() => setText(null)}
-        />
-      )}
-    </span>
   );
 }
 
@@ -496,155 +454,20 @@ function TypeRefs({ value, onChange, disabled, ctx }: { value: string[]; onChang
   );
 }
 
-/** Where the type list opens: under the button, or over it when the window has more room above. */
-interface MenuPlace {
-  left: number;
-  width: number;
-  top?: number;
-  bottom?: number;
-  maxHeight: number;
-}
-
-/**
- * The "+ add…" of a type list: a searched list rather than a plain select, which was unusable once a
- * model had more than a few dozen types. A name starting with what is typed comes before one merely
- * holding it; the namespace counts too, so "Shop." narrows to one namespace.
- *
- * The list is portalled to the body: the editor panel scrolls and is a size container, and a size
- * container is the containing block of fixed descendants, so a list kept inside it would be clipped.
- */
-function TypeAdd({ options, ctx, onPick }: { options: NodeTypeJson[]; ctx: EditorContext; onPick: (id: string) => void }) {
-  const [place, setPlace] = useState<MenuPlace | null>(null);
-  const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options;
-    const rank = (t: NodeTypeJson) => {
-      const name = t.CodeName.toLowerCase();
-      if (name.startsWith(q)) return 0;
-      if (name.includes(q)) return 1;
-      return fullName(t).toLowerCase().includes(q) ? 2 : -1;
-    };
-    return options
-      .map((t) => ({ t, r: rank(t) }))
-      .filter((x) => x.r >= 0)
-      .sort((a, b) => a.r - b.r)
-      .map((x) => x.t);
-  }, [options, query]);
-
-  useEffect(() => setActive((a) => Math.min(a, Math.max(0, shown.length - 1))), [shown.length]);
-  useLayoutEffect(() => {
-    listRef.current?.querySelector<HTMLElement>(".type-option.active")?.scrollIntoView({ block: "nearest" });
-  }, [active, place]);
-  // a list pinned to where the button was is wrong once the window changes size
-  useEffect(() => {
-    if (!place) return;
-    const close = () => setPlace(null);
-    window.addEventListener("resize", close);
-    return () => window.removeEventListener("resize", close);
-  }, [place]);
-
-  function openMenu() {
-    const r = buttonRef.current?.getBoundingClientRect();
-    if (!r) return;
-    const margin = 8;
-    const width = Math.min(320, window.innerWidth - 2 * margin);
-    const left = Math.max(margin, Math.min(r.left, window.innerWidth - width - margin));
-    const below = window.innerHeight - r.bottom - margin;
-    const above = r.top - margin;
-    setQuery("");
-    setActive(0);
-    if (below >= 260 || below >= above) setPlace({ left, width, top: r.bottom + 4, maxHeight: Math.min(400, below - 4) });
-    else setPlace({ left, width, bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(400, above - 4) });
-  }
-  function close() {
-    setPlace(null);
-    buttonRef.current?.focus();
-  }
-  function pick(t: NodeTypeJson) {
-    onPick(t.Id);
-    close();
-  }
-  function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((a) => Math.min(shown.length - 1, Math.max(0, a + (e.key === "ArrowDown" ? 1 : -1))));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (shown[active]) pick(shown[active]);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    }
-  }
-
-  return (
-    <>
-      <button ref={buttonRef} className={"select dm-chip-add" + (place ? " open" : "")} onClick={() => (place ? close() : openMenu())} aria-haspopup="listbox" aria-expanded={!!place}>
-        <IconPlus size={12} stroke={2} /> add…
-      </button>
-      {place &&
-        createPortal(
-          <>
-            <div className="dm-typeadd-backdrop" onMouseDown={close} />
-            <div className="dm-typeadd-menu" style={{ left: place.left, width: place.width, top: place.top, bottom: place.bottom, maxHeight: place.maxHeight }} onKeyDown={onKeyDown}>
-              <div className="type-picker-search">
-                <IconSearch size={14} stroke={2} />
-                <input autoFocus value={query} placeholder="Search types…" spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
-                {query && (
-                  <button className="icon-button" onClick={() => setQuery("")} title="Clear">
-                    <IconX size={13} stroke={2} />
-                  </button>
-                )}
-              </div>
-              <div className="type-picker-list" role="listbox" ref={listRef}>
-                {shown.map((t, i) => (
-                  <button
-                    key={t.Id}
-                    role="option"
-                    aria-selected={i === active}
-                    className={"type-option" + (i === active ? " active" : "")}
-                    onMouseEnter={() => setActive(i)}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => pick(t)}
-                    title={fullName(t)}
-                  >
-                    <span className="type-mark">
-                      <TypeGlyph icon={modelIcon(ctx.model, t.Id)} kind={t.ModelType} size={15} />
-                      <SourceDot color={ctx.colors.get(t.DatamodelSourceId) ?? "#8a8781"} />
-                    </span>
-                    <span className="type-option-name">{t.CodeName}</span>
-                    {t.Namespace && <span className="dm-typeadd-ns">{t.Namespace}</span>}
-                  </button>
-                ))}
-                {shown.length === 0 && <div className="muted type-picker-empty">No type matches “{query.trim()}”.</div>}
-              </div>
-            </div>
-          </>,
-          document.body,
-        )}
-    </>
-  );
-}
-
 // ---- field groups ----
 
 /**
  * What overrides make of one field of a form: the value shown, whether it can be edited, where an edit
  * goes, and how its frame says so. Null leaves the field to the form's plain rules.
  */
-interface FieldOverride {
+export interface FieldOverride {
   value: unknown;
   disabled: boolean;
   onChange: (value: unknown) => void;
   frame: FrameOverride;
 }
 
-function Groups({ fields, target, onChange, disabled, ctx, typeId, open, focusPath, onFocused, overrideOf }: { fields: FieldDef[]; target: Record<string, unknown>; onChange: (path: string, value: unknown) => void; disabled: boolean; ctx: EditorContext; typeId?: string; open: string[]; focusPath?: string | null; onFocused?: () => void; overrideOf?: (field: FieldDef) => FieldOverride | null }) {
+function Groups({ fields, target, onChange, disabled, ctx, typeId, viewId, open, focusPath, onFocused, overrideOf }: { fields: FieldDef[]; target: Record<string, unknown>; onChange: (path: string, value: unknown) => void; disabled: boolean; ctx: EditorContext; typeId?: string; viewId?: string; open: string[]; focusPath?: string | null; onFocused?: () => void; overrideOf?: (field: FieldDef) => FieldOverride | null }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(ctx.schema.groups.filter((g) => !open.includes(g))));
   const groups = ctx.schema.groups.filter((g) => fields.some((f) => f.group === g));
   const siblings: SiblingAccess = (path) => {
@@ -696,8 +519,8 @@ function Groups({ fields, target, onChange, disabled, ctx, typeId, open, focusPa
                   .filter((f) => f.group === g)
                   .map((f) => {
                     const o = overrideOf?.(f);
-                    if (o) return <FieldEditor key={f.path} field={f} value={o.value} onChange={o.onChange} disabled={o.disabled} ctx={ctx} typeId={typeId} autoFocus={f.path === focusPath} onFocused={onFocused} frame={o.frame} siblings={siblings} subject={subject} />;
-                    return <FieldEditor key={f.path} field={f} value={target[f.path]} onChange={(v) => onChange(f.path, v)} disabled={disabled} ctx={ctx} typeId={typeId} autoFocus={f.path === focusPath} onFocused={onFocused} siblings={siblings} subject={subject} />;
+                    if (o) return <FieldEditor key={f.path} field={f} value={o.value} onChange={o.onChange} disabled={o.disabled} ctx={ctx} typeId={typeId} viewId={viewId} autoFocus={f.path === focusPath} onFocused={onFocused} frame={o.frame} siblings={siblings} subject={subject} />;
+                    return <FieldEditor key={f.path} field={f} value={target[f.path]} onChange={(v) => onChange(f.path, v)} disabled={disabled} ctx={ctx} typeId={typeId} viewId={viewId} autoFocus={f.path === focusPath} onFocused={onFocused} siblings={siblings} subject={subject} />;
                   })}
               </div>
             )}
@@ -717,12 +540,12 @@ function setField(target: Record<string, unknown>, path: string, value: unknown)
 
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /** A value as a form's chips and buttons say it. */
-export function showValue(v: unknown): string {
+export function showValue(v: unknown, ctx?: Pick<EditorContext, "nameOf">): string {
   if (v === undefined || v === null) return "not set";
   if (v === true) return "yes";
   if (v === false) return "no";
   if (v === emptyGuid) return "not set";
-  if (typeof v === "string") return v === "" ? "empty" : builtInGroup(v)?.name ?? '"' + v + '"';
+  if (typeof v === "string") return v === "" ? "empty" : builtInGroup(v)?.name ?? ctx?.nameOf(v) ?? '"' + v + '"';
   return String(v);
 }
 
@@ -733,13 +556,13 @@ export function showValue(v: unknown): string {
  * is taken away on this installation (what back says then applies), and a SHARED value taken away here
  * comes back.
  */
-function overrideFrame(ctx: EditorContext, typeId: string, propertyId: string | null, path: string, value: unknown, back: string, forType?: string) {
+function overrideFrame(ctx: EditorContext, typeId: string, propertyId: string | null, path: string, value: unknown, back: string, forType?: string, ofRelation = false) {
   const places = ctx.overrides;
-  const inSettings = settingsOverride(places.settings, typeId, propertyId, path);
+  const inSettings = settingsOverride(places.settings, typeId, propertyId, path, ofRelation);
   const overridden = value !== undefined && value !== null;
   const forWhom = forType ? " for " + forType : "";
   const writes = " A change made here is written to THIS SERVER, " + places.dataLocation + ".";
-  const set = (v: unknown) => () => ctx.update((m) => setOverride(m, typeId, propertyId, path, v));
+  const set = (v: unknown) => () => ctx.update((m) => setOverride(m, typeId, propertyId, path, v, ofRelation));
   if (overridden && inSettings !== undefined && sameValue(inSettings, value)) {
     return {
       overridden,
@@ -754,17 +577,17 @@ function overrideFrame(ctx: EditorContext, typeId: string, propertyId: string | 
         <SourceTag
           kind="data"
           small
-          title={"Overridden" + forWhom + " on THIS SERVER, " + places.dataLocation + " - this installation's" + (inSettings !== undefined ? ", over SHARED's " + showValue(inSettings) : "") + ". Without it: " + back + ". Move it into SHARED from Sources, Overrides."}
+          title={"Overridden" + forWhom + " on THIS SERVER, " + places.dataLocation + " - this installation's" + (inSettings !== undefined ? ", over SHARED's " + showValue(inSettings, ctx) : "") + ". Without it: " + back + ". Move it into SHARED from Sources, Overrides."}
         />
       ),
-      reset: inSettings !== undefined ? { title: "Back to the SHARED override: " + showValue(inSettings), onClick: set(inSettings) } : { title: "Remove the override: back to " + back, onClick: set(undefined) },
+      reset: inSettings !== undefined ? { title: "Back to the SHARED override: " + showValue(inSettings, ctx), onClick: set(inSettings) } : { title: "Remove the override: back to " + back, onClick: set(undefined) },
     };
   }
   if (inSettings !== undefined) {
     return {
       overridden,
-      chip: <RemovedTag small title={"SHARED (" + places.settingsLocation + ") overrides it to " + showValue(inSettings) + forWhom + "; THIS SERVER takes that away on this installation, so " + back + " applies here."} />,
-      reset: { title: "Use the SHARED override again: " + showValue(inSettings), onClick: set(inSettings) },
+      chip: <RemovedTag small title={"SHARED (" + places.settingsLocation + ") overrides it to " + showValue(inSettings, ctx) + forWhom + "; THIS SERVER takes that away on this installation, so " + back + " applies here."} />,
+      reset: { title: "Use the SHARED override again: " + showValue(inSettings, ctx), onClick: set(inSettings) },
     };
   }
   return { overridden, chip: null, reset: null };
@@ -776,13 +599,13 @@ function propertyName(ctx: EditorContext, id: unknown): string {
     const p = typeof id === "string" ? t.Properties[id] : undefined;
     if (p) return t.CodeName + "." + p.CodeName;
   }
-  return showValue(id);
+  return showValue(id, ctx);
 }
 
 function FromChip({ ctx, typeId, value, fromOverride }: { ctx: EditorContext; typeId: string; value: unknown; fromOverride?: boolean }) {
   const t = ctx.model.NodeTypes[typeId];
   return (
-    <button className="dm-ochip inherited" title={showValue(value) + ", inherited from " + (t ? fullName(t) : typeId) + (fromOverride ? ", where it is overridden" : "") + ". Click to open it."} onClick={() => ctx.select({ kind: "type", id: typeId })}>
+    <button className="dm-ochip inherited" title={showValue(value, ctx) + ", inherited from " + (t ? fullName(t) : typeId) + (fromOverride ? ", where it is overridden" : "") + ". Click to open it."} onClick={() => ctx.select({ kind: "type", id: typeId })}>
       from {t?.CodeName ?? "?"}
     </button>
   );
@@ -838,7 +661,7 @@ function typeOverrides(ctx: EditorContext, type: NodeTypeJson, writable: boolean
     const resolved = resolveTypeSetting(ctx.model, type.Id, field.path, scope);
     const bases = scope === "inherited" ? typeSettingFromBases(ctx.model, type.Id, field.path) : null;
     const toOverride = own.overridden || !writable;
-    const marks = overrideFrame(ctx, type.Id, null, field.path, own.overridden ? own.value : undefined, showValue(declared) + ", what the source says");
+    const marks = overrideFrame(ctx, type.Id, null, field.path, own.overridden ? own.value : undefined, showValue(declared, ctx) + ", what the source says");
     return {
       value: own.value,
       disabled: false,
@@ -860,10 +683,31 @@ function typeOverrides(ctx: EditorContext, type: NodeTypeJson, writable: boolean
         reset: marks.reset,
         unsetLabel: bases
           ? bases.kind === "inherited" && bases.typeId
-            ? "Inherit: " + (field.editor === "propertyRef" ? propertyName(ctx, bases.value) : showValue(bases.value)) + " from " + (ctx.model.NodeTypes[bases.typeId]?.CodeName ?? "?")
+            ? "Inherit: " + (field.editor === "propertyRef" ? propertyName(ctx, bases.value) : showValue(bases.value, ctx)) + " from " + (ctx.model.NodeTypes[bases.typeId]?.CodeName ?? "?")
             : field.editor === "propertyRef" ? undefined : field.editor === "userGroup" ? "Not set: the collection's, else the database's" : "Database default"
           : undefined,
       },
+    };
+  };
+}
+
+/** The fields of a relation that can be overridden, by the rule a type's go by. */
+function relationOverrides(ctx: EditorContext, relation: RelationJson, writable: boolean) {
+  return (field: FieldDef): FieldOverride | null => {
+    if (!field.overridable || field.readOnly) return null;
+    const o = relationOverride(ctx.model, relation.Id)?.[field.path];
+    const overridden = o !== undefined && o !== null;
+    const declared = relation[field.path];
+    const marks = overrideFrame(ctx, relation.Id, null, field.path, o, showValue(declared, ctx) + ", what the source says", undefined, true);
+    return {
+      value: overridden ? o : declared,
+      disabled: false,
+      onChange: (v) =>
+        ctx.update((m) => {
+          if (overridden || !writable) setOverride(m, relation.Id, null, field.path, v === undefined || sameValue(v, declared) ? undefined : v, true);
+          else setField(m.Relations[relation.Id] as unknown as Record<string, unknown>, field.path, v);
+        }),
+      frame: { overridden, quiet: !writable, chips: marks.chip, reset: marks.reset },
     };
   };
 }
@@ -890,7 +734,7 @@ function propertyOverrides(ctx: EditorContext, owner: NodeTypeJson, view: NodeTy
       const overridden = o !== undefined && o !== null;
       const declared = (property as Record<string, unknown>)[field.path];
       const toOverride = overridden || !ownerWritable;
-      const marks = overrideFrame(ctx, owner.Id, property.Id, field.path, o, showValue(declared) + ", what the source says");
+      const marks = overrideFrame(ctx, owner.Id, property.Id, field.path, o, showValue(declared, ctx) + ", what the source says");
       return {
         value: overridden ? o : declared,
         disabled: false,
@@ -926,7 +770,7 @@ function propertyOverrides(ctx: EditorContext, owner: NodeTypeJson, view: NodeTy
     const setHere = ownHere !== undefined && ownHere !== null;
     const toOverride = overriddenHere || !viewWritable;
     // an override goes on top of what the type's own definition says, so removing one goes back to that
-    const without = (keepOwn: boolean) => showValue(inheritedPropertySetting(ctx.model, view.Id, property, owner.Id, field.path, keepOwn));
+    const without = (keepOwn: boolean) => showValue(inheritedPropertySetting(ctx.model, view.Id, property, owner.Id, field.path, keepOwn), ctx);
     const marks = overrideFrame(ctx, view.Id, property.Id, field.path, dbHere, without(true), view.CodeName);
     return {
       value: r.value,
@@ -1438,7 +1282,7 @@ export function PropertyEditor({ type, property, ctx, onDelete, focusField, onFo
         <>
           {via && (
             <div className="dm-note dm-help-text dm-via-note">
-              This is {property.CodeName} as {view.CodeName} sees it. {view.CodeName} can give it a default value, a text index setting and a display name of its own, which the types
+              This is {property.CodeName} as {view.CodeName} sees it. {view.CodeName} can give it {relation ? "rules" : "a default value and a text index setting"} of its own, which the types
               inheriting from {view.CodeName} take too, and it can ask for the property&apos;s value index and for it to be a facet, which every type that has the property shares.
               Everything else is one setting for the property wherever it is used, kept on {type.CodeName}.
             </div>
@@ -1456,6 +1300,7 @@ export function PropertyEditor({ type, property, ctx, onDelete, focusField, onFo
             disabled={!writable}
             ctx={ctx}
             typeId={type.Id}
+            viewId={view.Id}
             open={["General", "Indexing", "Text search"]}
             focusPath={focusField}
             onFocused={onFocused}
@@ -1476,6 +1321,7 @@ export function RelationEditor({ relation, ctx, onDelete, focusField, onFocused 
   const color = ctx.colors.get(relation.DatamodelSourceId) ?? "#888";
   const source = ctx.sources.find((s) => s.id === relation.DatamodelSourceId);
   const members = Object.values(ctx.model.NodeTypes).flatMap((t) => Object.values(t.Properties).filter((p) => p.PropertyType === "Relation" && p.RelationId === relation.Id).map((p) => ({ t, p })));
+  const rulesField = propertyFields(ctx.schema, "Relation").find((f) => f.path === "Rules");
   return (
     <div className={"dm-editor" + (tab === "code" ? " dm-editor-code" : "")}>
       <div className="dm-editor-head">
@@ -1505,15 +1351,17 @@ export function RelationEditor({ relation, ctx, onDelete, focusField, onFocused 
       {tab === "relation" && (
         <>
           <Groups
-            fields={ctx.schema.relation}
+            fields={relationFields(ctx.schema, relation.RelationType)}
             target={relation as unknown as Record<string, unknown>}
             disabled={!writable}
             ctx={ctx}
-            open={["General", "Constraints"]}
+            open={["General", "Constraints", "Access"]}
             focusPath={focusField}
             onFocused={onFocused}
             onChange={(path, value) => ctx.update((m) => setField(m.Relations[relation.Id] as unknown as Record<string, unknown>, path, value))}
+            overrideOf={relationOverrides(ctx, relation, writable)}
           />
+          <RelationRulesList relation={relation} ctx={ctx} fieldOf={(owner, view, property) => rulesField && propertyOverrides(ctx, owner, view, property)(rulesField)} />
           {members.length > 0 && (
             <div className="dm-group">
               <div className="dm-group-head static">

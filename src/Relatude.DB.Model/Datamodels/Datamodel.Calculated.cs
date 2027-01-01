@@ -124,6 +124,7 @@ public partial class Datamodel {
             calculateEmbeddedNodeTypesAndPropertyKeys();
             verifyReferenceNodeTypes();
             resolveReplacedTypes();
+            resolveRelationRules();
             _hasInitialized = true;
         }
     }

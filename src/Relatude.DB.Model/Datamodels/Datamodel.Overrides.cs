@@ -34,7 +34,7 @@ public partial class Datamodel {
 
     /// <summary>
     /// Writes <see cref="Overrides"/> into the types as if the sources said so: a node type setting onto
-    /// the type, an attribute of a property onto the property where the type declares it, and an
+    /// the type, an attribute of a property onto the property where the type declares it, a relation setting onto the relation, and an
     /// attribute of an inherited property into the type's <see cref="NodeTypeModel.PropertyOverrides"/>,
     /// where the runtime value replaces what the type's code says. Called by the store as it opens,
     /// before the model is initialized; does nothing when there are no overrides or they are applied.
@@ -46,7 +46,17 @@ public partial class Datamodel {
             if (_hasInitialized) throw new Exception("The datamodel overrides must be applied before the datamodel is initialized. Set Datamodel.Overrides before the store is created. ");
             OverridesApplied = true;
             foreach (var (typeId, typeOverride) in Overrides.NodeTypes) applyTypeOverride(typeId, typeOverride);
+            foreach (var (relationId, relationOverride) in Overrides.Relations ?? []) applyRelationOverride(relationId, relationOverride);
         }
+    }
+    void applyRelationOverride(Guid relationId, RelationOverride relationOverride) {
+        if (!Relations.TryGetValue(relationId, out var relation)) {
+            if (!relationOverride.IsEmpty) notice("The overrides name a relation " + (relationOverride.Name ?? "") + " (" + relationId + ") that is not in the datamodel; they are skipped. ");
+            return;
+        }
+        reportUnknown(relationOverride.Unknown, relation.FullName());
+        relation.LimitsInSource = (relation.MaxCountTo, relation.MaxCountFrom, relation.DisallowCircularReferences);
+        foreach (var (name, _, value) in DatamodelOverrides.SetMembers(relationOverride)) setOverridden(relation, name, value, relation.FullName());
     }
     void applyTypeOverride(Guid typeId, NodeTypeOverride typeOverride) {
         if (!NodeTypes.TryGetValue(typeId, out var type)) {
@@ -70,6 +80,9 @@ public partial class Datamodel {
             }
             reportUnknown(propertyOverride.Unknown, where);
             foreach (var (name, scope, value) in DatamodelOverrides.SetMembers(propertyOverride)) {
+                // kept for rules that turn out to be wrong once the model is initialized (resolveRelationRules)
+                if (name == nameof(PropertyOverride.Rules)) _rulesBeforeOverride[(typeId, propertyId)] = declaring == type
+                    ? (property as RelationPropertyModel)?.Rules : type.PropertyOverrides?.GetValueOrDefault(propertyId)?.Rules;
                 if (declaring == type) {
                     // the type that declares the property: the override is what the declaration says
                     setOverridden(property, name, value, where);
@@ -161,7 +174,7 @@ public partial class Datamodel {
             }
             foreach (var (name, scope, _) in DatamodelOverrides.SetMembers(o)) {
                 if (scope is not (OverrideScope.Inherited or OverrideScope.AnyType)) notice(t.FullName + " overrides " + name + " of " + p.CodeName + ", which is one setting for the property wherever it is used. "
-                    + "A type can only override the attributes of an inherited property that may differ between types (the default value and the text index), "
+                    + "A type can only override the attributes of an inherited property that may differ between types (the default value, the text index and a relation's rules), "
                     + "and ask for its value index (Indexed) and for it to be a facet (NotFacet); it is ignored. ");
             }
         }

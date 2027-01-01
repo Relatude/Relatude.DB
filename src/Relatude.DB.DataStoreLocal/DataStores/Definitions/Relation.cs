@@ -10,15 +10,17 @@ namespace Relatude.DB.DataStores.Definitions {
         public Relation(RelationModel rm, DataStoreLocal store) {
             Model = rm;
             _store = store;
-            switch (RelationType) {
-                case RelationType.OneOne: MaxCountFrom = MaxCountTo = 1; break;
-                case RelationType.OneToOne: MaxCountFrom = MaxCountTo = 1; break;
-                case RelationType.OneToMany: MaxCountFrom = 1; MaxCountTo = rm.MaxCountTo; break;
-                case RelationType.ManyMany: MaxCountFrom = MaxCountTo = Math.Min(rm.MaxCountFrom, rm.MaxCountTo); break;
-                case RelationType.ManyToMany: MaxCountFrom = rm.MaxCountFrom; MaxCountTo = rm.MaxCountTo; break;
-                default: break;
-            }
+            (MaxCountTo, MaxCountFrom) = MaxCountsOf(RelationType, rm.MaxCountTo, rm.MaxCountFrom);
+            (_kindsMaxTo, _kindsMaxFrom) = MaxCountsOf(RelationType, int.MaxValue, int.MaxValue);
         }
+        // what limits come to in a relation of a kind, where an end of one holds one whatever they are
+        internal static (int to, int from) MaxCountsOf(RelationType kind, int maxTo, int maxFrom) => kind switch {
+            RelationType.OneOne or RelationType.OneToOne => (1, 1),
+            RelationType.OneToMany => (maxTo, 1),
+            RelationType.ManyMany => (Math.Min(maxTo, maxFrom), Math.Min(maxTo, maxFrom)),
+            _ => (maxTo, maxFrom),
+        };
+        readonly int _kindsMaxTo, _kindsMaxFrom;
         public bool IsSymmetric { get => _index.IsSymmetric; }
         readonly System.Threading.Lock _stateLock = new();
         long? _stateId = null;
@@ -46,8 +48,9 @@ namespace Relatude.DB.DataStores.Definitions {
             AllSourceTypes = Model.SourceTypes.Select(t => types[t].ThisAndDescendingTypes.Keys).SelectMany(t => t).ToHashSet();
             AllTargetTypes = Model.TargetTypes.Select(t => types[t].ThisAndDescendingTypes.Keys).SelectMany(t => t).ToHashSet();
         }
-        public void Add(int source, int target, DateTime dtUtc) {
-            if (!canAdd(source, target, out var reason)) 
+        /// <summary>Adds a link. One put back as a transaction is undone is not new, and is not held to the relation's limits.</summary>
+        public void Add(int source, int target, DateTime dtUtc, bool isNew = true) {
+            if (!canAdd(source, target, isNew, out var reason))
                 throw new ExceptionWithoutIntegrityLoss(reason);
             newState();
             _index.Add(source, target, dtUtc);
@@ -57,8 +60,10 @@ namespace Relatude.DB.DataStores.Definitions {
             newState();
             _index.Remove(source, target);
         }
+        // A link from the log was let in by the limits of its day. Held to those of today one could be lost, also where the
+        // links there are keep within them: a node may have held more for a while.
         public void OnlyAddIfValid(int source, int target, DateTime dtUtc) {
-            if (!canAdd(source, target, out _)) return;
+            if (!canAdd(source, target, isNew: false, out _)) return;
             newState();
             _index.Add(source, target, dtUtc);
         }
@@ -86,6 +91,7 @@ namespace Relatude.DB.DataStores.Definitions {
         public bool Contains(int source, int target) => _index.Contains(source, target);
         public bool Contains(int from, int to, bool fromTargetToSource) => fromTargetToSource ? _index.Contains(to, from) : _index.Contains(from, to);
         public IdSet GetRelated(int id, bool fromTargetToSource) => _index.Get(id, fromTargetToSource);
+        public int CountRelated(int id, bool fromTargetToSource) => _index.CountRelated(id, fromTargetToSource);
         public int IndexOfRelated(int owner, int related, bool fromTargetToSource) => _index.IndexOfRelated(owner, related, fromTargetToSource);
         public IEnumerable<int> DistinctIds(bool fromTargetToSource) => _index.DistinctIds(fromTargetToSource);
         public void CompressMemory() => _index.CompressMemory();
@@ -96,7 +102,8 @@ namespace Relatude.DB.DataStores.Definitions {
             //return $"from " + _store._nodes.Get(source).Id + " and " + _store._nodes.Get(target).Id; 
             return $"from " + source + " and " + target;
         }
-        bool canAdd(int source, int target, [MaybeNullWhen(true)] out string reason) {
+        string tooMany(string end, int count) => $"One link too many in {Model.CodeName}: the {end} has {count} already, and may have no more. Take one away first. ";
+        bool canAdd(int source, int target, bool isNew, [MaybeNullWhen(true)] out string reason) {
             _store._nodes.Contains(source, target, out var sourceExists, out var targetExists);
             if (!sourceExists) { reason = $"Unable to add {source} to the relation {Model}. It does not exist. "; return false; }
             if (!targetExists) { reason = $"Unable to add {target} to the relation {Model}. It does not exist. "; return false; }
@@ -105,9 +112,9 @@ namespace Relatude.DB.DataStores.Definitions {
             if (!AllSourceTypes.Contains(typeIdFrom)) { reason = $"Relation {Model} does not support from type {_store._definition.NodeTypes[typeIdFrom]}"; return false; }
             if (!AllTargetTypes.Contains(typeIdTo)) { reason = $"Relation {Model} does not support to type {_store._definition.NodeTypes[typeIdTo]}"; return false; }
             if (_index.Contains(source, target)) { reason = $"Relation {getDescription(source, target)} already exists. "; return false; }
-            if (_index.CountSource(target) >= MaxCountFrom) { reason = $"Adding relation would violate the max from constraint which is {MaxCountFrom}. Remove existing relations first. "; return false; }
-            if (_index.CountTarget(source) >= MaxCountTo) { reason = $"Adding relation would violate the max to constraint which is {MaxCountTo}. Remove existing relations first. "; return false; }
-            if (Model.DisallowCircularReferences) {
+            if (_index.CountSource(target) >= (isNew ? MaxCountFrom : _kindsMaxFrom)) { reason = tooMany("target", _index.CountSource(target)); return false; }
+            if (_index.CountTarget(source) >= (isNew ? MaxCountTo : _kindsMaxTo)) { reason = tooMany("source", _index.CountTarget(source)); return false; }
+            if (isNew && Model.DisallowCircularReferences) {
                 if (RelationUtils.WillCauseCircularReference(source, target, _index, out var loop)) {
                     reason = $"Adding relation would cause circular references which is disallowed for relation {Model}. Circle: {string.Join(" -> ", loop)}";
                     return false;

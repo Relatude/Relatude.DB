@@ -65,9 +65,15 @@ export interface NodeTypeOverrideJson {
   Properties?: Record<string, PropertyOverrideJson> | null;
   [key: string]: unknown;
 }
+/** Overridden attributes of a relation. */
+export interface RelationOverrideJson {
+  Name?: string | null;
+  [key: string]: unknown;
+}
 /** The database's overrides (Datamodel.Overrides): attribute values set on top of what the sources say. */
 export interface OverridesJson {
   NodeTypes: Record<string, NodeTypeOverrideJson>;
+  Relations?: Record<string, RelationOverrideJson> | null;
 }
 
 export interface RelationJson {
@@ -225,9 +231,11 @@ export interface OverridesFileInfo {
 
 /** One entry of the THIS SERVER file, beside what the SHARED file says. */
 export interface DataOverride {
+  /** the type, or with ofRelation the relation */
   typeId: string;
   /** null: an attribute of the type itself */
   propertyId: string | null;
+  ofRelation: boolean;
   attribute: string;
   typeName: string | null;
   propertyName: string | null;
@@ -250,6 +258,7 @@ export interface DataOverrides {
 export type FieldEditor =
   | "text"
   | "textarea"
+  | "relationRules"
   | "integer"
   | "number"
   | "toggle"
@@ -290,9 +299,9 @@ export interface FieldDef {
  * take it. thisType: a node type setting that is not inherited. wholeProperty: one value for the property
  * wherever it is used, set on the type that declares it. anyType: one value for the property that any type
  * having it can ask for (its value index, being a facet): granted when the declaration or any of those types
- * asks, with the value FieldDef.overrideAsks.
+ * asks, with the value FieldDef.overrideAsks. wholeRelation: a setting of a relation.
  */
-export type OverrideScope = "inherited" | "thisType" | "wholeProperty" | "anyType";
+export type OverrideScope = "inherited" | "thisType" | "wholeProperty" | "anyType" | "wholeRelation";
 
 export interface PropertyTypeDef {
   value: string;
@@ -498,7 +507,7 @@ export function deleteHistory(storeId: string, key: string): Promise<boolean> {
 
 // ---- the overrides on THIS SERVER, and moving them into SHARED ----
 
-export type OverridePath = { typeId: string; propertyId: string | null; attribute: string };
+export type OverridePath = { typeId: string; propertyId: string | null; attribute: string; ofRelation?: boolean };
 
 export function fetchDataOverrides(storeId: string): Promise<DataOverrides> {
   return send<DataOverrides>("datamodel.overrides", { storeId });
@@ -898,6 +907,19 @@ export function stableJson(value: unknown): string {
   );
 }
 
+// what means nothing for a kind: an end of one holds one node, a pair makes no circle, and two ends alike have one limit
+const idle: Partial<Record<RelationKind, string[]>> = {
+  OneOne: ["MaxCountTo", "MaxCountFrom", "DisallowCircularReferences"],
+  OneToOne: ["MaxCountTo", "MaxCountFrom"],
+  OneToMany: ["MaxCountFrom"],
+  ManyMany: ["MaxCountFrom"],
+};
+/** The fields of a relation that mean something for its kind. */
+export function relationFields(schema: Schema, kind: RelationKind): FieldDef[] {
+  const fields = schema.relation.filter((f) => !idle[kind]?.includes(f.path));
+  return kind === "ManyMany" ? fields.map((f) => (f.path === "MaxCountTo" ? { ...f, label: "Max links per node", help: f.help.replace(/^[^.]*\./, "How many others one node may be linked to.") } : f)) : fields;
+}
+
 /** Compares two models by id and content, ignoring where things came from (source id and file). */
 export function diffModels(a: ModelJson, b: ModelJson, baseTypeId: string): ModelDiff {
   // every level sorted: a replacer list of the top level keys would also filter the keys of nested
@@ -940,6 +962,10 @@ export function diffModels(a: ModelJson, b: ModelJson, baseTypeId: string): Mode
 /** The overrides in a form where two that say the same compare equal: names (which are for people) and empty entries left out. */
 export function overridesKey(overrides: OverridesJson | null | undefined): string {
   const types: Record<string, unknown> = {};
+  for (const [relationId, r] of Object.entries(overrides?.Relations ?? {})) {
+    const kept = Object.fromEntries(Object.entries(r).filter(([k, v]) => k !== "Name" && v !== undefined && v !== null));
+    if (Object.keys(kept).length > 0) types["relation " + relationId] = kept;
+  }
   for (const [typeId, t] of Object.entries(overrides?.NodeTypes ?? {})) {
     const { Name: _n, Properties, ...own } = t;
     const props: Record<string, unknown> = {};

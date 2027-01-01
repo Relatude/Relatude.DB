@@ -66,6 +66,13 @@ public class RelationPropertyModel : PropertyModel {
     public bool HideUpload { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int MaxCount { get; set; }
+    /// <summary>
+    /// Which nodes one of the type may be related to at this end, and which it is related to by itself, as text
+    /// (<see cref="RelationRuleText"/>). A type inheriting the property may say its own. The database holds nobody to it:
+    /// it is for the application, through <see cref="RelationModel.GetDefaultRelationsRules"/>. Changing it rebuilds nothing.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Rules { get; set; }
 
     public override object GetDefaultValue() => throw new NotSupportedException();
     public override string GetDefaultValueAsCode() => throw new NotSupportedException();

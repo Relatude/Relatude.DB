@@ -146,17 +146,18 @@ sealed partial class UISettings {
             set.DataFileDisplay, set.SettingsFileDisplay, entries);
     }
 
+    const string ofRelation = "relation"; // in an id, where a property's would be
     ExportEntry[] exportDatamodel(NodeStoreContainer container) {
         var file = container.OverridesFile;
         var settingsLayer = file.ReadSettingsLayer();
         var target = _server.RelativeToApplication(file.SettingsPath) ?? file.SettingsLocation;
         return [.. DatamodelOverridesLayers.Entries(file.ReadDataLayer(_server)).Select(e => {
-            var shared = DatamodelOverridesLayers.Get(settingsLayer, new(e.TypeId, e.PropertyId, e.Attribute), out var inSettings);
+            var shared = DatamodelOverridesLayers.Get(settingsLayer, e.Path, out var inSettings);
             var label = shortName(e.TypeName) + (e.PropertyId == null ? "" : "." + (e.PropertyName ?? e.PropertyId.ToString())) + ": " + e.Attribute;
             var change = !inSettings ? e.Value == null ? "same" : "added"
                 : JsonNode.DeepEquals(shared, e.Value) ? "same" : e.Value == null ? "removed" : "changed";
             // discarding is a change of the draft, which the data model editor makes itself: the dialog asks it
-            return new ExportEntry(id("datamodel", container.Settings.Id, e.TypeId, e.PropertyId, e.Attribute), label, null, e.TypeName ?? e.TypeId.ToString(), target, change,
+            return new ExportEntry(id("datamodel", container.Settings.Id, e.TypeId, e.OfRelation ? ofRelation : e.PropertyId, e.Attribute), label, null, e.TypeName ?? e.TypeId.ToString(), target, change,
                 inSettings ? text(shared) : null, text(e.Value), false, null,
                 file.CanWrite ? null : "The database has no storage provider to keep THIS SERVER's overrides in.", null);
         })];
@@ -261,7 +262,7 @@ sealed partial class UISettings {
         foreach (var model in chosen.Where(x => x.Group.Kind == "datamodel").GroupBy(x => x.Group.StoreId!.Value)) {
             var container = _server.Containers[model.Key];
             var paths = model.Select(x => new DatamodelOverridesLayers.AttributePath(Guid.Parse(part(x.Entry.Id, 2)),
-                Guid.TryParse(part(x.Entry.Id, 3), out var p) ? p : null, part(x.Entry.Id, 4))).ToArray();
+                Guid.TryParse(part(x.Entry.Id, 3), out var p) ? p : null, part(x.Entry.Id, 4), part(x.Entry.Id, 3) == ofRelation)).ToArray();
             fileAt(model.First().Entry.File).Text = container.OverridesFile.SettingsTextWith(_server, paths, null);
         }
         foreach (var x in chosen.Where(x => x.Group.Kind is "logs" or "graphql")) {

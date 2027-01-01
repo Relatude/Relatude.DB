@@ -270,7 +270,8 @@ v.Timestamp   // log timestamp of the transaction that wrote the version
 v.Source      // which log file it was read from (primary or secondary)
 ```
 
-The primary log holds versions **since the last log rewrite** (a rewrite compacts history away by
+A version is a save: what the engine writes after it to index the text, the vector or the links is none, and
+the maximum counts saves. The primary log holds versions **since the last log rewrite** (a rewrite compacts history away by
 design); with `SecondaryBackupLog` enabled the secondary log survives rewrites and extends the
 reach. The current version is not included, deleted nodes are not supported, and relations are not
 part of node data. Requires log file format 1001 — older files keep working but carry no version

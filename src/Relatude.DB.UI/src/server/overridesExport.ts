@@ -74,7 +74,8 @@ function entryParts(id: string, count: number): string[] {
 /** What a datamodel entry's id says: the store, then the attribute's path. */
 export function datamodelPathOf(id: string): OverridePath {
   const [, typeId, propertyId, attribute] = entryParts(id, 4);
-  return { typeId, propertyId: propertyId === "-" ? null : propertyId, attribute };
+  const ofRelation = propertyId === "relation";
+  return { typeId, propertyId: propertyId === "-" || ofRelation ? null : propertyId, attribute, ofRelation };
 }
 
 /** What moving or discarding entries of one group did: how many, and those it left as they were, with why. */

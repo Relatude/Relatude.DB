@@ -44,6 +44,9 @@ sealed partial class UIQuery {
     const int snippetLength = 220;
     const int maxSampledProperties = 20;
     const int maxLookupResults = 50;
+    // the nodes of a type whose names are read to find one by any part of its name; of more, the index of names answers
+    const int maxNamesRead = 1000;
+    const int maxPathLevels = 8;
     const int maxInnerNodesShown = 20;
     // What one page of hits may hold. Large pages are asked for on purpose - the page size list goes
     // up to a hundred thousand, and "all" means this - but every row is a node read, and a row of the
@@ -75,6 +78,7 @@ sealed partial class UIQuery {
         commands.Register("query.saveMeta", ctx => saveMeta(ctx.Payload<SaveMetaPayload>()));
         commands.Register("query.nodeVersions", ctx => nodeVersions(ctx.Payload<VersionsPayload>()));
         commands.Register("query.lookup", ctx => lookup(ctx.Payload<LookupPayload>()));
+        commands.Register("query.refs", ctx => refs(ctx.Payload<NodesPayload>()));
         commands.Register("query.pivotModel", ctx => pivotModel(ctx.Payload<PivotModelPayload>()));
         commands.Register("query.pivot", async ctx => await pivot(ctx.Payload<PivotPayload>(), ctx.Cancellation));
         commands.Register("query.groupBy", async ctx => await groupBy(ctx.Payload<GroupByPayload>(), ctx.Cancellation));
@@ -1959,26 +1963,108 @@ sealed partial class UIQuery {
         }
     }
 
+    /// <summary>
+    /// The nodes of the types given (any type, with none) that a text finds, for whoever is to choose one: by the
+    /// node's id, by its name, and by its text. Names first, those that begin with the text before the others: the
+    /// text index holds no users, groups, sites or languages, and nothing at all where a database has none, so the
+    /// names are what finds them. Without a text, the first nodes there are, by name where they are few.
+    /// </summary>
     object lookup(LookupPayload p) {
         var s = store(p.StoreId);
         var dm = s.Datastore.Datamodel;
         var take = Math.Clamp(p.Take <= 0 ? 20 : p.Take, 1, maxLookupResults);
         var typeIds = (p.TypeIds ?? []).Where(dm.NodeTypes.ContainsKey).ToArray();
-        if (typeIds.Length == 0) typeIds = [NodeConstants.BaseNodeTypeId];
+        if (typeIds.Length == 0) {
+            if (p.TypeIds is { Length: > 0 }) return Array.Empty<object>(); // types of a draft alone: no node is of them yet
+            typeIds = [NodeConstants.BaseNodeTypeId];
+        }
+        var text = p.Text?.Trim() ?? "";
         var found = new List<object>();
         var seen = new HashSet<Guid>();
+        void add(INodeData n) {
+            if (found.Count < take && seen.Add(n.Id)) found.Add(RefView(s, dm, n)); // the same node can match in more than one way
+        }
+        bool isOfTypes(INodeData n) => dm.NodeTypes.TryGetValue(n.NodeType, out var t) && typeIds.Any(t.ThisAndAllInheritedTypes.ContainsKey);
+        if (Guid.TryParse(text, out var id)) {
+            if (s.Datastore.TryGet(id, out var one, adminContext) && isOfTypes(one)) add(one);
+            return found; // nobody pastes an id to find the nodes whose text holds it
+        }
+        if (int.TryParse(text.TrimStart('#'), NumberStyles.None, CultureInfo.InvariantCulture, out var intId)
+            && s.Datastore.TryGetGuid(intId, out var guid, adminContext) && s.Datastore.TryGet(guid, out var numbered, adminContext) && isOfTypes(numbered)) add(numbered);
+        foreach (var n in typeIds.SelectMany(typeId => named(s, dm, typeId, text, take)).OrderBy(n => startsWith(n, text) ? 0 : 1)) add(n);
         foreach (var typeId in typeIds) {
             if (found.Count >= take) break;
             var q = s.QueryType(typeId, adminContext);
-            if (!string.IsNullOrWhiteSpace(p.Text)) q = q.WhereSearch(applyMatch(p.Text, null));
+            if (text.Length > 0) q = q.WhereSearch(applyMatch(text, null));
             if (s.Datastore.Query(paged(q, 0, take), [], adminContext) is not IStoreNodeDataCollection nodes) continue;
-            foreach (var n in nodes.NodeValues) {
-                if (found.Count >= take) break;
-                if (!seen.Add(n.Id)) continue; // the same node can match through two of the given types
-                found.Add(new { n.Id, Name = nameTextOf(dm, n), TypeName = typeName(dm, n) });
-            }
+            foreach (var n in nodes.NodeValues) add(n);
         }
         return found;
+    }
+    static bool startsWith(INodeData n, string text) => text.Length > 0 && NodeName.Of(n)?.StartsWith(text, StringComparison.CurrentCultureIgnoreCase) == true;
+
+    /// <summary>
+    /// The nodes of a type whose names hold the text. Of a type with few nodes the names are read, and every word
+    /// looked for in any case. Of one with many the index answers, which compares letters as they are: the text as
+    /// typed, and in the cases names are mostly written in. Nothing without a text for a type with many nodes.
+    /// </summary>
+    static IEnumerable<INodeData> named(NodeStore s, Datamodel dm, Guid typeId, string text, int take) {
+        // every type with a name shares the one property, so among all nodes they are the type that declares it
+        if (typeId == NodeConstants.BaseNodeTypeId && dm.Properties.TryGetValue(NodeConstants.NamePropertyId, out var name)) typeId = name.NodeType;
+        if (!dm.NodeTypes.TryGetValue(typeId, out var type) || !type.HasName) return [];
+        var q = s.QueryType(typeId, adminContext);
+        if (q.Count() <= maxNamesRead) {
+            var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return read(paged(q, 0, maxNamesRead), [])
+                .Select(n => (Node: n, Name: NodeName.Of(n) ?? ""))
+                .Where(n => words.All(w => n.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
+                .OrderBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(n => n.Node);
+        }
+        if (text.Length == 0) return [];
+        var property = type.AllProperties[NodeConstants.NamePropertyId].CodeName;
+        string[] forms = [text, text.ToLowerInvariant(), text.ToUpperInvariant(), char.ToUpperInvariant(text[0]) + text[1..].ToLowerInvariant(),
+            CultureInfo.InvariantCulture.TextInfo.ToTitleCase(text.ToLowerInvariant())];
+        return forms.Distinct().SelectMany(form => read(paged(q, 0, take, ".Where(n => n." + property + ".Contains(@Text))"), [new Parameter("@Text", form)]));
+
+        IEnumerable<INodeData> read(string query, Parameter[] parameters) =>
+            s.Datastore.Query(query, parameters, adminContext) is IStoreNodeDataCollection nodes ? nodes.NodeValues : [];
+    }
+
+    /// <summary>The nodes of the ids given, as a lookup answers them, for showing a setting that holds an id by its name. An id no node has is left out.</summary>
+    object refs(NodesPayload p) {
+        var s = store(p.StoreId);
+        var dm = s.Datastore.Datamodel;
+        var list = new List<object>();
+        foreach (var id in (p.Ids ?? []).Distinct().Take(maxNamesRead)) {
+            if (s.Datastore.TryGet(id, out var n, adminContext)) list.Add(RefView(s, dm, n));
+        }
+        return list;
+    }
+
+    internal static object RefView(NodeStore s, Datamodel dm, INodeData n) => new {
+        n.Id,
+        Name = nameTextOf(dm, n),
+        TypeName = typeName(dm, n),
+        TypeId = n.NodeType,
+        Icon = dm.NodeTypes.TryGetValue(n.NodeType, out var type) ? dm.GetIcon(type) : null,
+        Path = pathOf(s, dm, n),
+    };
+
+    /// <summary>
+    /// The names of the nodes above one, from the top, which tell two of one name apart: up the first tree its type is
+    /// in, a tree being a one-to-many relation that refuses loops, as a page's is. Empty for a node in none.
+    /// </summary>
+    static string[] pathOf(NodeStore s, Datamodel dm, INodeData n) {
+        var path = new List<string>();
+        while (path.Count < maxPathLevels && dm.NodeTypes.TryGetValue(n.NodeType, out var type)) {
+            var up = type.AllProperties.Values.OfType<RelationPropertyModel>().FirstOrDefault(p => !p.IsMany && dm.Relations.TryGetValue(p.RelationId, out var r)
+                && r.RelationType == RelationType.OneToMany && r.DisallowCircularReferences);
+            if (up == null || !s.Datastore.TryGetRelatedNodeFromPropertyId(up.Id, n.Id, out var parent, adminContext)) break;
+            path.Insert(0, nameTextOf(dm, parent));
+            n = parent;
+        }
+        return [.. path];
     }
 
     // ---- values on the wire ----

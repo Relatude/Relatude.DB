@@ -257,6 +257,7 @@ internal static class BuildUtils {
             if (a.TextIndexBoost != PropertyOverrideAttribute.NotSet) o.IndexBoost = a.TextIndexBoost;
             if (a.Indexed != BoolValue.Default) o.Indexed = a.Indexed == BoolValue.True;
             if (a.NotFacet != BoolValue.Default) o.NotFacet = a.NotFacet == BoolValue.True;
+            if (!string.IsNullOrWhiteSpace(a.Rules)) o.Rules = a.Rules;
             c.PropertyOverrides[propertyId] = o;
         }
     }

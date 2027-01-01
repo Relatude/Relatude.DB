@@ -17724,3 +17724,103 @@ body.pg-resizing {
 .history-facts {
   margin-top: 6px;
 }
+
+/* ---- finding a node, for a setting that holds one by its id (NodeFinder) ---- */
+.finder-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.finder-field-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.finder-field-row .select {
+  flex: 1;
+  min-width: 0;
+}
+
+.finder-field .finder-id {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.finder-missing {
+  font-size: 11.5px;
+  color: var(--danger);
+}
+
+/* the class is doubled up so the width beats .dialog's own */
+.dialog.finder-dialog {
+  width: 560px;
+}
+
+.finder-dialog .query-search {
+  flex: none;
+}
+
+.finder-list {
+  display: flex;
+  flex-direction: column;
+  height: min(380px, 50vh);
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+.finder-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 6px 8px;
+  font-size: 13px;
+  text-align: left;
+  border-radius: var(--radius-sm);
+}
+
+.finder-row:hover,
+.finder-row.active {
+  background: var(--hover);
+}
+
+.finder-row.chosen .finder-name {
+  font-weight: 600;
+}
+
+.finder-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.finder-name em {
+  display: block;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.finder-type,
+.finder-row code {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.finder-said {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}

@@ -245,6 +245,36 @@ public interface IDataStore : IDisposable {
     /// <summary>The same for nodes made in a collection, whose groups come before the database's where a type names none.</summary>
     TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, Guid collectionId, QueryContext? ctx = null) => GetTypeWriteRights(nodeTypeId, ctx);
     /// <summary>
+    /// Where a new node of a type may go at the end of a relation, by the relation's rules
+    /// (<see cref="RelationModel.GetDefaultRelationsRules"/>) seen from both its ends. In a tree the site is the closest one
+    /// above it there, and only places in it count; else it is the new node's own. With no site, each place is judged by
+    /// the rules of the site it is in. Answered from memory, reading no node.
+    /// </summary>
+    /// <param name="max">How many places to a page.</param>
+    /// <param name="from">Where the page begins: <see cref="RelationPlaces.Next"/> of the page before it.</param>
+    /// <param name="rules">Rules to go by in place of the relation's own, as those of a datamodel not in use yet (<see cref="Datamodel.TryReadRules"/>).</param>
+    RelationPlaces GetRelationPlaces(Guid nodeTypeId, Guid propertyId, Guid siteId = default, int max = 100, int from = 0, QueryContext? ctx = null, RelationRules? rules = null)
+        => throw new NotSupportedException("This store does not say where the rules of a relation let a node go. ");
+    /// <summary>
+    /// Which of the nodes one may be related to at the end of a relation, as <see cref="GetRelationPlaces"/> judges it: one of
+    /// the type that is not made yet, or the node given, as when it is moved.
+    /// </summary>
+    /// <param name="leads">Also whether a place is somewhere below each of them, for a tree that shows the way to places alone.</param>
+    RelationFit[] FitsRelationRules(Guid nodeTypeId, Guid propertyId, IReadOnlyList<Guid> others, Guid nodeId = default, Guid siteId = default, bool leads = false, QueryContext? ctx = null, RelationRules? rules = null)
+        => throw new NotSupportedException("This store does not say where the rules of a relation let a node go. ");
+    /// <summary>
+    /// The links there are at a type's end of a relation that the type's own rules have no place for: made before the rule,
+    /// or by code, as the database links freely. Of nodes of the type, and of the types inheriting its rules, a page at a time.
+    /// </summary>
+    RelationsOutside GetRelationsOutsideRules(Guid nodeTypeId, Guid propertyId, int max = 100, int from = 0, QueryContext? ctx = null, RelationRules? rules = null)
+        => throw new NotSupportedException("This store does not say where the rules of a relation let a node go. ");
+    /// <summary>
+    /// What of a relation's links would break these limits: nothing takes such links away, as a limit holds for new ones, so
+    /// this is for whoever is about to set one. Of every node, whoever asks.
+    /// </summary>
+    RelationLimitBreak[] GetRelationLimitBreaks(Guid relationId, int maxCountTo, int maxCountFrom, bool disallowCircularReferences)
+        => throw new NotSupportedException("This store does not say what breaks the limits of a relation. ");
+    /// <summary>
     /// The cultures in the order a reader falls back in: the installation's (the cultures' ranks, then the order they
     /// were made in), or with a collection the order for the nodes in it, its own list first. Empty where the store
     /// cannot say.

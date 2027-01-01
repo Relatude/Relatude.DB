@@ -37,8 +37,9 @@ public static class DatamodelCatalog {
         /// "inherited" (a type can set its own value, and the types inheriting from it take it), "thisType"
         /// (a node type setting that is not inherited), "wholeProperty" (one value for the property wherever
         /// it is used, set on the type that declares it), "anyType" (one value for the property that any
-        /// type having it can ask for: its value index, being a facet), or null when it cannot be overridden. Read off
-        /// <see cref="NodeTypeOverride"/> and <see cref="PropertyOverride"/>, so the two cannot disagree.
+        /// type having it can ask for: its value index, being a facet), "wholeRelation" (a relation's setting), or null when
+        /// it cannot be overridden. Read off <see cref="NodeTypeOverride"/>, <see cref="PropertyOverride"/> and
+        /// <see cref="RelationOverride"/>, so the two cannot disagree.
         /// </summary>
         public string? Overridable { get; init; }
         /// <summary>For an "anyType" field, the value with which a type asks for it (true for Indexed, false for NotFacet); null otherwise.</summary>
@@ -115,9 +116,9 @@ public static class DatamodelCatalog {
         ["CodeNameTargets"] = new() { Label = "Target side name", Help = "The name of the nested class for the target side, e.g. \"Children\".", Order = 7 },
         ["DatamodelSourceId"] = new() { Label = "Source", Help = "Which model source defines the relation.", Editor = "sourceRef", Order = 8 },
         ["DatamodelSourceFilename"] = new() { Label = "File", Help = "The file the relation is written to, relative to the source's folder.", Order = 9 },
-        ["MaxCountFrom"] = new() { Label = "Max from a source", Help = "How many targets one source node may relate to. Leave at the maximum value for no limit.", Group = "Constraints", Order = 1 },
-        ["MaxCountTo"] = new() { Label = "Max to a target", Help = "How many sources may relate to one target node. Leave at the maximum value for no limit.", Group = "Constraints", Order = 2 },
-        ["DisallowCircularReferences"] = new() { Label = "No cycles", Help = "Rejects a link that would make a node reach itself through the relation.", Group = "Constraints", Order = 3 },
+        ["MaxCountTo"] = new() { Label = "Max targets per source", Help = "How many targets one source may be linked to, such as the children of a parent. Leave at the maximum value for no limit. Changing it rebuilds nothing, but it cannot be set below what a node has already.", Group = "Constraints", Order = 1 },
+        ["MaxCountFrom"] = new() { Label = "Max sources per target", Help = "How many sources one target may be linked to. Leave at the maximum value for no limit. Changing it rebuilds nothing, but it cannot be set below what a node has already.", Group = "Constraints", Order = 2 },
+        ["DisallowCircularReferences"] = new() { Label = "No cycles", Help = "Rejects a link that would make a node reach itself through the relation. It cannot be turned on while there are such links.", Group = "Constraints", Order = 3 },
         ["WriteAccess"] = new() { Label = "Write access", Help = "Who may link, unlink and reorder through the relation, besides having edit access to one of the two nodes. Unset leaves it to the nodes. Changing it rebuilds nothing.", Editor = "userGroup", Group = "Access", Order = 1 },
         ["CultureSpecific"] = new() { Label = "Per culture", Help = "Keeps separate links per culture.", Group = "Advanced" },
     };
@@ -196,6 +197,7 @@ public static class DatamodelCatalog {
         ["AllowInlineEditing"] = new() { Label = "Allow inline editing", Help = "Lets an editing interface, such as a CMS, show the nodes a relation, reference or references property holds as forms that open in place (Display Inline), edited and saved with the node holding them. Off, as it is unless set, each is edited in an editor of its own, and Inline is not offered. Embedded nodes are values of the node and can always be shown inline. It says nothing to the store: changing it rebuilds nothing.", Order = 8 },
         ["HideUpload"] = new() { Label = "Hide upload", Help = "Leaves out an editing interface's ways of putting files into the field: a CMS's Upload and From library buttons, and files dropped on it. It says nothing to the store: changing it rebuilds nothing.", Order = 9 },
         ["MaxCount"] = new() { Label = "Max count", Help = "The most nodes the property may hold: inner nodes for an embedded property, nodes referred to (each stored entry counted) for references, related nodes for the many end of a relation. A write that would leave more is refused; a node already holding more may be saved while it holds no more than before. An editing interface, such as a CMS, stops offering to add more at the limit. 0 for no limit. It is a rule for writes: changing it rebuilds nothing.", Group = "Constraints", Order = 3 },
+        ["Rules"] = new() { Label = "Rules", Help = "Which nodes one of the type may be related to here, and which it is related to by itself: an article goes in a news section, and has nothing below it. A type inheriting the property can say its own. The database links freely all the same: the rules are for an application, such as a CMS. Changing them rebuilds nothing.", Editor = "relationRules", Order = 3 },
         // every property: how an editing interface lays it out (presentation, as Display is)
         ["Title"] = new() { Label = "Title", Help = "What people call the property, where an editing interface such as a CMS labels its field: \"Main picture\". Empty leaves the interface to make one from the name. A CMS's form designer may say otherwise for one form. It says nothing to the store: changing it rebuilds nothing.", Order = 2 },
         ["TitleLayout"] = new() { Label = "Title layout", Help = "Where an editing interface, such as a CMS, puts the property's title beside its control: Default (what suits the control: a CMS puts it above a code editor, an HTML field, embedded nodes and a list of references or related nodes, and to the left of other controls, a text area and a single reference or related node among them), Left (on the same line), Above, or None (the control alone). Unset is Default. A CMS's form designer may say otherwise for one form. It says nothing to the store: changing it rebuilds nothing.", Order = 9 },
@@ -291,7 +293,7 @@ public static class DatamodelCatalog {
         }
         return new {
             NodeType = fields(typeof(NodeTypeModel), nodeType, hiddenNodeTypeFields, null, DatamodelOverrides.Scopes(typeof(NodeTypeOverride))),
-            Relation = fields(typeof(RelationModel), relation, hiddenRelationFields, null),
+            Relation = fields(typeof(RelationModel), relation, hiddenRelationFields, null, DatamodelOverrides.Scopes(typeof(RelationOverride))),
             PropertyCommon = common,
             PropertyByType = byType,
             PropertyCommonHidden = propertyCommonHidden,
@@ -351,6 +353,7 @@ public static class DatamodelCatalog {
         OverrideScope.Inherited => "inherited",
         OverrideScope.ThisType => "thisType",
         OverrideScope.AnyType => "anyType",
+        OverrideScope.WholeRelation => "wholeRelation",
         _ => "wholeProperty",
     };
     static string editorFor(Type declared, Type valueType) {

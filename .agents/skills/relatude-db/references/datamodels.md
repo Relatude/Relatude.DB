@@ -64,7 +64,7 @@ public class VenueTree : OneToMany<IVenue, IVenue> {
 }
 ```
 
-- `WriteAccess` is the group it takes to link, unlink and reorder through the relation, besides edit access to one of the two nodes. For links that give something away; the engine's own memberships (`UsersToGroups`, `GroupsToGroups`) are the administrators' by it. Links that go with a deleted node do not take it. Set it on the relation: `WriteAccess` on a `[RelationProperty]` is not checked, and the store logs a warning at open. Out of the store's checksum (changing it rebuilds nothing).
+- `WriteAccess` is the group it takes to link, unlink and reorder through the relation, besides edit access to one of the two nodes. For links that give something away; the engine's own memberships (`UsersToGroups`, `GroupsToGroups`) are the administrators' by it. Links that go with a deleted node do not take it. Set it on the relation: `WriteAccess` on a `[RelationProperty]` is not checked, and the store logs a warning at open. Out of the store's checksum (changing it rebuilds nothing). A database can override it, with the empty id for no group (`DatamodelOverrides.Relations`, the relation's form in the datamodel editor).
 
 Also accepts `SourceTypes` / `TargetTypes` as full type-name strings, but the generic parameters already carry that information — you rarely need them.
 
@@ -790,6 +790,27 @@ Nodes of their own, a relation's or a reference's, are shown `Inline` only where
 
 `HideUpload = true` (`[RelationProperty]`, `[ReferenceProperty]`, `[ReferencesProperty]`, `[EmbeddedProperty]`; `HideUpload` on their models, presentation like `Display`: out of the checksum, overridable) has an editing interface leave out its ways of putting files into the field: a CMS's *Upload* and *From library* buttons, and files dropped on it. For a field whose nodes are chosen, never made of files, as `IPage.Parent`.
 
+### Rules for what goes where (`Rules`)
+
+A type says which nodes one of its own belongs with at a relation's end, and which it is linked to by itself, as text. For applications (a CMS's create wizard): **the database refuses no link because of a rule**, so code that depends on one checks it.
+
+```csharp
+[PropertyOverride(nameof(IPage.Parent), Rules = "INewsSection")]   // an inherited end
+[PropertyOverride(nameof(IPage.Children), Rules = "none")]
+public interface IArticle : IPage { }
+
+[RelationProperty(Rules = "ICategory")]                            // an end of the type's own
+ArticleCategories.Category Category { get; }
+```
+
+- A name is a type (inheriting types included), a Guid a node. `X/*` directly below, `X/**` anywhere below, along the rule's own one-to-many relation or `via MyTree`. `,` either, `&` both, `none` nothing, `*` anything. Statements are parted by `;`.
+- `default <id>` is a suggestion that limits nothing (`default none` takes one away). `for <site id or collection type>: …` replaces the general statements in that site, limits and defaults each by themselves.
+- The closest type that says something wins. Unrelated bases that disagree: the declaring type's, with a warning. A mistake in code throws `RelationRulesException` when the model initializes; one in a database override is skipped with a notice.
+- Read them: `model.Relations[model.RelationIdByType[typeof(RTree)]].GetDefaultRelationsRules()` gives `Rules` (all), `Of(typeId, thisIsTarget)` and `InForce(typeId, thisIsTarget, siteId, siteTypeId)`. `RelationRuleText` parses and writes the text.
+- Where a node may go, from both ends, for the store's user: `db.GetRelationPlaces<IArticle>(a => a.Parent, siteId, max, from)` gives `Free` (no limit), `Defaults`, a page of `Places` and `Next` (the next page's `from`; null = no more; a page may be empty and still have a next). `db.FitsRelationRules<IArticle>(a => a.Parent, ids, nodeId, siteId, leads)` gives each a `Match` (`Fits`, `OwnRules`, `OthersRules`, `OtherSite`, `NotTaken`, `Refused`, `Full`, `Missing`) and whether it `Leads` to a place below it.
+- Links that were there before a rule stay. `db.GetRelationsOutsideRules<IArticle>(a => a.Parent, max, from)` finds them (`Links` of `Node` and `Other`, `Next`), by the type's own rules at its own end. To try a text before it is used: `model.TryReadRules(typeId, propertyId, text, out var rules, out var problem)`, then `db.Datastore.GetRelationPlaces(…, rules: rules)`.
+- In the admin UI's datamodel editor, a relation property's **Rules** has a form for them, which writes this text, and a relation's own form lists and edits the rules of every type. Where the source cannot be written they become an override, which replaces all the code says for that type and end (`*` for anything).
+
 ## Validation the model builder enforces
 
 **At build time** — you find out on startup:
@@ -811,7 +832,7 @@ Nodes of their own, a relation's or a reference's, are shown `Inline` only where
 - `LegalValues` / `RegularExpression` / min/max / length bounds (empty string always passes `LegalValues`; enums are exempt).
 - `MinNoInstances` / `MaxNoInstances` per type, descendants included.
 - `UniqueValues = true` uniqueness across the type.
-- `DisallowCircularReferences = true` acyclicity on self-referential relations.
+- `DisallowCircularReferences = true` acyclicity on self-referential relations. With `MaxCountTo` (the most targets of one source) and `MaxCountFrom` (the most sources of one target), which are set per database as overrides or in a JSON model and not on `[Relation]`, it holds for new links alone: links that are there stay, and setting one rebuilds nothing when it is an override. The datamodel editor refuses to activate one that existing links break. A new link too many is an `ExceptionWithoutIntegrityLoss`.
 
 ## Native types you must not redefine
 

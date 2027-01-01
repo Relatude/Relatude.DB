@@ -298,6 +298,8 @@ public static class SchemaView {
                 if (r.FromTargetToSource) notes.Add("inbound side");
                 if (r.TextIndexRelatedContent) notes.Add("indexes related content");
                 else if (r.TextIndexRelatedName) notes.Add("indexes related names");
+                var rules = relation?.GetDefaultRelationsRules().Of(t.Id, r.FromTargetToSource).Where(x => x.PropertyId == r.Id).ToList();
+                if (rules?.Count > 0) notes.Add("rules " + RelationRuleText.Write(rules));
                 break;
             case ReferencePropertyModel or ReferencesPropertyModel:
                 notes.Add("reference, not a graph edge");
@@ -327,6 +329,8 @@ public static class SchemaView {
         if (t.HasHiddenInCms) yield return "hidden in CMS";
         if (t.MinNoInstances != int.MinValue) yield return "min " + t.MinNoInstances + " instances";
         if (t.MaxNoInstances != int.MaxValue) yield return "max " + t.MaxNoInstances + " instances";
+        foreach (var (id, o) in t.PropertyOverrides ?? []) // the inherited members themselves are not listed
+            if (!string.IsNullOrWhiteSpace(o.Rules) && t.AllProperties.TryGetValue(id, out var p)) yield return p.CodeName + " rules " + o.Rules.Trim();
         var descendants = t.ThisAndDescendingTypes.Values.Count(d => d.Id != t.Id);
         if (descendants > 0) yield return descendants + " descendant type(s)";
     }

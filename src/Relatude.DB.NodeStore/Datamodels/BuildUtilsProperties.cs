@@ -609,6 +609,7 @@ internal static class BuildUtilsProperties {
         r.AllowInlineEditing = attr.AllowInlineEditing;
         r.HideUpload = attr.HideUpload;
         r.MaxCount = attr.MaxCount;
+        r.Rules = string.IsNullOrWhiteSpace(attr.Rules) ? null : attr.Rules;
         Type? typeOfRelated = null;
         Type? relationType = null;
         if (m is PropertyInfo pi && pi.PropertyType.InheritsFromOrImplements<IRelationProperty>()) {

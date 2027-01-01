@@ -8,7 +8,7 @@ namespace Relatude.DB.Datamodels;
 
 /// <summary>
 /// How far an overridden attribute reaches. Every attribute that can be overridden is a member of
-/// <see cref="NodeTypeOverride"/> or <see cref="PropertyOverride"/> carrying one of these through
+/// <see cref="NodeTypeOverride"/>, <see cref="PropertyOverride"/> or <see cref="RelationOverride"/> carrying one of these through
 /// <see cref="OverrideScopeAttribute"/>; an attribute that is not there cannot be overridden: what the
 /// compiled code depends on (an id, a name, the type of a property, what it inherits, the shape of its member,
 /// the relation it is an end of, the node types a reference may point at, an enum).
@@ -39,8 +39,10 @@ public enum OverrideScope {
     /// take the setting away from the declaration or the other types.
     /// </summary>
     AnyType,
+    /// <summary>A setting of a relation as a whole, whichever end it is used from.</summary>
+    WholeRelation,
 }
-/// <summary>Marks a member of <see cref="NodeTypeOverride"/> or <see cref="PropertyOverride"/> with how far it reaches.</summary>
+/// <summary>Marks a member of <see cref="NodeTypeOverride"/>, <see cref="PropertyOverride"/> or <see cref="RelationOverride"/> with how far it reaches.</summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class OverrideScopeAttribute(OverrideScope scope) : Attribute {
     public OverrideScope Scope { get; } = scope;
@@ -58,15 +60,18 @@ public sealed class OverrideScopeAttribute(OverrideScope scope) : Attribute {
 /// them with the database (see <see cref="Datamodel.Overrides"/>), and the store applies them when it
 /// opens, exactly as if the attributes had been written that way in the source.
 ///
-/// Keyed by node type id, then property id. The names next to the ids are only there for people reading
+/// Keyed by node type id, then property id, and relations by theirs. The names next to the ids are only there for people reading
 /// the file: an override follows its type and property through a rename, and one whose type or property
 /// is gone is reported and skipped, never a reason for the database not to open.
 /// </summary>
 public sealed class DatamodelOverrides {
     public Dictionary<Guid, NodeTypeOverride> NodeTypes { get; set; } = new();
+    /// <summary>Overrides of relations, by relation id. The rules of an end are the property's (<see cref="PropertyOverride.Rules"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<Guid, RelationOverride>? Relations { get; set; }
     /// <summary>True when nothing is overridden.</summary>
     [JsonIgnore]
-    public bool IsEmpty => NodeTypes.Values.All(t => t.IsEmpty);
+    public bool IsEmpty => NodeTypes.Values.All(t => t.IsEmpty) && (Relations == null || Relations.Values.All(r => r.IsEmpty));
     /// <summary>The override for a node type, created when there is none yet.</summary>
     public NodeTypeOverride ForType(NodeTypeModel type) {
         if (!NodeTypes.TryGetValue(type.Id, out var o)) NodeTypes[type.Id] = o = new NodeTypeOverride();
@@ -75,6 +80,13 @@ public sealed class DatamodelOverrides {
     }
     /// <summary>The override for a property in the context of a node type, created when there is none yet.</summary>
     public PropertyOverride ForProperty(NodeTypeModel type, PropertyModel property) => ForType(type).ForProperty(property);
+    /// <summary>The override for a relation, created when there is none yet.</summary>
+    public RelationOverride ForRelation(RelationModel relation) {
+        Relations ??= new();
+        if (!Relations.TryGetValue(relation.Id, out var o)) Relations[relation.Id] = o = new RelationOverride();
+        o.Name = relation.FullName();
+        return o;
+    }
     /// <summary>Drops the entries that override nothing - what is left of an override that was reset.</summary>
     public void RemoveEmpty() {
         foreach (var t in NodeTypes.Values) {
@@ -83,6 +95,9 @@ public sealed class DatamodelOverrides {
             if (t.Properties.Count == 0) t.Properties = null;
         }
         foreach (var key in NodeTypes.Where(kv => kv.Value.IsEmpty).Select(kv => kv.Key).ToList()) NodeTypes.Remove(key);
+        if (Relations == null) return;
+        foreach (var key in Relations.Where(kv => kv.Value.IsEmpty).Select(kv => kv.Key).ToList()) Relations.Remove(key);
+        if (Relations.Count == 0) Relations = null;
     }
     /// <summary>
     /// Brings the names next to the ids up to date with the model, so a file read by a person says what
@@ -98,11 +113,14 @@ public sealed class DatamodelOverrides {
                 if (property != null) p.Name = property.CodeName;
             }
         }
+        foreach (var (relationId, r) in Relations ?? []) if (model.Relations.TryGetValue(relationId, out var relation)) r.Name = relation.FullName();
     }
 
-    /// <summary>The members that can be overridden, with their scope: <paramref name="overrideType"/> is NodeTypeOverride or PropertyOverride.</summary>
-    public static IReadOnlyDictionary<string, OverrideScope> Scopes(Type overrideType) => overrideType == typeof(NodeTypeOverride) ? nodeTypeScopes.Value : propertyScopes.Value;
+    /// <summary>The members that can be overridden, with their scope: <paramref name="overrideType"/> is NodeTypeOverride, PropertyOverride or RelationOverride.</summary>
+    public static IReadOnlyDictionary<string, OverrideScope> Scopes(Type overrideType) => overrideType == typeof(NodeTypeOverride) ? nodeTypeScopes.Value
+        : overrideType == typeof(RelationOverride) ? relationScopes.Value : propertyScopes.Value;
     static readonly Lazy<Dictionary<string, OverrideScope>> nodeTypeScopes = new(() => scopesOf(typeof(NodeTypeOverride)));
+    static readonly Lazy<Dictionary<string, OverrideScope>> relationScopes = new(() => scopesOf(typeof(RelationOverride)));
     static readonly Lazy<Dictionary<string, OverrideScope>> propertyScopes = new(() => scopesOf(typeof(PropertyOverride)));
     static Dictionary<string, OverrideScope> scopesOf(Type type) => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
         .Select(p => (p.Name, attribute: p.GetCustomAttribute<OverrideScopeAttribute>()))
@@ -212,6 +230,30 @@ public sealed class NodeTypeOverride {
     }
 }
 
+/// <summary>The attributes of one relation that are overridden. A null member is not.</summary>
+public sealed class RelationOverride {
+    /// <summary>The full name of the relation when the override was written; for people reading the file.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; set; }
+    /// <summary>The group it takes to link through the relation (<see cref="RelationModel.WriteAccess"/>). The empty id for none, over what the code says.</summary>
+    [OverrideScope(OverrideScope.WholeRelation), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? WriteAccess { get; set; }
+    /// <summary>How many targets one source may be linked to (<see cref="RelationModel.MaxCountTo"/>). Links there are stay, as for the two below.</summary>
+    [OverrideScope(OverrideScope.WholeRelation), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxCountTo { get; set; }
+    /// <summary>How many sources one target may be linked to (<see cref="RelationModel.MaxCountFrom"/>).</summary>
+    [OverrideScope(OverrideScope.WholeRelation), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxCountFrom { get; set; }
+    /// <summary>Whether a link may make a node reach itself (<see cref="RelationModel.DisallowCircularReferences"/>).</summary>
+    [OverrideScope(OverrideScope.WholeRelation), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? DisallowCircularReferences { get; set; }
+    /// <summary>Members the file holds that are not overridable attributes. Reported, kept when the file is written again.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Unknown { get; set; }
+    [JsonIgnore]
+    public bool IsEmpty => !DatamodelOverrides.SetMembers(this).Any() && (Unknown == null || Unknown.Count == 0);
+}
+
 /// <summary>
 /// Overridden attributes of a property. The names are the property model's own (and the property
 /// attributes', except that the text index boost is <see cref="IndexBoost"/> here, as in the model).
@@ -239,6 +281,9 @@ public sealed class PropertyOverride {
     public bool? ExcludeFromTextIndex { get; set; }
     [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? IndexBoost { get; set; }
+    /// <summary>Which nodes one of this type may be related to at a relation's end, and by itself (<see cref="RelationPropertyModel.Rules"/>).</summary>
+    [OverrideScope(OverrideScope.Inherited), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Rules { get; set; }
 
     // the property as a whole, but any type that has it can ask for them:
     /// <summary>

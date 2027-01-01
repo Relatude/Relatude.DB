@@ -168,7 +168,7 @@ public partial class NodeTypeModel { // with default values
     /// Attributes this type gives properties it inherits, by property id: what [PropertyOverride] says in
     /// code, or the same in a JSON model file. Only the attributes that may differ between the types that
     /// have a property count here (<see cref="OverrideScope.Inherited"/>: the default value, whether the
-    /// value is in the text index and with what boost). They apply
+    /// value is in the text index and with what boost, and a relation's rules). They apply
     /// to this type and the types inheriting from it, unless one of those sets its own; what the engine
     /// then reads for each type is resolved when the model initializes (see <see cref="GetDefaultValue"/>,
     /// <see cref="TextIndexProperties"/>). Besides those, Indexed asks for the property's value index and

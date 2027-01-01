@@ -194,6 +194,7 @@ public static class ModelGen {
             if (o.IndexBoost.HasValue) args.Add(nameof(PropertyOverrideAttribute.TextIndexBoost) + " = " + o.IndexBoost.Value.ToString(CultureInfo.InvariantCulture));
             if (o.Indexed.HasValue) args.Add(nameof(PropertyOverrideAttribute.Indexed) + " = " + addAttributeBool(o.Indexed.Value ? BoolValue.True : BoolValue.False));
             if (o.NotFacet.HasValue) args.Add(nameof(PropertyOverrideAttribute.NotFacet) + " = " + addAttributeBool(o.NotFacet.Value ? BoolValue.True : BoolValue.False));
+            if (!string.IsNullOrWhiteSpace(o.Rules)) args.Add(nameof(PropertyOverrideAttribute.Rules) + " = " + stringLiteral(o.Rules));
             sb.AppendLine("    [" + nameAtt<PropertyOverrideAttribute>() + "(" + string.Join(", ", args) + ")]");
         }
     }
@@ -522,6 +523,7 @@ public static class ModelGen {
                     appendAllowInline(r.AllowInlineEditing, sb);
                     appendHideUpload(r.HideUpload, sb);
                     appendMaxCount(r.MaxCount, sb);
+                    if (!string.IsNullOrWhiteSpace(r.Rules)) sb.Append(", " + nameof(RelationPropertyAttribute.Rules) + " = " + stringLiteral(r.Rules));
                     sb.AppendLine(")]");
                 }
                 break;

@@ -8,6 +8,7 @@ using Relatude.DB.DataStores.Transactions;
 using Relatude.DB.IO;
 using Relatude.DB.Native;
 using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
 namespace Relatude.DB.DataStores.Indexes.Meta;
 
 // Could consider using short instead of uint for the ID of metas, to save memory.
@@ -432,6 +433,13 @@ internal class NodeTypesByIds {
         versions = [.. met];
         return of;
     }
+    /// <summary>The type and meta of a node's version, the first of them where it has several: its type and collection are the same for all.</summary>
+    internal bool TryGetFirstVersion(int nodeId, [MaybeNullWhen(false)] out metaAndType version) {
+        version = null;
+        return _metaIdsByNodeId.TryGetFirstMetaId(nodeId, out var metaId) && _metaById.TryGetValue(metaId, out version);
+    }
+    /// <summary>Whether the test holds for every version of the node, with no read of it.</summary>
+    internal bool EveryVersion(int nodeId, Func<metaAndType, bool> test) => !_metaIdsByNodeId.Any(nodeId, metaId => !test(_metaById[metaId]));
     /// <summary>Whether the reader may read any version of the node, judged by the metas held here, with no read of the node.</summary>
     internal bool MayReadAnyVersion(int nodeId, QueryContextKey ctx) {
         if (ctx.UserType == SystemUserType.Admin) return true;

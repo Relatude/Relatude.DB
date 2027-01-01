@@ -115,8 +115,64 @@ repository's `Relatude.DB.Tests`). Facts that shape the code:
 - **On the relation, never on its ends**, as a link is written from either end or neither. `WriteAccess` on a relation
   property is not checked: it is a notice (`OverrideNotices`), and the datamodel editor does not offer it there.
 - **A link that goes with a deleted node** does not take the group; one of a node made in the transaction does.
-- Out of the state checksum, so it rebuilds nothing, and not overridable per database, as no relation setting is.
+- Out of the state checksum, so it rebuilds nothing.
+- **A database can override it** (1 Jan 2027, as the owner asked; `DatamodelOverrides.Relations`, `RelationOverride`; the empty id is no
+  group). In the two files' code and the admin UI an entry of a relation is one with `OfRelation`, its id where a type's is.
+- **The limits of a relation** (`MaxCountTo`, `MaxCountFrom`, `DisallowCircularReferences`) can be overridden too (the same day; tests:
+  `RelationLimitTests`). They are for new links alone: `Relation.canAdd` is told `isNew`, and a link read from the log or put back by a transaction
+  undone is not. Keep it so: until then a tighter limit in code lost links as the log was read again, without a word, and not only those of nodes with
+  too many, as a node may have had more for a while.
+- They are in every state file as the code says them, so the checksum writes the code's (`RelationModel.LimitsInSource`) where a database overrides one.
+- **The editor refuses one that existing links break** (`DatamodelValidator.checkRelationLimits`, by `IDataStore.GetRelationLimitBreaks`). That is for
+  clarity, as nothing would be lost: a deployed SHARED file is not asked about.
+- **`MaxCountTo` is targets per source**, `MaxCountFrom` sources per target. What they come to in a kind is `Relation.MaxCountsOf`, and the form shows only
+  those that mean something there (`relationFields`).
 - The CMS's `GuardSites` stays: a site's administrators differ from site to site, which one fixed group cannot say.
+
+## Rules for what goes where (`RelationRules.cs`, `Datamodel.RelationRules.cs`)
+
+Which nodes one of a type may be linked to at a relation's end, and which by itself, as text (31 Dec 2026; the manual's
+§9.2; `plans/relation-rules.md` in the CMS repository has the plan; tests: `RelationRulesTests` in its `Relatude.DB.Tests`).
+Facts that shape the code:
+
+- **The engine holds nobody to them**, as the owner chose: they are for the application. Do not add a check to a commit.
+- **Set on an end, seen from a type**: `RelationPropertyModel.Rules`, or `PropertyOverride.Rules` on an end a type inherits
+  (scope Inherited). `ThisIsTarget` is the property's `FromTargetToSource`.
+- **Read as the model is initialized** (`resolveRelationRules`, last, as a relation's ends are settled only then). A mistake
+  in code throws `RelationRulesException` with every one of them and where it is, which the datamodel editor shows at the property. One
+  in a database's override is skipped with a notice, and the code's text is back (`_rulesBeforeOverride`).
+- **A Guid is a node and a name a type**, always. The words `for`, `default`, `via` and `none` are taken in any case, so a type
+  with such a name is written with its namespace.
+- **`Datamodel.IsPartial`** is a model of one source alone, as the editor's check of written code reads it: rules may name types it lacks,
+  so they are not read.
+- Out of the state checksum, also where a type's `PropertyOverrides` hold nothing else (`DatamodelJson.withoutRules`).
+
+Where they let a node go is `GetRelationPlaces` and `FitsRelationRules` (`DataStoreLocal.RelationRules.cs`; tests: `RelationPlacesTests`):
+
+- **No node is read**: ids, metas and the relation's index alone. Keep it so, as a tree asks about every branch it opens.
+- **A call looks at 20,000 nodes at most** (`PlacesLookedAt`), found or not, so it is quick in a tree of a million and the caller goes on from `Next`.
+  Counting every place, as it did first, took 30 to 250 ms with some hundred thousand of them. Do not put a total back.
+- **The site in a tree is the closest one above**, not the collection a node names: the million parts of SpokeWorks name none.
+- **Rights are those of the write itself** (`validateWriteAccess`), the links that give way to a new one too. A change there is made here as well. The
+  test with made-up trees writes what it was told, as the user, and says when the two differ.
+- **`GetRelationsOutsideRules`** finds links that are there against a rule, by the type's own end alone: a rule at the other end is found from there. A million pages in 0.2 s.
+- **All three take other rules than the model's** (`rules`, from `Datamodel.TryReadRules`), which may name types and relations the store does not have. So nothing
+  in `PlaceFinder` may look one up in `_definition` without a test.
+- **`RelationRuleWords` is the one wording** (*An Article goes in a News section.*), for the editor here and for the CMS's refusals and wizard. `ModelNames` is
+  what people call a type or property.
+
+The rule editor (`components/RelationRules.tsx`, its logic `server/relationRules.ts`; `UIDatamodel.Rules.cs`; tests: `UIRelationRulesTests`, and
+`relationRules.test.ts` in Relatude.CMS.UI):
+
+- **The text is what is edited.** The form writes text and never reads it: `datamodel.rulesCheck` answers the statements taken apart, the sentences and
+  what they come to. So a new sign in the text is one change in the parser and one in the form.
+- **The draft is sent only while it differs** from what the database runs with (`EditorContext.draft`), as a model can be megabytes. The text asked about is taken
+  out of it first, or a draft with a mistake in it could not be mended.
+- **What the form cannot make is kept**: an `&` is shown and changed as text.
+- **What the type goes by when nothing is said** is `below` in the dialog: what it inherits, and under an override what its own source says. Where that is
+  something, *Anywhere* has to be written as `*`, or the override says nothing and the code's rules stay.
+- A relation's form edits the rules at both its ends through the property form's own `propertyOverrides`, so a change goes to the same place from either.
+- Counting takes 0.4 s at most, and says so when it did not get through.
 
 ## Access by collection (`NativeModelStore`, `NodeIds.cs`, `DataStoreLocal.WriteAccess.cs`)
 
@@ -500,6 +556,22 @@ content lists draw theirs with it too, by an alias to this repository). Facts th
 - **A min or max of an index** is found again when the last node with the lowest or highest value goes (`ValueIndex`); it was kept before,
   so a range facet could start at a value no node had. Tests: `IdTerminalTests`, `PublishedInTests` in the CMS repository.
 
+## Finding a node in the admin UI (`src/Relatude.DB.UI/src/components/NodeFinder.tsx`, `server/nodeNames.ts`)
+
+One way to choose a node for a setting that holds it by id (31 Dec 2026; step 1 of `plans/relation-rules.md` in the CMS
+repository; tests: `UIQueryLookupTests` in its `Relatude.DB.Tests`). Facts that shape the code:
+
+- **`UserGroupField`** is every access field, in the datamodel editor and a node's Meta tab, and **`NodeField`** any other node (the Meta tab's
+  collection). Both open `NodeFinderDialog`. A new setting that holds an id of content uses one of them, never a box for a Guid.
+- **`query.lookup` finds by id, name and text**, names first. The text index holds no users, groups, sites or languages, and is not there at all in many
+  databases, so a lookup by it alone finds no group. Up to 1,000 nodes of a type the names are read, in any case; past that the index of names
+  answers, which compares letters as they are.
+- **A type only a draft has** answers nothing. It answered every node before.
+- **Names are asked for as they are drawn** (`nodeOfId`, gathered into one `query.refs`) and only while the database is open. `EditorContext.open` goes by
+  the database's live state, not by the page as it was read.
+- A database's own group with a built-in one's name is told apart by `ownName`, as many have "Members".
+- A new command the forms send as they open needs an answer in the CMS introduction's practice database too (`tour/practice/db/server.ts`).
+
 ## Queries over many nodes (`DataStores/Sets/`, `Indexes/KvStore/ValueColumn.cs`, `Relatude.DB.TextIndex/`)
 
 What keeps facets, pages in order and text searches at a few milliseconds over a million nodes (28 Dec 2026; the
@@ -579,6 +651,18 @@ in the CMS repository's `Relatude.DB.Tests`):
   container's lease, which is let go of only in `CloseAllOpenStreams`: a line written after it would hold the
   container for as long as the process lives. The journal's last line and the handover's entries are written before
   the close for that reason.
+
+## Older versions of a node (`DataStoreLocal.Versions.cs`)
+
+`FindOlderVersions` answers saves, not writes (31 Dec 2026, as the owner chose; `VersionTests` in the CMS repository's
+`Relatude.DB.Tests`). Facts that shape the code:
+
+- **The indexing tasks write a node again after each save**, a second or so later, so its chain in the log is two writes or
+  more a save. Writes with the same `contentOf` (everything but `NodeConstants.IsIndexProperty`) are one version, at the time
+  of the oldest, and those with the content of the node now are none. A new index property has to be in `IsIndexProperty`.
+- **`maxCount` counts versions**, so the walk of the chain (`WALFile.walkChain`) reads on until it has them, and one more.
+- **Compare nodes as they are read from the log**, never one from memory with one from the log: reading fills in defaults.
+- A test that counts writes of an indexed type by the log itself is a race with the indexing.
 
 ## Encryption at rest (`LocalSettings.Encryption`)
 

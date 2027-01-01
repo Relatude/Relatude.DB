@@ -16,6 +16,11 @@ public class RelationModel {
     public List<Guid> TargetTypes { get; set; } = new();
     public string? CodeNameSources { get; set; }
     public string? CodeNameTargets { get; set; }
+    /// <summary>
+    /// How many targets one source may be linked to, and below how many sources one target may: children of a parent, and
+    /// parents of a child. An end that holds one node holds one whatever is said, and where the two ends are alike the lower
+    /// counts. They hold for links made from then on, as <see cref="DisallowCircularReferences"/> does: links there are stay.
+    /// </summary>
     public int MaxCountTo { get; set; } = int.MaxValue;
     public int MaxCountFrom { get; set; } = int.MaxValue;
     public bool CultureSpecific { get; set; }
@@ -24,9 +29,18 @@ public class RelationModel {
     public bool DisallowCircularReferences { get; set; }
     /// <summary>
     /// The user group it takes to link, unlink or reorder through the relation, besides edit access to one of the two
-    /// nodes. Unset, the edit access alone. Changing it rebuilds nothing.
+    /// nodes. Unset, the edit access alone. A database can override it. Changing it rebuilds nothing.
     /// </summary>
     public Guid WriteAccess { get; set; }
+
+    /// <summary>
+    /// The rules every type has set on its end of the relation (<see cref="Properties.RelationPropertyModel.Rules"/>):
+    /// where its nodes may go, and where they go by themselves. Valid once the datamodel is initialized.
+    /// </summary>
+    public RelationRules GetDefaultRelationsRules() => Rules ?? throw new InvalidOperationException("The rules of a relation are read as its datamodel is initialized. ");
+    internal RelationRules? Rules;
+    // what the code says where a database overrides them. The state holds links whatever the limits, so an override rebuilds nothing
+    internal (int MaxCountTo, int MaxCountFrom, bool DisallowCircularReferences)? LimitsInSource;
 
     override public string ToString() => string.IsNullOrEmpty(Namespace) ? CodeName : Namespace + "." + CodeName;
     [JsonIgnore]

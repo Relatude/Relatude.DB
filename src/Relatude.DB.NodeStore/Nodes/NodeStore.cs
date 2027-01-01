@@ -829,6 +829,24 @@ public class NodeStore : IDisposable {
     /// </summary>
     public NodeStoreLinks Links => new(this);
     /// <summary>
+    /// Where a new node of the type may go at the end of a relation, by the rules types have for it
+    /// (<see cref="RelationPropertyAttribute.Rules"/>), for the store's user:
+    /// <c>db.GetRelationPlaces&lt;IArticle&gt;(a => a.Parent, siteId)</c>. See <see cref="IDataStore.GetRelationPlaces"/>.
+    /// </summary>
+    public RelationPlaces GetRelationPlaces<T>(Expression<Func<T, object?>> end, Guid siteId = default, int max = 100, int from = 0) =>
+        Datastore.GetRelationPlaces(Mapper.GetNodeTypeId(typeof(T)), Mapper.GetProperty(end).Id, siteId, max, from);
+    /// <summary>
+    /// Which of the nodes a new node of the type may be related to at the end of a relation, or the node given, as when it
+    /// is moved. See <see cref="IDataStore.FitsRelationRules"/>.
+    /// </summary>
+    public RelationFit[] FitsRelationRules<T>(Expression<Func<T, object?>> end, IReadOnlyList<Guid> others, Guid nodeId = default, Guid siteId = default, bool leads = false) =>
+        Datastore.FitsRelationRules(Mapper.GetNodeTypeId(typeof(T)), Mapper.GetProperty(end).Id, others, nodeId, siteId, leads);
+    /// <summary>
+    /// The links there are that the type's rules have no place for, a page at a time. See <see cref="IDataStore.GetRelationsOutsideRules"/>.
+    /// </summary>
+    public RelationsOutside GetRelationsOutsideRules<T>(Expression<Func<T, object?>> end, int max = 100, int from = 0) =>
+        Datastore.GetRelationsOutsideRules(Mapper.GetNodeTypeId(typeof(T)), Mapper.GetProperty(end).Id, max, from);
+    /// <summary>
     /// The ids of the nodes that show the node's content through a mirror (<see cref="EmbeddedMap{TKey, TValue}.AddMirror{TSource}(EmbeddedOne{TSource})"/>):
     /// those this store's context reads.
     /// </summary>

@@ -130,6 +130,14 @@ public class DataStoreSession : IDataStore {
         => _datastore.FileUploadManyAsync(files, maxWaitForMetaUpdate, ctx ?? QueryContext);
     public Task<Stream> GetFileStream(FileValue value) => _datastore.GetFileStream(value);
     public bool TryGetLocalFilePath(FileValue value, [MaybeNullWhen(false)] out string path) => _datastore.TryGetLocalFilePath(value, out path);
+    public RelationPlaces GetRelationPlaces(Guid nodeTypeId, Guid propertyId, Guid siteId = default, int max = 100, int from = 0, QueryContext? ctx = null, RelationRules? rules = null)
+        => _datastore.GetRelationPlaces(nodeTypeId, propertyId, siteId, max, from, ctx ?? QueryContext, rules);
+    public RelationFit[] FitsRelationRules(Guid nodeTypeId, Guid propertyId, IReadOnlyList<Guid> others, Guid nodeId = default, Guid siteId = default, bool leads = false, QueryContext? ctx = null, RelationRules? rules = null)
+        => _datastore.FitsRelationRules(nodeTypeId, propertyId, others, nodeId, siteId, leads, ctx ?? QueryContext, rules);
+    public RelationsOutside GetRelationsOutsideRules(Guid nodeTypeId, Guid propertyId, int max = 100, int from = 0, QueryContext? ctx = null, RelationRules? rules = null)
+        => _datastore.GetRelationsOutsideRules(nodeTypeId, propertyId, max, from, ctx ?? QueryContext, rules);
+    public RelationLimitBreak[] GetRelationLimitBreaks(Guid relationId, int maxCountTo, int maxCountFrom, bool disallowCircularReferences)
+        => _datastore.GetRelationLimitBreaks(relationId, maxCountTo, maxCountFrom, disallowCircularReferences);
     public NodeWriteRights? GetWriteRights(Guid nodeId, QueryContext? ctx = null) => _datastore.GetWriteRights(nodeId, ctx ?? QueryContext);
     public TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, QueryContext? ctx = null) => _datastore.GetTypeWriteRights(nodeTypeId, ctx ?? QueryContext);
     public TypeWriteRights? GetTypeWriteRights(Guid nodeTypeId, Guid collectionId, QueryContext? ctx = null) => _datastore.GetTypeWriteRights(nodeTypeId, collectionId, ctx ?? QueryContext);

@@ -136,7 +136,7 @@ public class NodeAttribute : Attribute {
 /// public class NewsArticle : IContent { ... }
 /// </code>
 /// Only the attributes that may differ between the types that have a property can be overridden here:
-/// the default value, and whether the value is in the text index and with what boost. A type that sets
+/// the default value, whether the value is in the text index and with what boost, and a relation's rules. A type that sets
 /// its own value wins over its base types; a node type's own
 /// switches (TextIndex and the like) are set with <see cref="NodeAttribute"/> on the derived type, as
 /// they are inherited too.
@@ -182,6 +182,11 @@ public class PropertyOverrideAttribute : Attribute {
     /// True asks for nothing; it cannot take the facet away from a declaration that has one.
     /// </summary>
     public BoolValue NotFacet { get; set; }
+    /// <summary>
+    /// Which nodes one of this type may be related to by an inherited relation property, and which by itself, as in
+    /// <c>[PropertyOverride(nameof(IPage.Parent), Rules = "INewsSection")]</c>. See <see cref="RelationPropertyAttribute.Rules"/>.
+    /// </summary>
+    public string? Rules { get; set; }
 }
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
 public class ChangedUtcPropertyAttribute : Attribute {
@@ -540,6 +545,21 @@ public class RelationPropertyAttribute : PropertyAttribute {
     /// </summary>
     public bool HideUpload { get; set; }
     public int MaxCount { get; set; }
+    /// <summary>
+    /// Which nodes one of the type may be related to at this end, and which it is related to by itself. Statements are
+    /// parted by ; and places where either will do by a comma:
+    /// <code>
+    /// INewsSection             a node of the type, or of one inheriting it
+    /// 7bf3…4315                that node, by its id
+    /// 7bf3…4315/*  7bf3…/**    directly below it, anywhere below it (also after a type); "via MyTree" names another tree
+    /// INewsSection &amp; 7bf3…/**  both hold
+    /// default 7bf3…4315        related by itself, which limits nothing
+    /// for 9f12…3a01: …         for that site alone (a collection, or a type of them), in place of what is said for all
+    /// none   *                 nothing, anything
+    /// </code>
+    /// The database links freely all the same: an application asks for the rules with RelationModel.GetDefaultRelationsRules.
+    /// </summary>
+    public string? Rules { get; set; }
 }
 [AttributeUsage(AttributeTargets.Property)]
 public class RelationPropertyAttribute<T> : RelationPropertyAttribute where T : IRelation {

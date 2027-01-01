@@ -1775,7 +1775,7 @@ function NodePicker({
             {busy && found.length === 0 && <span className="muted">searching…</span>}
             {!busy && !error && found.length === 0 && <span className="muted">nothing found</span>}
             {found.map((r) => (
-              <button className="node-picker-result" key={r.id} onClick={() => add(r)} disabled={targets.some((t) => t.id === r.id)}>
+              <button className="node-picker-result" key={r.id} onClick={() => add(r)} disabled={targets.some((t) => t.id === r.id)} title={[...(r.path ?? []), r.name].join(" › ")}>
                 <NodeTypeGlyph typeName={r.typeName} size={13} />
                 <span>{r.name}</span>
                 <em>{r.typeName}</em>

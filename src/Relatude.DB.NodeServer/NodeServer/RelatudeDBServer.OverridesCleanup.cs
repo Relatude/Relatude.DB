@@ -31,11 +31,11 @@ public partial class RelatudeDBServer {
         var settingsLayer = file.ReadSettingsLayer();
         var data = file.ReadDataLayer(this);
         var redundant = DatamodelOverridesLayers.Entries(data).Where(e => {
-            var shared = DatamodelOverridesLayers.Get(settingsLayer, new(e.TypeId, e.PropertyId, e.Attribute), out var inSettings);
+            var shared = DatamodelOverridesLayers.Get(settingsLayer, e.Path, out var inSettings);
             return inSettings ? JsonNode.DeepEquals(shared, e.Value) : e.Value == null;
         }).ToList();
         if (redundant.Count == 0) return;
-        var (_, rest, _) = DatamodelOverridesLayers.Move(settingsLayer, data, redundant.Select(e => new DatamodelOverridesLayers.AttributePath(e.TypeId, e.PropertyId, e.Attribute)));
+        var (_, rest, _) = DatamodelOverridesLayers.Move(settingsLayer, data, redundant.Select(e => e.Path));
         if (DatamodelOverridesLayers.IsEmpty(rest)) io.DeleteFileIfItExists(file.IoKey);
         else io.WriteAllTextUTF8(file.IoKey, file.DataText(rest));
         Log("Taken out of the datamodel overrides of \"" + name + "\" in " + file.DataLocation + ", as " + file.SettingsLocation + " now says the same: "

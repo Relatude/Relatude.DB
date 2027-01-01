@@ -42,7 +42,8 @@ public static class DatamodelJson {
     /// <see cref="StringValueType.Code"/>, which the store keeps and indexes as it does AnyString: moving between the four
     /// says how the text is edited, not what is stored. The
     /// file analysis switches of a file property are left out too: they decide background work, not what is indexed.
-    /// So is the most nodes a property may hold (MaxCount), a rule for writes only.
+    /// So are the most nodes a property may hold (MaxCount), a rule for writes only, and the rules of a relation's end
+    /// (<see cref="RelationPropertyModel.Rules"/>), which are for the application.
     /// So is what nodes may be made of a type (<see cref="NodeTypeModel.IsAbstract"/>, and <see cref="NodeTypeModel.IsInnerNode"/>,
     /// written as false, as every state file before it held it), how an interface edits a type's nodes
     /// (<see cref="NodeTypeModel.NoPreview"/>, <see cref="NodeTypeModel.NoCultures"/>, <see cref="NodeTypeModel.NoRevisions"/>, <see cref="NodeTypeModel.HiddenInCms"/>),
@@ -118,6 +119,10 @@ public static class DatamodelJson {
             removeProperty(typeInfo, nameof(NodeTypeModel.ReplaceType)); // what new nodes are made as, not how any is stored
             foreach (var p in typeInfo.Properties) {
                 if (p.Get != null && p.Name.Equals(nameof(NodeTypeModel.IsInnerNode), StringComparison.OrdinalIgnoreCase)) p.Get = _ => false;
+                if (p.Get != null && p.Name.Equals(nameof(NodeTypeModel.PropertyOverrides), StringComparison.OrdinalIgnoreCase)) {
+                    var get = p.Get;
+                    p.Get = model => withoutRules(get(model) as Dictionary<Guid, PropertyOverride>);
+                }
             }
         } else if (typeInfo.Type == typeof(RelationPropertyModel) || typeInfo.Type == typeof(ReferencePropertyModel)
             || typeInfo.Type == typeof(ReferencesPropertyModel) || typeInfo.Type == typeof(EmbeddedPropertyModel)) {
@@ -125,8 +130,16 @@ public static class DatamodelJson {
             removeProperty(typeInfo, nameof(RelationPropertyModel.AllowInlineEditing));
             removeProperty(typeInfo, nameof(RelationPropertyModel.HideUpload));
             removeProperty(typeInfo, nameof(RelationPropertyModel.MaxCount));
+            removeProperty(typeInfo, nameof(RelationPropertyModel.Rules)); // where nodes may go, for the application
         } else if (typeInfo.Type == typeof(RelationModel)) {
             removeProperty(typeInfo, nameof(RelationModel.WriteAccess)); // who may link, not how links are stored
+            // nor are the limits, but every state file has held them, as the code says them
+            foreach (var p in typeInfo.Properties) {
+                if (p.Get is not { } get) continue;
+                if (p.Name.Equals(nameof(RelationModel.MaxCountTo), StringComparison.OrdinalIgnoreCase)) p.Get = r => ((RelationModel)r).LimitsInSource?.MaxCountTo ?? get(r);
+                else if (p.Name.Equals(nameof(RelationModel.MaxCountFrom), StringComparison.OrdinalIgnoreCase)) p.Get = r => ((RelationModel)r).LimitsInSource?.MaxCountFrom ?? get(r);
+                else if (p.Name.Equals(nameof(RelationModel.DisallowCircularReferences), StringComparison.OrdinalIgnoreCase)) p.Get = r => ((RelationModel)r).LimitsInSource?.DisallowCircularReferences ?? get(r);
+            }
         } else if (typeInfo.Type == typeof(FilePropertyModel)) {
             removeProperty(typeInfo, nameof(FilePropertyModel.ImageMetaAnalysis));
             removeProperty(typeInfo, nameof(FilePropertyModel.ImageCropModeAnalysis));
@@ -141,13 +154,24 @@ public static class DatamodelJson {
             }
         }
     }
+    // what types override on properties they inherit, as if no rules of a relation were among it
+    static Dictionary<Guid, PropertyOverride>? withoutRules(Dictionary<Guid, PropertyOverride>? overrides) {
+        if (overrides == null || overrides.Values.All(o => o.Rules == null)) return overrides;
+        var copy = new Dictionary<Guid, PropertyOverride>();
+        foreach (var (id, o) in overrides) {
+            var c = JsonSerializer.Deserialize<PropertyOverride>(JsonSerializer.Serialize(o, Options), Options)!;
+            c.Rules = null;
+            if (!c.IsEmpty) copy[id] = c;
+        }
+        return copy.Count == 0 ? null : copy;
+    }
     // the overrides as if no icon, title, description, display mode or other presentation were
     // overridden: the types and properties with nothing else overridden are left out. A string kind of plain text is
     // left out too: the property itself says what is stored, with one line or several read as any text
-    static bool hasPresentation(PropertyOverride p) => p.Display != null || p.AllowInlineEditing != null || p.HideUpload != null || p.MaxCount != null || p.TitleLayout != null || p.Unit != null
+    static bool hasPresentation(PropertyOverride p) => p.Display != null || p.AllowInlineEditing != null || p.HideUpload != null || p.MaxCount != null || p.Rules != null || p.TitleLayout != null || p.Unit != null
         || p.Height != null || p.Width != null || p.Title != null || p.TextLines != null || p.EditorStylesheet != null || p.GuidType != null || p.ControlType != null || p.StringType is StringValueType.SingleLineText or StringValueType.MultiLineText or StringValueType.Code;
     static DatamodelOverrides? withoutPresentation(DatamodelOverrides? overrides) {
-        if (overrides == null || !overrides.NodeTypes.Values.Any(t => t.Icon != null || t.Title != null || t.Description != null || t.History != null
+        if (overrides == null || overrides.Relations == null && !overrides.NodeTypes.Values.Any(t => t.Icon != null || t.Title != null || t.Description != null || t.History != null
             || t.IsAbstract != null || t.IsInnerNode != null || t.NoPreview != null || t.NoCultures != null || t.NoRevisions != null || t.HiddenInCms != null || t.ReplaceType != null || t.Properties?.Values.Any(hasPresentation) == true)) return overrides;
         var copy = new DatamodelOverrides();
         foreach (var (id, t) in overrides.NodeTypes) {
@@ -161,11 +185,12 @@ public static class DatamodelJson {
             c.NoPreview = null; c.NoCultures = null; c.NoRevisions = null; c.HiddenInCms = null; // how the type's nodes are edited
             c.ReplaceType = null; // what new nodes are made as
             if (c.Properties != null) foreach (var p in c.Properties.Values) {
-                    p.Display = null; p.AllowInlineEditing = null; p.HideUpload = null; p.MaxCount = null; p.TitleLayout = null; p.Unit = null; p.Height = null; p.Width = null; p.Title = null; p.TextLines = null; p.EditorStylesheet = null; p.GuidType = null; p.ControlType = null;
+                    p.Display = null; p.AllowInlineEditing = null; p.HideUpload = null; p.MaxCount = null; p.Rules = null; p.TitleLayout = null; p.Unit = null; p.Height = null; p.Width = null; p.Title = null; p.TextLines = null; p.EditorStylesheet = null; p.GuidType = null; p.ControlType = null;
                     if (p.StringType is StringValueType.SingleLineText or StringValueType.MultiLineText or StringValueType.Code) p.StringType = null;
                 }
             copy.NodeTypes[id] = c;
         }
+        // nothing of a relation is copied: all that is overridden there is about links to come, which the state does not hold
         copy.RemoveEmpty();
         return copy.NodeTypes.Count == 0 ? null : copy;
     }
@@ -202,7 +227,7 @@ public static class DatamodelJson {
         } else if (typeInfo.Type == typeof(EmbeddedPropertyModel)) {
             removeProperty(typeInfo, nameof(EmbeddedPropertyModel.InnerNodeTypesNames));
             removeProperty(typeInfo, nameof(EmbeddedPropertyModel.KeyPropertyName));
-        } else if (typeInfo.Type == typeof(NodeTypeOverride) || typeInfo.Type == typeof(PropertyOverride)) {
+        } else if (typeInfo.Type == typeof(NodeTypeOverride) || typeInfo.Type == typeof(PropertyOverride) || typeInfo.Type == typeof(RelationOverride)) {
             // the names next to the ids are for people reading the file, and follow the model when written
             removeProperty(typeInfo, nameof(NodeTypeOverride.Name));
         }

@@ -23,7 +23,7 @@ namespace Relatude.DB.DataStores.Stores {
         public void RegisterAction(PrimitiveRelationAction ra) {
             var relation = _relations[ra.RelationId];
             if (ra.Operation == PrimitiveOperation.Add) {
-                relation.Add(ra.Source, ra.Target, ra.ChangeUtc);
+                relation.Add(ra.Source, ra.Target, ra.ChangeUtc, isNew: ra.RestoreSourceListIndex == null);
                 // when this add is the opposite of a rolled back remove, put the edge back at its
                 // original positions instead of leaving it appended at the end of the lists:
                 if (ra.RestoreSourceListIndex >= 0) relation.Move(ra.Source, ra.Target, false, ra.RestoreSourceListIndex.Value);

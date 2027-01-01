@@ -3,7 +3,11 @@ import { IconArrowBackUp, IconDeviceFloppy, IconRefresh } from "@tabler/icons-re
 import { fetchNodeMeta, saveNodeMeta, type AccessView, type IdView, type MetaKey, type NodeMetaView } from "../server/query";
 import { showError } from "../dialogs";
 import { formatCount, formatTime } from "../format";
+import { collectionType } from "../server/nodeNames";
 import { Loading } from "./Loading";
+import { NodeField, UserGroupField, type Wanted } from "./NodeFinder";
+
+const aCollection: Wanted = { typeIds: [collectionType], one: "collection", many: "collections" };
 
 type Edits = Partial<Record<MetaKey, string | boolean | null>>;
 
@@ -95,7 +99,7 @@ export function NodeMetaTab({ storeId, nodeId, revisionId, onSaved }: { storeId:
       <section className="node-meta-group">
         <h4>Access</h4>
         <MetaField name="ReadAccess" label="Read access" hint="who may see the node in queries" edited={"ReadAccess" in edits} onRevert={() => revert("ReadAccess")}>
-          <AccessEditor view={meta.readAccess} value={guid("ReadAccess", meta.readAccess)} edited={"ReadAccess" in edits} onChange={(v) => set("ReadAccess", v)} />
+          <AccessEditor storeId={storeId} view={meta.readAccess} value={guid("ReadAccess", meta.readAccess)} edited={"ReadAccess" in edits} onChange={(v) => set("ReadAccess", v)} />
         </MetaField>
         <MetaField
           name="EditViewAccess"
@@ -104,13 +108,13 @@ export function NodeMetaTab({ storeId, nodeId, revisionId, onSaved }: { storeId:
           edited={"EditViewAccess" in edits}
           onRevert={() => revert("EditViewAccess")}
         >
-          <AccessEditor view={meta.editViewAccess} value={guid("EditViewAccess", meta.editViewAccess)} edited={"EditViewAccess" in edits} onChange={(v) => set("EditViewAccess", v)} />
+          <AccessEditor storeId={storeId} view={meta.editViewAccess} value={guid("EditViewAccess", meta.editViewAccess)} edited={"EditViewAccess" in edits} onChange={(v) => set("EditViewAccess", v)} />
         </MetaField>
         <MetaField name="EditAccess" label="Edit access" hint="who may change the node" edited={"EditAccess" in edits} onRevert={() => revert("EditAccess")}>
-          <AccessEditor view={meta.editAccess} value={guid("EditAccess", meta.editAccess)} edited={"EditAccess" in edits} onChange={(v) => set("EditAccess", v)} />
+          <AccessEditor storeId={storeId} view={meta.editAccess} value={guid("EditAccess", meta.editAccess)} edited={"EditAccess" in edits} onChange={(v) => set("EditAccess", v)} />
         </MetaField>
         <MetaField name="PublishAccess" label="Publish access" hint="who may publish a revision" edited={"PublishAccess" in edits} onRevert={() => revert("PublishAccess")}>
-          <AccessEditor view={meta.publishAccess} value={guid("PublishAccess", meta.publishAccess)} edited={"PublishAccess" in edits} onChange={(v) => set("PublishAccess", v)} />
+          <AccessEditor storeId={storeId} view={meta.publishAccess} value={guid("PublishAccess", meta.publishAccess)} edited={"PublishAccess" in edits} onChange={(v) => set("PublishAccess", v)} />
         </MetaField>
       </section>
 
@@ -129,14 +133,7 @@ export function NodeMetaTab({ storeId, nodeId, revisionId, onSaved }: { storeId:
           <DateEditor value={date("ExpireUtc", meta.expireUtc)} onChange={(v) => set("ExpireUtc", v)} />
         </MetaField>
         <MetaField name="CollectionId" label="Collection" hint="the collection the node belongs to, if any" edited={"CollectionId" in edits} onRevert={() => revert("CollectionId")}>
-          <input
-            className="text-input wide mono"
-            value={guid("CollectionId", meta.collection)}
-            spellCheck={false}
-            placeholder="none"
-            onChange={(e) => set("CollectionId", e.target.value || null)}
-          />
-          {!("CollectionId" in edits) && meta.collection.name && <span className="node-meta-hint">{meta.collection.name}</span>}
+          <NodeField storeId={storeId} open wanted={aCollection} value={guid("CollectionId", meta.collection)} onChange={(v) => set("CollectionId", v)} />
         </MetaField>
       </section>
 
@@ -210,50 +207,18 @@ function ReadOnly({ name, value, mono }: { name: string; value: string; mono?: b
 }
 
 // the groups every database has; anything else is a group or user node, named by its guid
-const wellKnownGroups = [
-  { value: "", label: "Unspecified — inherit" },
-  { value: "11111111-1111-1111-1111-111111111111", label: "Everyone" },
-  { value: "22222222-2222-2222-2222-222222222222", label: "Members" },
-  { value: "ffffffff-ffff-ffff-ffff-ffffffffffff", label: "Administrators" },
-];
-
 const sourceLabels = { node: "set on the node", type: "the type's default", collection: "its collection's default", database: "the database's default", none: "nothing applies" };
 
 /**
- * A group, as a choice between the well known ones and any other guid. Next to it, while the value
- * is untouched, what the filter would actually apply: the resolved group and where it came from.
+ * Who has the access: a user group. Under it, while the value is untouched, what the filter would
+ * actually apply: the resolved group and where it came from.
  */
-function AccessEditor({ view, value, edited, onChange }: { view: AccessView; value: string; edited: boolean; onChange: (value: string | null) => void }) {
-  const lower = value.toLowerCase();
-  const known = wellKnownGroups.some((g) => g.value === lower);
-  const [custom, setCustom] = useState(!known);
-  const mode = custom ? "custom" : lower;
+function AccessEditor({ storeId, view, value, edited, onChange }: { storeId: string; view: AccessView; value: string; edited: boolean; onChange: (value: string | null) => void }) {
   return (
     <>
-      <select
-        className="select"
-        value={mode}
-        onChange={(e) => {
-          if (e.target.value === "custom") {
-            setCustom(true);
-            onChange(value);
-          } else {
-            setCustom(false);
-            onChange(e.target.value === "" ? null : e.target.value);
-          }
-        }}
-      >
-        {wellKnownGroups.map((g) => (
-          <option key={g.value} value={g.value}>
-            {g.label}
-          </option>
-        ))}
-        <option value="custom">Another group or user, by id…</option>
-      </select>
-      {custom && <input className="text-input wide mono" value={value} spellCheck={false} placeholder="00000000-0000-0000-0000-000000000000" onChange={(e) => onChange(e.target.value)} />}
+      <UserGroupField storeId={storeId} open value={value} unsetLabel="Unspecified — inherit" onChange={onChange} />
       {!edited && (
         <span className="node-meta-hint" title={view.effective ?? undefined}>
-          {custom && view.name ? `${view.name} · ` : ""}
           applies: <strong>{view.effectiveName ?? view.effective ?? "nothing"}</strong> ({sourceLabels[view.effectiveSource]})
         </span>
       )}

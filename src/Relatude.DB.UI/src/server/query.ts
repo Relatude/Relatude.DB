@@ -267,6 +267,9 @@ export interface NodeRef {
   id: string;
   name: string;
   typeName: string | null;
+  /** The type's icon, and the names of the nodes above it in its tree, from the top: with a node that was looked up. */
+  icon?: string | null;
+  path?: string[];
 }
 
 export interface TypeRef {
@@ -1232,6 +1235,11 @@ export function saveEmbedded(
 
 export function lookupNodes(storeId: string, typeIds: string[], text: string, take = 20): Promise<NodeRef[]> {
   return send<NodeRef[]>("query.lookup", { storeId, typeIds, text, take });
+}
+
+/** The nodes of the ids by name, for showing a setting that holds one. An id no node has is left out. */
+export function fetchNodeRefs(storeId: string, ids: string[]): Promise<NodeRef[]> {
+  return send<NodeRef[]>("query.refs", { storeId, ids });
 }
 
 /**

@@ -6,7 +6,7 @@
 // the database default), and keepRequests (a property is indexed, or a facet, when any type that has it asks). The server is the authority - validation reports what it makes of a draft -
 // so a difference here only misleads a label, never what is written.
 
-import type { ModelJson, NodeTypeJson, NodeTypeOverrideJson, OverridesJson, OverrideScope, PropertyJson, PropertyOverrideJson } from "./datamodel";
+import { fullName, type ModelJson, type NodeTypeJson, type NodeTypeOverrideJson, type OverridesJson, type OverrideScope, type PropertyJson, type PropertyOverrideJson, type RelationOverrideJson } from "./datamodel";
 
 /** Where a value a form shows comes from. */
 export type OriginKind =
@@ -56,6 +56,10 @@ export function typeOverride(model: ModelJson, typeId: string): NodeTypeOverride
 }
 export function propertyOverride(model: ModelJson, typeId: string, propertyId: string): PropertyOverrideJson | undefined {
   return model.Overrides?.NodeTypes?.[typeId]?.Properties?.[propertyId];
+}
+
+export function relationOverride(model: ModelJson, relationId: string): RelationOverrideJson | undefined {
+  return model.Overrides?.Relations?.[relationId];
 }
 
 // candidates some other candidate inherits from are overridden by that one
@@ -176,12 +180,28 @@ export function isIndexed(model: ModelJson, property: PropertyJson): boolean {
 
 /**
  * Sets (or with undefined removes) one override, keeping the names next to the ids current and dropping
- * what is left of an override that no longer sets anything.
+ * what is left of an override that no longer sets anything. With ofRelation the id is a relation's.
  */
-export function setOverride(model: ModelJson, typeId: string, propertyId: string | null, path: string, value: unknown) {
-  const type = model.NodeTypes[typeId];
+export function setOverride(model: ModelJson, typeId: string, propertyId: string | null, path: string, value: unknown, ofRelation = false) {
   if (!model.Overrides) model.Overrides = { NodeTypes: {} };
-  const types = model.Overrides.NodeTypes;
+  if (ofRelation) setOfRelation(model, model.Overrides, typeId, path, value);
+  else setOfType(model, model.Overrides, typeId, propertyId, path, value);
+  // deleted rather than nulled: a model without overrides then reads exactly as it did before any were set
+  if (Object.keys(model.Overrides.NodeTypes).length === 0 && !model.Overrides.Relations) delete model.Overrides;
+}
+function setOfRelation(model: ModelJson, overrides: OverridesJson, relationId: string, path: string, value: unknown) {
+  const relations = (overrides.Relations ??= {});
+  const r = (relations[relationId] ??= {});
+  const relation = model.Relations[relationId];
+  if (relation) r.Name = fullName(relation);
+  if (value === undefined) delete r[path];
+  else r[path] = value;
+  if (Object.keys(r).every((k) => k === "Name")) delete relations[relationId];
+  if (Object.keys(relations).length === 0) delete overrides.Relations;
+}
+function setOfType(model: ModelJson, overrides: OverridesJson, typeId: string, propertyId: string | null, path: string, value: unknown) {
+  const type = model.NodeTypes[typeId];
+  const types = overrides.NodeTypes;
   const t = (types[typeId] ??= {});
   if (type) t.Name = type.Namespace ? `${type.Namespace}.${type.CodeName}` : type.CodeName;
   if (propertyId === null) {
@@ -199,8 +219,6 @@ export function setOverride(model: ModelJson, typeId: string, propertyId: string
     if (Object.keys(props).length === 0) delete t.Properties;
   }
   if (Object.keys(t).every((k) => k === "Name")) delete types[typeId];
-  // deleted rather than nulled: a model without overrides then reads exactly as it did before any were set
-  if (Object.keys(types).length === 0) delete model.Overrides;
 }
 
 /** Sets (or removes) an attribute a type gives a property it inherits, in its own definition. */
@@ -220,11 +238,20 @@ export function setOwnPropertyOverride(model: ModelJson, typeId: string, propert
 // ---- listing ----
 
 export interface OverrideEntry {
+  /** the type, or with ofRelation the relation */
   typeId: string;
   /** null: a setting of the type itself */
   propertyId: string | null;
   path: string;
   value: unknown;
+  ofRelation?: boolean;
+}
+function entriesOfRelations(overrides: OverridesJson | null | undefined): OverrideEntry[] {
+  return Object.entries(overrides?.Relations ?? {}).flatMap(([typeId, r]) =>
+    Object.entries(r)
+      .filter(([path, value]) => path !== "Name" && isSet(value))
+      .map(([path, value]) => ({ typeId, propertyId: null, path, value, ofRelation: true })),
+  );
 }
 
 /** Every override the model carries, in a stable order. */
@@ -236,10 +263,10 @@ export function listOverrides(model: ModelJson): OverrideEntry[] {
       for (const [path, value] of Object.entries(p)) if (path !== "Name" && isSet(value)) out.push({ typeId, propertyId, path, value });
     }
   }
-  return out;
+  return [...out, ...entriesOfRelations(model.Overrides)];
 }
 
-/** Whether the database overrides anything on the type or on a property seen from it. */
+/** Whether the database overrides anything on the type or on a property seen from it, or on the relation. */
 export function hasOverrides(model: ModelJson, typeId: string): boolean {
   return listOverrides(model).some((e) => e.typeId === typeId);
 }
@@ -269,16 +296,16 @@ export interface OverridesPlaces {
 }
 
 /** What the SHARED file says for an attribute, or undefined when it says nothing. */
-export function settingsOverride(settings: OverridesJson | null | undefined, typeId: string, propertyId: string | null, path: string): unknown {
-  const t = settings?.NodeTypes?.[typeId];
-  const v = propertyId === null ? t?.[path] : t?.Properties?.[propertyId]?.[path];
+export function settingsOverride(settings: OverridesJson | null | undefined, typeId: string, propertyId: string | null, path: string, ofRelation = false): unknown {
+  const t = ofRelation ? settings?.Relations?.[typeId] : settings?.NodeTypes?.[typeId];
+  const v = propertyId === null ? t?.[path] : (t as NodeTypeOverrideJson | undefined)?.Properties?.[propertyId]?.[path];
   return isSet(v) ? v : undefined;
 }
 
 export type OverrideLayer = "settings" | "data";
 /** The file an override in force is in: SHARED when it says the same, else THIS SERVER. */
-export function layerOf(settings: OverridesJson | null | undefined, typeId: string, propertyId: string | null, path: string, value: unknown): OverrideLayer {
-  const s = settingsOverride(settings, typeId, propertyId, path);
+export function layerOf(settings: OverridesJson | null | undefined, typeId: string, propertyId: string | null, path: string, value: unknown, ofRelation = false): OverrideLayer {
+  const s = settingsOverride(settings, typeId, propertyId, path, ofRelation);
   return s !== undefined && same(s, value) ? "settings" : "data";
 }
 
@@ -298,5 +325,6 @@ export function listResets(model: ModelJson, settings: OverridesJson | null | un
       }
     }
   }
+  out.push(...entriesOfRelations(settings).filter((e) => !isSet(relationOverride(model, e.typeId)?.[e.path])));
   return out;
 }

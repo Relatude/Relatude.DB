@@ -27,7 +27,7 @@ each concept builds on the last.
 6. [Files](#6-files) · [6.1 file analysis](#61-file-analysis)
 7. [Embedded data](#7-embedded-data)
 8. [References — lightweight pointers](#8-references--lightweight-pointers)
-9. [Relations — the graph edges](#9-relations--the-graph-edges) · [9.1 ordered relation lists](#91-relation-lists-are-ordered)
+9. [Relations — the graph edges](#9-relations--the-graph-edges) · [9.1 ordered relation lists](#91-relation-lists-are-ordered) · [9.2 rules for what goes where](#92-rules-for-what-goes-where)
 10. [Choosing between relation, reference and embedded](#10-choosing-between-relation-reference-and-embedded)
 11. [The complete example model](#11-the-complete-example-model) · [11.1 with facet interfaces](#111-the-same-model-with-facet-interfaces)
 12. [Registering the model & the admin UI](#12-registering-the-model--the-admin-ui) · [12.1 every relatude.db.json setting](#121-every-setting-in-relatudedbjson) · [12.2 source control, deployment and appsettings](#122-what-goes-where-source-control-deployment-and-appsettings) · [12.3 encryption at rest](#123-encryption-at-rest) · [the operation registry](#the-operation-registry)
@@ -879,7 +879,7 @@ If two unrelated base types disagree, the type gets the database default, and th
 warning naming both. Set the switch on the type itself to choose. Semantic indexing needs the text
 index, so a type that is semantically indexed stays text indexed whatever its `TextIndex` says.
 
-**Inherited properties: `[PropertyOverride]`.** A derived type can set five things for a property it
+**Inherited properties: `[PropertyOverride]`.** A derived type can set six things for a property it
 inherits:
 
 | On `[PropertyOverride]` | What it does for the type |
@@ -889,6 +889,7 @@ inherits:
 | `TextIndexBoost` | Extra times the value goes into the type's text index; `0` cancels an inherited boost |
 | `Indexed` | `BoolValue.True` asks for the property's value index, to filter, sort and facet on it |
 | `NotFacet` | `BoolValue.False` asks for a facet where the declaration says `NotFacet` |
+| `Rules` | Which nodes one of the type belongs with, on a relation's end ([§9.2](#92-rules-for-what-goes-where)) |
 
 Anything you leave out comes from the base types. In this example, news articles get their own
 defaults and an index on `Status`, and support tickets keep their body out of search:
@@ -937,7 +938,7 @@ indexed when its declaration says so or any type asks. `BoolValue.False` only ta
 request: to drop an index that the declaration has, override `Indexed` on the declaring type. Facets
 work the same way. A facet counts the values in the value index, so it needs an index: ask for both
 when the base type has neither. Everything else about a property, such as its other index settings
-and its rules, is one setting wherever the property is used.
+and which values it accepts, is one setting wherever the property is used.
 
 **Mistakes stop the build.** A `[PropertyOverride]` that cannot apply fails the model build at
 startup, with a message naming the type and the property. It fails when the attribute:
@@ -950,16 +951,17 @@ startup, with a message naming the type and the property. It fails when the attr
 - sits on a type without naming a property, or sits on a member and names another property;
 - names a property that another `[PropertyOverride]` on the same type also names. Combine them.
 
-**What can be overridden.** In code, `[PropertyOverride]` takes the five attributes above. In the
+**What can be overridden.** In code, `[PropertyOverride]` takes the six attributes above. In the
 database you can override these:
 
 | What | Attributes |
 |---|---|
 | Node type, inherited by derived types | `TextIndex`, `SemanticIndex`, `InstantTextIndexing`, `History`, `Icon`, `NoPreview`, `NoCultures`, `NoRevisions`, `HiddenInCms`, `DefaultReadAccess`, `DefaultEditViewAccess`, `DefaultEditAccess`, `DefaultPublishAccess` |
 | Node type, that type only | `Hidden`, `IsAbstract`, `IsInnerNode`, `Title`, `Description`, `MinNoInstances`, `MaxNoInstances`, `TextIndexBoost` |
-| Property, per type | `DefaultValue`, `ExcludeFromTextIndex`, `IndexBoost` (`TextIndexBoost` on the attributes) |
+| Property, per type | `DefaultValue`, `ExcludeFromTextIndex`, `IndexBoost` (`TextIndexBoost` on the attributes), `Rules` |
 | Property, asked for by any type | `Indexed`, `NotFacet` |
 | Property, on the declaring type only | `IndexType`, `IndexedByWords`, `TextIndexType`, `CultureSensitive`, `MinLength`, `MaxLength`, `RegularExpression`, `RegularExpressionMessage`, `LegalCharacters`, `Trim`, `CaseTransform`, `MinValue`, `MaxValue`, `FacetRangePowerBase`, `FacetRangeCount`, `Facet`, `TextIndexRelatedContent`, `TextIndexRelatedName`, `TextIndexRecursiveLevelLimit`, `Display`, `AllowInlineEditing` and `HideUpload` ([§10](#how-an-editor-shows-them-display)), `TitleLayout`, `Unit`, `Height`, `Width`, `Title`, `TextLines`, `GuidType`, `StringType`, `UniqueValues`, `CaseSensitive`, `IgnoreDuplicateEmptyValues`, `PrefixSearch`, `InfixSearch`, `IndexedBySemantic`, `PropertyIdForEmbeddings`, `MinWordLength`, `MaxWordLength`, `LegalValues`, `LegalValueNames`, `ReadAccess`, `WriteAccess`, `IncludeTypes`, `PrependOnAdd`, `MaxCount`, `FileStorageProviderId`, `ImageMetaAnalysis`, `ImageCropModeAnalysis`, `FileTextIndexing`, `VideoAndAudioFileTextIndexing`, and a password's `AllowHashed`, `AllowEncrypted`, `AllowPlainText`, `RequireUppercase`, `RequireLowercase`, `RequireDigit`, `RequireSymbol` |
+| Relation | `WriteAccess`, `MaxCountTo`, `MaxCountFrom`, `DisallowCircularReferences` ([Relation options](#relation-options)) |
 
 What the compiled code depends on cannot be overridden: ids and names, the property type, what a type
 inherits, the shape of a member (`ReferenceValueType`, `RelationValueType`, `EmbeddedValueType`), the
@@ -996,6 +998,13 @@ by ids, with names beside them for people to read:
         "8b1aa6c4-205e-740c-73ca-26d1e39111dc": { "Name": "Price", "Indexed": true, "DefaultValue": 0 }
       }
     }
+  },
+  "Relations": {
+    "5c0f1c86-5d0e-4b3c-9a57-2f0f7f0d6c11": {
+      "Name": "Shop.Relatude.Models.ProductApprovals",
+      "WriteAccess": "ffffffff-ffff-ffff-ffff-ffffffffffff",  // administrators; the empty id for no group
+      "MaxCountTo": 20
+    }
   }
 }
 ```
@@ -1007,7 +1016,7 @@ the file. On a deployed server the next deployment would replace it. The SHARED 
 database's short name, so set the short name in `relatude.db.json`.
 
 An override in the database that cannot apply is skipped with a warning in the log and the editor:
-its type or property is gone, its value does not parse, or the attribute cannot be overridden. It
+its type, property or relation is gone, its value does not parse, or the attribute cannot be overridden. It
 never stops the database from opening. From code, set `Datamodel.Overrides` before the store is
 created.
 
@@ -1022,7 +1031,7 @@ Before you change a value on a running installation:
   the next open. When text indexing changes for a type, its nodes are queued for text indexing.
 - **Some changes rebuild nothing**: a type's `Icon`, `Title`, `Description`, `History`,
   `IsAbstract`, `IsInnerNode`, `NoPreview`, `NoCultures`, `NoRevisions` and `HiddenInCms`; a property's `MaxCount`, a `StringType` among the plain-text kinds,
-  and the [editor options](#options-that-only-say-how-an-editor-shows-a-field).
+  everything of a relation, and the [editor options](#options-that-only-say-how-an-editor-shows-a-field).
 
 ### Passwords
 
@@ -2079,7 +2088,21 @@ public class VenueTree : OneToMany<IVenue, IVenue> {
 relation. It comes besides the usual rule, edit access to one of the two nodes
 ([Who may write](#who-may-write)). Use it where a link gives something away, such as membership of a
 group. Unset, the usual rule is all there is. It is set on the relation and not on its two ends, as a
-link can be made from either.
+link can be made from either. A database can name another group, or none, in the datamodel editor
+([§3.1](#31-overriding-attributes)).
+
+**`DisallowCircularReferences`** refuses a link that would make a node reach itself through the relation, such as a
+page put below one of its own children.
+
+**How many** links a node may have is set for a database, in the datamodel editor or in its override files.
+`MaxCountTo` is the most targets one source may be linked to, here the children of a venue, and `MaxCountFrom` the
+most sources of one target. An end that holds one node holds one whatever is said. In a `ManyMany` relation, where the
+two ends are alike, the lower of the two counts.
+
+These three hold for links made from then on. Links that are there stay, also those a new limit would not take, so
+nothing is lost when a limit is set. The datamodel editor does not activate a limit that existing links break: it says
+how many nodes have too many, or how many links close a circle, and names some of them. A limit that comes with a
+deployed SHARED file is not checked that way. It is then in force for new links alone.
 
 `[Relation]` also takes `SourceTypes` and `TargetTypes`, but the generic parameters already say that.
 
@@ -2098,6 +2121,155 @@ EventsAtVenue.Events Events { get; }
 `Display`, `AllowInlineEditing` and `HideUpload` on `[RelationProperty]` say how an editing interface shows the
 related nodes ([§10](#how-an-editor-shows-them-display)). `MaxCount` limits how many nodes a many end
 holds ([§3](#validation-happens-on-write)).
+
+### 9.2 Rules for what goes where
+
+A relation says which types it links. A type can say more: which nodes one of its own belongs with, and which it is
+linked to by itself. An application uses this to offer the right places for a new page, or to put it there without
+asking.
+
+`Rules` goes on the end of a relation, seen from the type. On an end the type inherits, use `[PropertyOverride]`:
+
+```csharp
+// an article goes in a news section, and has no pages below it
+[PropertyOverride(nameof(IPage.Parent), Rules = "INewsSection")]
+[PropertyOverride(nameof(IPage.Children), Rules = "none")]
+public interface IArticle : IPage { }
+
+// a news section holds articles alone: the same relation from its other end
+[PropertyOverride(nameof(IPage.Children), Rules = "IArticle")]
+public interface INewsSection : IPage { }
+```
+
+On a property of the type's own it is `[RelationProperty(Rules = "ICategory")]`.
+
+| Text | The other node is |
+|---|---|
+| `INewsSection` | of the type, or of one inheriting it |
+| `45443033-…-1125` | that node, by its id |
+| `45443033-…-1125/*` | directly below that node |
+| `45443033-…-1125/**` | anywhere below it, but not the node itself |
+| `INewsSection/**` | anywhere below a node of the type |
+| `INewsSection, IHomePage` | either |
+| `INewsSection & 45443033-…-1125/**` | both |
+| `none` | no node |
+| `*` | any node, which frees a type from the rules it inherits |
+
+A semicolon parts the statements. Two words begin one:
+
+- **`default 45443033-…-1125`** links a new node there by itself. It limits nothing. `default none` takes an inherited
+  or general default away.
+- **`for 9f12…-3a01: INewsSection`** is for one site, a collection, by its id. Several are parted by commas, and a type of
+  collection can be named. Where a site has rules of its own, the general ones do not count there. Limits and
+  defaults are looked at each by themselves.
+
+```
+INewsSection; default 45443033-…-1125; for 9f12…-3a01: 7bf3…-4315/**
+```
+
+A few things to know:
+
+- **A name is a type and a Guid is a node.** Give the full name where two types share a short one. A former name
+  (`[FormerName]`) works.
+- **"Below" follows the rule's own relation**, which then has to be one to many. For another relation, name the tree:
+  `45443033-…-1125/** via FolderTree`.
+- **The closest type wins.** A type has its own rules, else those of the closest type it inherits from. If two unrelated
+  base types disagree, it gets what the declaring type says, and the database logs a warning.
+- **The database links freely.** No write is refused because of a rule. Code, imports and seeding can put a node anywhere
+  the relation allows, so code that depends on a rule has to check it.
+- **A mistake in code stops the database from opening**, with every wrong rule named: a type that is not in the model, one the
+  relation does not take, or two that no node can be both of. A mistake in a database's override
+  ([§3.1](#31-overriding-attributes)) is logged as a warning, and the rules in code are used.
+- **Rules by type hold in every database. A rule that names a node** holds only where that node has the same id. Keep such a
+  rule as an override in the database it belongs to.
+
+The relation answers with every rule of every type:
+
+```csharp
+Datamodel model = db.Datastore.Datamodel;
+RelationModel tree = model.Relations[model.RelationIdByType[typeof(RTree)]];
+RelationRules rules = tree.GetDefaultRelationsRules();
+
+foreach (RelationRule rule in rules.Rules)
+    Console.WriteLine(model.NodeTypes[rule.NodeTypeId].CodeName + ": " + rule);
+
+// what counts for a new article in one site. An article is the target of the tree: its parent is the source
+RelationRule[] inForce = rules.InForce(articleTypeId, thisIsTarget: true, siteId, siteTypeId);
+```
+
+A `RelationRule` has the text taken apart: `Others` is what the other node has to be, where one entry has to hold and
+all of what is in it, and `IsDefault`, `Nothing` and `For` say the rest.
+
+#### Setting rules in the admin UI
+
+In the datamodel editor, open a type and one of its relation properties, its own or one it inherits. **Rules** says the
+rules in words, and **Edit the rules…** opens them as a form:
+
+- **What it may be linked to**: anything, nothing, or only what is chosen. **+ Type** adds a type, **+ Node** finds a node by
+  name. Where there is a tree, each can also mean what is right below it, or anywhere below it.
+- **What a new one is linked to by itself.**
+- **Other rules for a site**, or for a type of site.
+- **As text** has the same rules as text, to copy into code or paste from it. `&` is set there.
+
+The rules are said in words as they are changed, and with the database open the editor shows what they come to: which nodes
+fit now, and which are linked to something else today. Those stay as they are. It also says when a default is not one of the
+places, or when a node is not in this database.
+
+The rules are saved with the draft, like the rest of the model: in the type's source where that can be written, else as an
+override in the database. Rules that name a node can be kept with the database either way. An override replaces everything the
+code says for that type and end, also with *Anywhere*, and **Remove the override** goes back to it.
+
+The relation's own form lists every rule that types have for it, marks those that are overridden, and edits them there.
+**Set rules for … of** gives a type rules it does not have yet.
+
+#### Where a node may go
+
+What the rules come to among the nodes that are there is two questions to the store:
+
+```csharp
+// where may a new article go in this site?
+RelationPlaces places = db.GetRelationPlaces<IArticle>(a => a.Parent, siteId, max: 20);
+if (places.Free) { }              // no rule limits it
+Guid[] byItself = places.Defaults; // where it goes without asking: a default that is there and takes it
+Guid[] first = places.Places;     // at most 20
+if (places.Next is { } next) places = db.GetRelationPlaces<IArticle>(a => a.Parent, siteId, max: 20, from: next);
+
+// may this article be moved to one of these?
+RelationFit[] fits = db.FitsRelationRules<IArticle>(a => a.Parent, pageIds, nodeId: article.Id);
+bool mayGoInTheFirst = fits[0].Match == RelationMatch.Fits;
+```
+
+- **Both ends have a say.** A section that takes articles alone is no place for another page, whatever the rules of that page.
+- **The answer is for the store's user**: nodes they read, and links they may make. `Refused` and `Full` count nodes the rules allow, but
+  that the user may not use or that hold as many as they may.
+- **`Match` says why not**: the rules of the node's own type (`OwnRules`) or of the other's (`OthersRules`), another site, a type the relation
+  does not take or a node below itself (`NotTaken`), `Refused` or `Full`.
+- **The site in a tree** is the closest one above the place. Leave `siteId` out to have every place judged by the rules of the site it is in.
+- **A page can be short, or empty, with a next one.** Each call looks at a limited number of nodes, so it takes milliseconds in a tree of a
+  million. Only `Next == null` says there are no more.
+- **For a tree that opens a branch at a time**, ask about the rows of the branch with `leads: true`. `Leads` is false for a row with no place
+  anywhere below it, so it can be left out. Where there are too many places to follow, it is true.
+
+A rule moves nothing. The links that were made before it, or by code, are found a page at a time:
+
+```csharp
+for (int? from = 0; from != null;) {
+    RelationsOutside page = db.GetRelationsOutsideRules<IArticle>(a => a.Parent, max: 100, from.Value);
+    foreach (RelationLink link in page.Links)
+        Console.WriteLine($"{link.Node} is in {link.Other}");
+    from = page.Next;
+}
+```
+
+It goes by the type's own rules, at its own end, for the type and those inheriting its rules.
+
+To try rules before they are used, read them with `Datamodel.TryReadRules` and give them to any of the three:
+
+```csharp
+Datamodel model = db.Datastore.Datamodel;
+if (model.TryReadRules(articleTypeId, parentPropertyId, "INewsSection", out var rules, out var problem))
+    places = db.Datastore.GetRelationPlaces(articleTypeId, parentPropertyId, siteId, max: 20, rules: rules);
+```
 
 ---
 
@@ -4588,6 +4760,8 @@ who changed what and when, see [§16.2](#162-the-databases-change-history).
 
 - **It reads the log files on every call.** Use it for history and audit screens, not on every page
   view.
+- **A version is a save.** The database writes a node once more when it indexes its text, its vector or
+  its links, but that is no version, and `maxCount` counts the saves alone.
 - **How far back it reaches depends on the log.** A log rewrite (a backup with `TruncateBackups`, or
   `AutoTruncate`) keeps only the current state. Turn on `SecondaryBackupLog`
   ([§12.1](#121-every-setting-in-relatudedbjson)) to keep a second log that survives rewrites.
@@ -6777,7 +6951,8 @@ which is `Everyone` until you change it. `EditViewAccess`, the group `EditView()
 falls back the same way.
 
 A type's defaults are set in code, `[Node(DefaultReadAccess = "…")]` with a group's id, or in the
-datamodel editor, which offers the built-in groups by name. The types inheriting from it take them
+datamodel editor, which offers the built-in groups and the database's own by name. While the database
+is closed, a group of its own is given by its id. The types inheriting from it take them
 unless they name their own. A type whose base types name different groups is the administrators'
 until it names one.
 

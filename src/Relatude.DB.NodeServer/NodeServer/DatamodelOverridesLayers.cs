@@ -18,13 +18,15 @@ namespace Relatude.DB.NodeServer;
 /// </summary>
 public static class DatamodelOverridesLayers {
     const string nodeTypesKey = "NodeTypes";
+    const string relationsKey = "Relations";
     const string propertiesKey = "Properties";
     const string nameKey = "Name";
     static readonly JsonDocumentOptions readOptions = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
-    // the members a type's and a property's entry can have, so a file written by hand in another case
+    // the members a type's, a property's and a relation's entry can have, so a file written by hand in another case
     // still lines up with the one it is merged with
     static readonly Dictionary<string, string> typeMembers = members(typeof(NodeTypeOverride));
     static readonly Dictionary<string, string> propertyMembers = members(typeof(PropertyOverride));
+    static readonly Dictionary<string, string> relationMembers = members(typeof(RelationOverride));
     static Dictionary<string, string> members(Type type) {
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [nameKey] = nameKey };
         if (type == typeof(NodeTypeOverride)) names[propertiesKey] = propertiesKey;
@@ -33,12 +35,15 @@ public static class DatamodelOverridesLayers {
     }
 
     /// <summary>
-    /// One overridden attribute in a file: of a node type (PropertyId null), or of a property seen from the
-    /// type. A null Value takes the SETTINGS value away; only the DATA file has those.
+    /// One overridden attribute in a file: of a node type (PropertyId null), of a property seen from the
+    /// type, or with OfRelation of a relation, whose id and name are then in place of the type's. A null
+    /// Value takes the SETTINGS value away; only the DATA file has those.
     /// </summary>
-    public readonly record struct Entry(Guid TypeId, Guid? PropertyId, string Attribute, JsonNode? Value, string? TypeName, string? PropertyName);
-    /// <summary>Names one attribute of a type, or of a property seen from it.</summary>
-    public readonly record struct AttributePath(Guid TypeId, Guid? PropertyId, string Attribute);
+    public readonly record struct Entry(Guid TypeId, Guid? PropertyId, string Attribute, JsonNode? Value, string? TypeName, string? PropertyName, bool OfRelation = false) {
+        public AttributePath Path => new(TypeId, PropertyId, Attribute, OfRelation);
+    }
+    /// <summary>Names one attribute of a type, of a property seen from it, or with OfRelation of a relation.</summary>
+    public readonly record struct AttributePath(Guid TypeId, Guid? PropertyId, string Attribute, bool OfRelation = false);
 
     /// <summary>
     /// A file's content, keyed and spelled the same way whatever wrote it: ids in one format, attributes
@@ -71,7 +76,7 @@ public static class DatamodelOverridesLayers {
     public static JsonObject Merge(JsonObject? settings, JsonObject? data) {
         var result = settings == null ? empty() : (JsonObject)settings.DeepClone();
         foreach (var e in Entries(data)) {
-            if (e.Value == null) remove(result, new(e.TypeId, e.PropertyId, e.Attribute));
+            if (e.Value == null) remove(result, e.Path);
             else set(result, e);
         }
         return result;
@@ -85,13 +90,13 @@ public static class DatamodelOverridesLayers {
     public static JsonObject Diff(JsonObject? settings, JsonObject? effective) {
         var patch = empty();
         var effectiveEntries = Entries(effective);
-        var known = effectiveEntries.Select(e => new AttributePath(e.TypeId, e.PropertyId, e.Attribute)).ToHashSet();
+        var known = effectiveEntries.Select(e => e.Path).ToHashSet();
         foreach (var e in effectiveEntries) {
-            var settingsValue = Get(settings, new(e.TypeId, e.PropertyId, e.Attribute), out var inSettings);
+            var settingsValue = Get(settings, e.Path, out var inSettings);
             if (!inSettings || !JsonNode.DeepEquals(settingsValue, e.Value)) set(patch, e);
         }
         foreach (var s in Entries(settings)) {
-            if (s.Value != null && !known.Contains(new(s.TypeId, s.PropertyId, s.Attribute))) set(patch, s with { Value = null });
+            if (s.Value != null && !known.Contains(s.Path)) set(patch, s with { Value = null });
         }
         return patch;
     }
@@ -99,8 +104,7 @@ public static class DatamodelOverridesLayers {
     /// <summary>Every attribute a file sets, and every SETTINGS value it takes away, in the file's order.</summary>
     public static List<Entry> Entries(JsonObject? layer) {
         var list = new List<Entry>();
-        if (layer?[nodeTypesKey] is not JsonObject types) return list;
-        foreach (var (typeKey, typeNode) in types) {
+        foreach (var (typeKey, typeNode) in layer?[nodeTypesKey] as JsonObject ?? []) {
             if (typeNode is not JsonObject type || !Guid.TryParse(typeKey, out var typeId)) continue;
             var typeName = nameOf(type);
             foreach (var (member, value) in type) {
@@ -116,6 +120,10 @@ public static class DatamodelOverridesLayers {
                     list.Add(new(typeId, propertyId, member, value, typeName, propertyName));
                 }
             }
+        }
+        foreach (var (relationKey, relationNode) in layer?[relationsKey] as JsonObject ?? []) {
+            if (relationNode is not JsonObject relation || !Guid.TryParse(relationKey, out var relationId)) continue;
+            foreach (var (member, value) in relation) if (member != nameKey) list.Add(new(relationId, null, member, value, nameOf(relation), null, true));
         }
         return list;
     }
@@ -140,7 +148,7 @@ public static class DatamodelOverridesLayers {
     public static (JsonObject Settings, JsonObject Data, int Moved) Move(JsonObject? settings, JsonObject? data, IEnumerable<AttributePath> paths) {
         var newSettings = settings == null ? empty() : (JsonObject)settings.DeepClone();
         var newData = data == null ? empty() : (JsonObject)data.DeepClone();
-        var entries = Entries(data).ToDictionary(e => new AttributePath(e.TypeId, e.PropertyId, e.Attribute));
+        var entries = Entries(data).ToDictionary(e => e.Path);
         var moved = 0;
         foreach (var path in paths.Distinct()) {
             if (!entries.TryGetValue(path, out var e)) continue;
@@ -154,6 +162,9 @@ public static class DatamodelOverridesLayers {
 
     /// <summary>Brings the names beside the ids up to date with the model; entries it does not know keep theirs.</summary>
     public static void UpdateNames(JsonObject layer, Datamodel model) {
+        foreach (var (relationKey, relationNode) in layer[relationsKey] as JsonObject ?? []) {
+            if (relationNode is JsonObject relation && Guid.TryParse(relationKey, out var relationId) && model.Relations.TryGetValue(relationId, out var r)) relation[nameKey] = r.FullName();
+        }
         if (layer[nodeTypesKey] is not JsonObject types) return;
         foreach (var (typeKey, typeNode) in types) {
             if (typeNode is not JsonObject type || !Guid.TryParse(typeKey, out var typeId)) continue;
@@ -175,10 +186,16 @@ public static class DatamodelOverridesLayers {
     static JsonObject normalize(JsonObject root, bool keepResets) {
         var result = empty();
         var types = (JsonObject)result[nodeTypesKey]!;
-        var source = root.FirstOrDefault(kv => string.Equals(kv.Key, nodeTypesKey, StringComparison.OrdinalIgnoreCase)).Value;
-        if (source == null) return result;
-        if (source is not JsonObject sourceTypes) throw new JsonException(nodeTypesKey + " is not an object keyed by node type id.");
-        foreach (var (typeKey, typeNode) in sourceTypes) {
+        foreach (var (relationKey, relationNode) in section(relationsKey, "relation")) {
+            if (!Guid.TryParse(relationKey, out var relationId)) throw new JsonException("\"" + relationKey + "\" under " + relationsKey + " is not a relation id.");
+            if (relationNode is not JsonObject relation) continue;
+            var r = entry((JsonObject)(result[relationsKey] ??= new JsonObject()), relationId);
+            foreach (var (member, value) in relation) {
+                var name = relationMembers.GetValueOrDefault(member, member);
+                if (value != null || keepResets && name != nameKey) r[name] = value?.DeepClone();
+            }
+        }
+        foreach (var (typeKey, typeNode) in section(nodeTypesKey, "node type")) {
             if (!Guid.TryParse(typeKey, out var typeId)) throw new JsonException("\"" + typeKey + "\" under " + nodeTypesKey + " is not a node type id.");
             if (typeNode is not JsonObject type) continue;
             var t = entry(types, typeId);
@@ -204,6 +221,11 @@ public static class DatamodelOverridesLayers {
         }
         dropEmpty(result);
         return result;
+        JsonObject section(string key, string of) => root.FirstOrDefault(kv => string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)).Value switch {
+            null => [],
+            JsonObject o => o,
+            _ => throw new JsonException(key + " is not an object keyed by " + of + " id."),
+        };
     }
     static JsonObject entry(JsonObject parent, Guid id) {
         var key = id.ToString();
@@ -213,12 +235,13 @@ public static class DatamodelOverridesLayers {
         return created;
     }
 
-    // the object holding the attribute: the type's entry, or the property's inside it
+    // the object holding the attribute: the type's or relation's entry, or the property's inside the type's
     static JsonObject? container(JsonObject? layer, AttributePath path, bool create, string? typeName, string? propertyName) {
         if (layer == null) return null;
-        if (layer[nodeTypesKey] is not JsonObject types) {
+        var section = path.OfRelation ? relationsKey : nodeTypesKey;
+        if (layer[section] is not JsonObject types) {
             if (!create) return null;
-            layer[nodeTypesKey] = types = new JsonObject();
+            layer[section] = types = new JsonObject();
         }
         var typeKey = path.TypeId.ToString();
         if (types[typeKey] is not JsonObject type) {
@@ -240,7 +263,7 @@ public static class DatamodelOverridesLayers {
         return property;
     }
     static void set(JsonObject layer, Entry e) {
-        var owner = container(layer, new(e.TypeId, e.PropertyId, e.Attribute), create: true, e.TypeName, e.PropertyName)!;
+        var owner = container(layer, e.Path, create: true, e.TypeName, e.PropertyName)!;
         owner[e.Attribute] = e.Value?.DeepClone();
     }
     static void remove(JsonObject layer, AttributePath path) {
@@ -251,6 +274,10 @@ public static class DatamodelOverridesLayers {
     }
     // entries left with nothing but a name go, and so do the types left with nothing
     static void dropEmpty(JsonObject layer) {
+        if (layer[relationsKey] is JsonObject relations) {
+            foreach (var key in relations.Where(kv => kv.Value is not JsonObject r || r.All(m => m.Key == nameKey)).Select(kv => kv.Key).ToList()) relations.Remove(key);
+            if (relations.Count == 0) layer.Remove(relationsKey);
+        }
         if (layer[nodeTypesKey] is not JsonObject types) return;
         foreach (var typeKey in types.Select(kv => kv.Key).ToList()) {
             if (types[typeKey] is not JsonObject type) {
@@ -270,7 +297,7 @@ public static class DatamodelOverridesLayers {
     }
     static JsonObject withoutResets(JsonObject layer) {
         var copy = (JsonObject)layer.DeepClone();
-        foreach (var e in Entries(layer).Where(e => e.Value == null)) remove(copy, new(e.TypeId, e.PropertyId, e.Attribute));
+        foreach (var e in Entries(layer).Where(e => e.Value == null)) remove(copy, e.Path);
         return copy;
     }
 }

@@ -61,6 +61,9 @@ public sealed class DatamodelValidator {
         try {
             draft = DatamodelJson.Deserialize(draftJson);
             draft.EnsureInitalization();
+        } catch (RelationRulesException error) {
+            foreach (var (nodeTypeId, propertyId, message) in error.Problems) result.Issues.Add(DatamodelIssue.Error("bad-relation-rules", message, nodeType: nodeTypeId, property: propertyId));
+            return result;
         } catch (Exception error) {
             result.Issues.Add(DatamodelIssue.Error("structure", error.Message));
             return result;
@@ -420,6 +423,35 @@ public sealed class DatamodelValidator {
             + "The database rebuilds its state and indexes from the log when it opens with the new model, which takes a while on a large database."));
     }
 
+    // A limit holds for new links alone, so one the links there are already break would be true of some nodes and not of others.
+    void checkRelationLimits(Datamodel active, Datamodel draft, List<DatamodelIssue> issues) {
+        foreach (var d in draft.Relations.Values) {
+            if (!active.Relations.TryGetValue(d.Id, out var a) || a.RelationType != d.RelationType) continue; // new, or said already
+            var noCycles = d.DisallowCircularReferences && !a.DisallowCircularReferences;
+            var (to, from) = (d.MaxCountTo < a.MaxCountTo ? d.MaxCountTo : int.MaxValue, d.MaxCountFrom < a.MaxCountFrom ? d.MaxCountFrom : int.MaxValue);
+            if (!noCycles && to == int.MaxValue && from == int.MaxValue) continue;
+            if (to < 1 || from < 1) {
+                issues.Add(DatamodelIssue.Error("bad-range", d.FullName() + ": a limit of less than one link leaves nothing that can be linked. ", relation: d.Id));
+                continue;
+            }
+            if (!_container.IsOpen() || _container.Store is not { } store) {
+                issues.Add(DatamodelIssue.Warning("relation-limits-unknown", "The limits of " + d.FullName() + " get tighter, but the database is closed, so its links were not counted. "
+                    + "Links that break a limit stay as they are: it holds for new ones. ", relation: d.Id));
+                continue;
+            }
+            foreach (var b in store.Datastore.GetRelationLimitBreaks(d.Id, to, from, noCycles)) {
+                var names = string.Join(", ", b.Nodes.Select(id => store.Datastore.TryGet(id, out var n, countContext) && NodeName.Of(n) is { Length: > 0 } name ? "\u201c" + name + "\u201d" : id.ToString()));
+                issues.Add(DatamodelIssue.Error("relation-limit-broken", b.Limit == nameof(RelationModel.DisallowCircularReferences)
+                    ? d.FullName() + " cannot be without cycles yet: " + (b.Count == 1 ? "1 link makes a node reach itself, from " : b.Count + " links make a node reach itself, such as from ") + names + ". Take "
+                        + (b.Count == 1 ? "it" : "them") + " away first. "
+                    : d.FullName() + " cannot have a limit of " + (d.RelationType == RelationType.ManyMany ? count(Math.Min(to, from), "link") + " for each node"
+                            : b.Limit == nameof(RelationModel.MaxCountTo) ? count(to, "target") + " for each source" : count(from, "source") + " for each target")
+                        + " yet: " + (b.Count == 1 ? "1 node has more, " : b.Count + " nodes have more, such as ") + names + ". Take links away first, or set a higher limit. ", relation: d.Id));
+            }
+        }
+        static string count(int n, string what) => n + " " + what + (n == 1 ? "" : "s");
+    }
+
     // ---- the database's overrides, and what the text index makes of the draft ----
 
     void checkOverridesAndText(string draftJson, Datamodel draft, Datamodel active, SourceWritePlan plan, DatamodelValidation result) {
@@ -463,6 +495,7 @@ public sealed class DatamodelValidator {
         var known = effectiveActive.OverrideNotices.ToHashSet();
         foreach (var notice in effectiveDraft.OverrideNotices) issues.Add(known.Contains(notice) ? DatamodelIssue.Info("override", notice) : DatamodelIssue.Warning("override", notice));
         checkIndexChanges(effectiveActive, effectiveDraft, issues);
+        checkRelationLimits(effectiveActive, effectiveDraft, issues);
         checkTextIndexing(effectiveActive, effectiveDraft, result);
         // a type told not to be text indexed that is all the same: semantic indexing needs the text, and
         // a type that does not say otherwise has it whenever the database default turns it on
@@ -522,7 +555,7 @@ public sealed class DatamodelValidator {
         foreach (var d in draft.NodeTypes.Values) {
             if (d.Id == NodeConstants.BaseNodeTypeId || !active.NodeTypes.TryGetValue(d.Id, out var a)) continue;
             foreach (var p in d.AllProperties.Values) {
-                if (p.Internal || p is RelationPropertyModel || !a.AllProperties.TryGetValue(p.Id, out var ap)) continue;
+                if (p.Internal || p is RelationPropertyModel or PasswordPropertyModel || !a.AllProperties.TryGetValue(p.Id, out var ap)) continue;
                 if (ap.PropertyType != p.PropertyType) continue; // reported as a type change
                 object? before, after;
                 try { before = a.GetDefaultValue(ap); after = d.GetDefaultValue(p); } catch { continue; }
@@ -609,7 +642,7 @@ public sealed class DatamodelValidator {
                     // keeps the types the running application has. The mapper is verified for real when
                     // the application is rebuilt and the database opens.
                     var mirrored = mirrorSource(source, files, draft, tempRoot, rootFolder);
-                    var probe = new Datamodel();
+                    var probe = new Datamodel { IsPartial = true };
                     loadMirror(probe, mirrored, rootFolder);
                     probe.EnsureInitalization();
                     foreach (var t in probe.NodeTypes.Values.Where(t => t.Id != NodeConstants.BaseNodeTypeId)) probed[t.Id] = t;
