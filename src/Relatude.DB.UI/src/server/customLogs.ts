@@ -283,11 +283,11 @@ export interface CustomLogLoadError {
   message: string;
 }
 
-/** What THIS SERVER holds for one log, beside where SHARED has it. */
+/** What was changed here of one log, beside where the project has it. */
 export interface CustomLogDataEntry {
   key: string;
   name: string | null;
-  /** added: only THIS SERVER has it; changed: THIS SERVER's replaces SHARED's; removed: THIS SERVER takes SHARED's away; same: says what SHARED says */
+  /** added: it is only here; changed: this one replaces the project's; removed: the project's is removed here; same: says what the project says */
   change: "added" | "changed" | "removed" | "same";
   dataFile: string;
   settingsFile: string | null;
@@ -298,13 +298,13 @@ export interface CustomLogsInfo {
   state: string;
   /** The IO provider the log folder is in, for downloading a log's files as they are. */
   ioId: string | null;
-  /** SHARED: where the definitions every installation has are kept, Relatude.Settings/[short name]/logs; null when there is none. */
+  /** where the project's definitions are kept, Relatude.Settings/[short name]/logs; null when there is none. */
   settingsFolder: string | null;
-  /** THIS SERVER: where a definition saved here is written, the overrides/logs folder in the database's data folder. */
+  /** where a definition saved here is written, the overrides/logs folder in the database's data folder. */
   dataFolder: string;
   /** the folder each log's definition in force comes from, by key */
   sources: Record<string, "settings" | "data">;
-  /** what THIS SERVER holds: logs added, changed or taken away on this installation */
+  /** what was changed here: logs added, changed or removed on this installation */
   dataEntries: CustomLogDataEntry[];
   /** the application runs in the Development environment, where Relatude.Settings is usually the one in source control */
   development: boolean;
@@ -1025,13 +1025,13 @@ export function recordingCode(d: { key: string; properties: { key: string; dataT
   ].join("\n");
 }
 
-// ---- what THIS SERVER holds, and moving it into SHARED ----
+// ---- what was changed here, and saving it to the project ----
 
-/** Moves what THIS SERVER holds for these logs into SHARED. Nothing that runs changes. */
+/** Saves what was changed here of these logs to the project. Nothing that runs changes. */
 export function moveCustomLogData(storeId: string, keys: string[]): Promise<{ moved: number; dataEntries: CustomLogDataEntry[] }> {
   return send<{ moved: number; dataEntries: CustomLogDataEntry[] }>("customLogs.dataMove", { storeId, keys });
 }
-/** Drops what THIS SERVER holds for these logs: back to SHARED, back from being taken away, or gone. */
+/** Undoes what was changed here of these logs: back to the project's, back from being removed, or gone. */
 export function discardCustomLogData(storeId: string, keys: string[]): Promise<{ discarded: string[]; dataEntries: CustomLogDataEntry[] }> {
   return send<{ discarded: string[]; dataEntries: CustomLogDataEntry[] }>("customLogs.dataDiscard", { storeId, keys });
 }

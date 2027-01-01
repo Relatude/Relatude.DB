@@ -57,7 +57,7 @@ sealed partial class UISettings {
                     first.Path,
                     SectionId = first.Section.Id,
                     GroupId = first.Group.Id,
-                    // a database the file has and this server does not - removed on this server - has no page to open
+                    // a database the file has and this server does not - removed here - has no page to open
                     CanOpen = g.Key is not Guid storeOf || _server.Containers.ContainsKey(storeOf),
                 };
             }).ToArray(),
@@ -72,9 +72,9 @@ sealed partial class UISettings {
         if (decidedBy != null) return "the value in force comes from " + decidedBy;
         var overrides = _server.OverridesFile;
         if (overrides == null || overrides.Unavailable != null) return null;
-        if (overrides.ValueEntryFor(path) != null) return "the value in force comes from this server's overrides";
+        if (overrides.ValueEntryFor(path) != null) return "the value in force was changed here";
         if (overrides.Entries.Any(e => e.Kind == SettingsPatch.EntryKind.Removed && SettingsPatch.IsAtOrBelow(path, e.Path))) {
-            return "its " + (found.Group.List?.ItemName ?? "element") + " is removed on this server";
+            return "its " + (found.Group.List?.ItemName ?? "element") + " is removed here";
         }
         return null;
     }

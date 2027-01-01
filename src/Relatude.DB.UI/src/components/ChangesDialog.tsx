@@ -9,6 +9,7 @@ import {
   IconChevronsDown,
   IconChevronsUp,
   IconDatabase,
+  IconDots,
   IconDownload,
   IconFileAnalytics,
   IconFileCode,
@@ -29,6 +30,8 @@ import {
   type ChangesDialogState,
 } from "../changes";
 import {
+  chosenAtStart,
+  chosenTogether,
   datamodelPathOf,
   discardEntries,
   downloadOverridesExport,
@@ -43,7 +46,6 @@ import {
 import { count, DataValue, deployedCopyWarning } from "./DataDialog";
 import { DialogTools } from "./DialogTools";
 import { Loading } from "./Loading";
-import { ShareDialogTitle } from "./ShareButton";
 import { RemovedTag } from "./SourceTag";
 import { DiffView } from "./VersionCompare";
 
@@ -80,7 +82,7 @@ interface Leaf {
   entry: ExportEntry;
   group: ExportGroup;
   can: Can;
-  /** the label as the tree shows it: a datamodel override under its type without the type's name */
+  /** the label as the tree shows it: a model change under its type without the type's name */
   label: string;
 }
 
@@ -95,7 +97,7 @@ interface Branch {
   leaves: Leaf[];
   /** every entry below it, in the order they are listed */
   all: Leaf[];
-  /** said once on the branch, for what every entry below it shares: "Not moved into SHARED: ..." */
+  /** said once on the branch, for what every entry below it shares: "Not saved to the project: ..." */
   notes: string[];
 }
 
@@ -107,12 +109,13 @@ const minSize = { w: 560, h: 380 };
 const openAllUpTo = 40;
 
 /**
- * Everything THIS SERVER holds that SHARED does not, as one tree: the server and each database, under
- * them each kind (settings, a custom set, datamodel overrides, logs, GraphQL endpoints, runtime types),
- * under those a settings section or a type where the entries have one, and the entries. What is chosen
- * can be downloaded - a zip of the application's files with it moved in, nothing here changed - moved
- * into SHARED, or discarded, each with the command of the entry's kind and the questions that kind's
- * page always asked. The dialog can be made larger by any edge or corner, and keeps its size.
+ * Everything changed in the admin UI on this installation, as one tree: the server and each database, under
+ * them each kind (settings, a custom set, model changes, logs, GraphQL endpoints, runtime types), under those
+ * a settings section or a type where the entries have one, and the entries. What is chosen can be saved to
+ * the project, downloaded for it - a zip of the project's files with it put in, nothing here changed - or
+ * undone. Which of the two first is the main button follows where the application runs: on a developer's
+ * computer the project's files are at hand, and on a deployed one the next deployment replaces them. The
+ * dialog can be made larger by any edge or corner, and keeps its size.
  */
 function ChangesDialog({ request }: { request: ChangesDialogState }) {
   const [list, setList] = useState<ExportList | null>(null);
@@ -166,10 +169,10 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
         if (small || b.level <= 2) nextOpen.add(b.key);
       });
       setFocusKey(tree[0]?.key ?? null);
-      if (request.focus && request.focusTitle && leaves.length > 0) setMessage(`Nothing of ${request.focusTitle} is held on THIS SERVER: it all comes from SHARED.`);
+      if (request.focus && request.focusTitle && leaves.length > 0) setMessage(`${request.focusTitle}: nothing is changed here, it all comes from the project.`);
     }
     setOpen(nextOpen);
-    if (request.intent === "download") setSelected(new Set(leaves.filter((l) => l.can.download && !l.entry.secret).map((l) => l.entry.id)));
+    setSelected(new Set(chosenAtStart(leaves, list.development, !!request.focus).map((l) => l.entry.id)));
     focusPending.current = true;
   }, [list, leaves, tree, request]);
 
@@ -183,7 +186,7 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
 
   const rows = useMemo(() => visibleRows(tree, open), [tree, open]);
 
-  // a row that went - moved, discarded, closed away under its branch - hands the keyboard to the nearest one shown
+  // a row that went - saved to the project, undone, closed away under its branch - hands the keyboard to the nearest one shown
   useEffect(() => {
     // none yet: the first look at the list sets it, in the same pass
     if (!focusKey || rows.length === 0 || rows.some((r) => r.key === focusKey)) return;
@@ -217,7 +220,6 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
 
   const chosen = leaves.filter((l) => selected.has(l.entry.id) && pickable(l));
   const allPickable = leaves.filter(pickable);
-  const allChosen = allPickable.length > 0 && allPickable.every((l) => selected.has(l.entry.id));
 
   function choose(ids: string[], on: boolean): void {
     setSelected((prev) => {
@@ -237,18 +239,22 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
       return next;
     });
   }
-  const stateOf = (b: Branch): "all" | "some" | "none" => {
-    const ids = b.all.filter(pickable).map((l) => l.entry.id);
-    const n = ids.filter((id) => selected.has(id)).length;
-    return n === 0 ? "none" : n === ids.length ? "all" : "some";
+  const stateOf = (items: Leaf[]): "all" | "some" | "none" => {
+    const n = items.filter((l) => selected.has(l.entry.id)).length;
+    return n === 0 ? "none" : n === items.length ? "all" : "some";
+  };
+  // a tick chooses what belongs together; where that is chosen already it lets go of everything
+  const toggleAll = (items: Leaf[]) => {
+    const together = chosenTogether(items);
+    const on = !together.every((l) => selected.has(l.entry.id));
+    choose((on ? together : items).map((l) => l.entry.id), on);
   };
   const toggleRow = (row: Row) => {
     if (busy) return;
     if (row.kind === "leaf") {
       if (pickable(row)) choose([row.entry.id], !selected.has(row.entry.id));
     } else {
-      const ids = row.all.filter(pickable).map((l) => l.entry.id);
-      if (ids.length > 0) choose(ids, stateOf(row) !== "all");
+      toggleAll(row.all.filter(pickable));
     }
   };
 
@@ -337,7 +343,7 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
       await downloadOverridesExport(forDownload.map((l) => l.entry.id));
       const secrets = forDownload.filter((l) => l.entry.secret).length;
       setMessage(
-        `${count(forDownload.length, "change")} downloaded. Unzip over the project, review the diff and deploy.` +
+        `${count(forDownload.length, "change")} downloaded. Unzip over the project's folder, look at the diff and deploy.` +
           (secrets > 0 ? ` ${count(secrets, "of them is a secret", "of them are secrets")}: keep ${secrets === 1 ? "it" : "them"} out of source control.` : ""),
       );
     } catch (e) {
@@ -347,58 +353,69 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
     }
   }
 
-  async function move(): Promise<void> {
+  async function saveToProject(): Promise<void> {
     if (!list || forMove.length === 0) return;
     const parts = partsOf(forMove);
+    const n = count(forMove.length, "change");
     const secrets = forMove.filter((l) => l.entry.secret).length;
-    const rewrites = parts.some((p) => p.group.kind === "settings" || p.group.kind === "custom" || p.group.kind === "datamodel");
+    const commented = parts.filter((p) => p.group.comments).map((p) => p.group.into);
     const definitions = parts.some((p) => p.group.kind === "logs" || p.group.kind === "graphql");
     const { ok } = await showConfirm(
-      `Move ${count(forMove.length, "change")} into SHARED?`,
+      list.development ? "Save to the project?" : "Write into this installation's project files?",
       [
-        `${forMove.length === 1 ? "It is" : "They are"} written into SHARED - part of the application, which every installation has - and taken off THIS SERVER. Nothing that is running changes: the same values then come from SHARED, so no database is reopened.`,
-        rewrites ? "A settings file or datamodel.json moved into is rewritten as a whole, so comments in it are not kept." : "",
-        definitions ? "A log or endpoint taken away here has its SHARED file deleted." : "",
+        list.development
+          ? `${n} ${forMove.length === 1 ? "is" : "are"} written to the project's files, so every installation gets ${forMove.length === 1 ? "it" : "them"} at its next deployment. Nothing changes here now. Commit the files.`
+          : deployedCopyWarning(list.environment) + " Download for the project instead, unless this application is edited where it runs.",
+        commented.length > 0 ? `The comments in ${Array.from(new Set(commented)).join(" and ")} are not kept, as the whole file is written again.` : "",
+        definitions ? "A log or endpoint removed here has its file in the project deleted." : "",
         secrets > 0
-          ? `${count(secrets, "of them is a secret", "of them are secrets")}, which SHARED then holds in plain text. Keep that file out of source control, or leave secrets to the configuration section.`
+          ? `${count(secrets, "of them is a secret", "of them are secrets")}, which the project's file then holds as plain text. Keep that file out of source control, or put ${secrets === 1 ? "the secret" : "the secrets"} in user secrets or the environment.`
           : "",
-        list.development ? `Commit what was moved to take it to the other installations.` : deployedCopyWarning(list.environment, "Relatude.Settings", true),
       ]
         .filter(Boolean)
         .join(" "),
-      { confirmLabel: "Move", danger: !list.development, details: parts.map((p) => `${p.what}: ${count(p.leaves.length, p.noun)} into ${p.group.into ?? "SHARED"}`) },
-    );
-    if (!ok) return;
-    await run(parts, "moved into SHARED", (p) => moveEntries(p.group, p.leaves.map((l) => l.entry.id)), "Could not move");
-  }
-
-  async function discard(): Promise<void> {
-    if (!list || forDiscard.length === 0) return;
-    const parts = partsOf(forDiscard);
-    const { ok } = await showConfirm(
-      `Discard ${count(forDiscard.length, "change")} on THIS SERVER?`,
-      "Each goes back to what SHARED says, and what was saved here is lost.",
-      { confirmLabel: "Discard", danger: true, details: parts.map(discardSaid) },
+      {
+        confirmLabel: list.development ? "Save to project" : "Write",
+        danger: !list.development,
+        details: parts.map((p) => `${p.what}: ${count(p.leaves.length, p.noun)} to ${p.group.into ?? "the project"}`),
+      },
     );
     if (!ok) return;
     await run(
       parts,
-      "discarded",
+      (done) => `${count(done, "change")} saved to the project.` + (list.development ? " Commit the files." : ""),
+      (p) => moveEntries(p.group, p.leaves.map((l) => l.entry.id)),
+      "Could not save",
+    );
+  }
+
+  async function undo(): Promise<void> {
+    if (!list || forDiscard.length === 0) return;
+    const parts = partsOf(forDiscard);
+    const { ok } = await showConfirm(
+      `Undo ${count(forDiscard.length, "change")}?`,
+      `${forDiscard.length === 1 ? "It goes" : "They go"} back to what the project says. What was saved here is lost.`,
+      { confirmLabel: "Undo", danger: true, details: parts.map(undoSaid) },
+    );
+    if (!ok) return;
+    const inDraft = parts.some((p) => p.group.kind === "datamodel");
+    await run(
+      parts,
+      (done) => `${count(done, "change")} undone.` + (inDraft ? " Model changes were undone in the draft: activate it for that to apply." : ""),
       async (p) => {
         if (p.group.kind !== "datamodel") return discardEntries(p.group, p.leaves.map((l) => l.entry.id));
         const editor = datamodelEditorOf(p.group.storeId);
         if (!editor) throw new Error("The data model editor of " + (p.group.database ?? "the database") + " is no longer open.");
         return { done: await editor.discard(p.leaves.map((l) => datamodelPathOf(l.entry.id))), rejected: [] };
       },
-      "Could not discard",
+      "Could not undo",
     );
   }
 
-  async function run(parts: Part[], said: string, act: (p: Part) => Promise<ChangeOutcome>, failed: string): Promise<void> {
+  async function run(parts: Part[], said: (done: number) => string, act: (p: Part) => Promise<ChangeOutcome>, failed: string): Promise<void> {
     setBusy(true);
     let done = 0;
     const problems: string[] = [];
-    const inDraft = parts.some((p) => p.group.kind === "datamodel") && said === "discarded";
     try {
       for (const p of parts) {
         try {
@@ -410,10 +427,7 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
         }
       }
       if (done > 0) setSelected((prev) => new Set(Array.from(prev).filter((id) => !parts.some((p) => p.leaves.some((l) => l.entry.id === id)))));
-      await settle(
-        `${count(done, "change")} ${said}.` + (inDraft && done > 0 ? " Datamodel overrides were discarded in the draft: activate it to apply the change." : ""),
-        problems,
-      );
+      await settle(done > 0 ? said(done) : "Nothing was changed.", problems);
     } finally {
       setBusy(false);
     }
@@ -476,8 +490,9 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
   const editorWarnings = list
     ? Array.from(new Set(list.groups.filter((g) => g.kind === "datamodel").map((g) => datamodelEditorOf(g.storeId)?.warning).filter((w): w is string => !!w)))
     : [];
-  const warnings = [...(list?.problems ?? []), ...(list && !list.development ? [deployedCopyWarning(list.environment, "Relatude.Settings", true)] : []), ...editorWarnings];
-  const primary = request.intent === "download" ? "download" : "move";
+  const warnings = [...(list?.problems ?? []), ...editorWarnings];
+  const development = list?.development ?? true;
+  const [moreOpen, setMoreOpen] = useState(false);
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -487,30 +502,29 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
         style={size ? { width: size.w, height: size.h } : undefined}
         role="dialog"
         aria-modal="true"
-        aria-label="Changes on this server"
+        aria-label="Changed here"
         onKeyDown={(e) => {
           if (e.key === "Escape" && !busy) {
             e.preventDefault();
-            close();
+            if (moreOpen) setMoreOpen(false);
+            else close();
           }
         }}
+        onPointerDown={(e) => moreOpen && !(e.target as HTMLElement).closest(".changes-more") && setMoreOpen(false)}
       >
         <h3>
-          <ShareDialogTitle what={request.focusTitle ?? list?.server ?? "this server"} lead="Changes on this server" icon={<IconFileImport size={17} stroke={1.8} className="share-button-icon" />}>
-            <DialogTools onClose={close} />
-          </ShareDialogTitle>
+          <IconFileImport size={17} stroke={1.8} className="share-button-icon" />
+          <span className="share-dialog-title">
+            Changed here {(request.focusTitle ?? list?.server) && <span className="muted">· {request.focusTitle ?? list?.server}</span>}
+          </span>
+          <DialogTools onClose={close} />
         </h3>
         {error && <div className="dialog-body dialog-title-error">{error}</div>}
         {!error && !list && <Loading label="Reading what was changed here…" />}
         {list && (
           <>
             <div className="changes-top">
-              <div className="dialog-body overrides-intro">
-                What was changed in the admin UI on this installation is kept on THIS SERVER, apart from SHARED - <code>Relatude.Settings</code> and{" "}
-                <code>relatude.db.json</code>, part of the application, in source control and deployed with it. Choose entries, then <b>move</b> them into SHARED to make
-                them part of the application, <b>download</b> the application's files with them moved in to put into the project by hand (nothing here changes), or{" "}
-                <b>discard</b> them to go back to what SHARED says.
-              </div>
+              <div className="dialog-body overrides-intro">Saved on this installation only. They stay when a new version is deployed.</div>
               {warnings.map((w, i) => (
                 <div className="dm-notice warn" key={i}>
                   <IconAlertTriangle size={15} stroke={1.8} />
@@ -519,12 +533,12 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
               ))}
             </div>
             {leaves.length === 0 ? (
-              <div className="overrides-empty">Nothing was changed in the admin UI on this installation: everything comes from the application's own files.</div>
+              <div className="overrides-empty">Nothing is changed here. Everything comes from the project's files.</div>
             ) : (
               <>
                 <div className="overrides-toolbar changes-toolbar">
                   <label className="settings-check">
-                    <input type="checkbox" checked={allChosen} disabled={busy || allPickable.length === 0} onChange={(e) => choose(allPickable.map((l) => l.entry.id), e.target.checked)} />
+                    <TickBox state={stateOf(allPickable)} disabled={busy || allPickable.length === 0} onToggle={() => toggleAll(allPickable)} />
                     Select all
                   </label>
                   <span className="muted">
@@ -543,14 +557,14 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
                     <IconChevronsUp size={14} stroke={1.8} /> Collapse all
                   </button>
                 </div>
-                <div className="changes-tree" role="tree" aria-multiselectable="true" aria-label="What THIS SERVER holds" ref={treeRef} onKeyDown={onTreeKey}>
+                <div className="changes-tree" role="tree" aria-multiselectable="true" aria-label="What was changed here" ref={treeRef} onKeyDown={onTreeKey}>
                   {rows.map((row) =>
                     row.kind === "branch" ? (
                       <BranchRow
                         key={row.key}
                         branch={row}
                         isOpen={open.has(row.key)}
-                        state={stateOf(row)}
+                        state={stateOf(row.all.filter(pickable))}
                         chosenCount={row.all.filter((l) => selected.has(l.entry.id) && pickable(l)).length}
                         focused={row.key === focusKey}
                         busy={busy}
@@ -581,25 +595,43 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
         {message && <div className="dialog-body muted changes-message">{message}</div>}
         <div className="dialog-row">
           <div className="header-spacer" />
-          <button className="action-button danger" disabled={busy || !list || forDiscard.length === 0} title="Back to what SHARED says, on THIS SERVER" onClick={() => void discard()}>
-            <IconArrowBackUp size={14} stroke={1.8} /> Discard{forDiscard.length > 0 ? " " + forDiscard.length : ""}
+          <button className="action-button danger" disabled={busy || !list || forDiscard.length === 0} title="Back to what the project says" onClick={() => void undo()}>
+            <IconArrowBackUp size={14} stroke={1.8} /> Undo{forDiscard.length > 0 ? " " + forDiscard.length : ""}
           </button>
+          {!development && (
+            <span className="changes-more">
+              <button className="action-button" disabled={busy || forMove.length === 0} title="More" aria-label="More" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+                <IconDots size={15} stroke={1.8} />
+              </button>
+              {moreOpen && (
+                <div className="db-menu" role="menu">
+                  <button
+                    className="db-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      void saveToProject();
+                    }}
+                  >
+                    <IconFileImport size={15} stroke={1.8} /> Write into this installation's project files…
+                  </button>
+                </div>
+              )}
+            </span>
+          )}
           <button
-            className={"action-button" + (primary === "download" ? " dialog-confirm primary" : "")}
+            className={"action-button" + (development ? "" : " dialog-confirm primary")}
             disabled={busy || !list || forDownload.length === 0}
-            title="A zip of the application's files with the changes chosen moved in, to put into the project by hand. Nothing here changes."
+            title="A zip of the project's files with the chosen changes in them. Nothing here changes."
             onClick={() => void download()}
           >
-            <IconDownload size={14} stroke={1.8} /> Download{forDownload.length > 0 ? " " + forDownload.length : ""}
+            <IconDownload size={14} stroke={1.8} /> Download{forDownload.length > 0 ? " " + forDownload.length : ""} for the project
           </button>
-          <button
-            className={"action-button" + (primary === "move" ? " dialog-confirm primary" : "")}
-            disabled={busy || !list || forMove.length === 0}
-            title="Into SHARED, part of the application; taken off THIS SERVER"
-            onClick={() => void move()}
-          >
-            <IconFileImport size={14} stroke={1.8} /> Move{forMove.length > 0 ? " " + forMove.length : ""} into shared
-          </button>
+          {development && (
+            <button className="action-button dialog-confirm primary" disabled={busy || !list || forMove.length === 0} title="Into the project's files, to commit" onClick={() => void saveToProject()}>
+              <IconFileImport size={14} stroke={1.8} /> Save{forMove.length > 0 ? " " + forMove.length : ""} to project
+            </button>
+          )}
           <button className="action-button" onClick={close} disabled={busy}>
             Close
           </button>
@@ -613,6 +645,15 @@ function ChangesDialog({ request }: { request: ChangesDialogState }) {
 }
 
 // ---- rows ----
+
+/** A check box for several: a dash where only some of them are chosen. */
+function TickBox({ state, onToggle, ...rest }: { state: "all" | "some" | "none"; onToggle: () => void; disabled?: boolean; tabIndex?: number; "aria-label"?: string }) {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = state === "some";
+  }, [state]);
+  return <input ref={box} type="checkbox" checked={state === "all"} onChange={onToggle} {...rest} />;
+}
 
 function BranchRow({
   branch,
@@ -637,10 +678,6 @@ function BranchRow({
   onToggleOpen: () => void;
   onToggle: () => void;
 }) {
-  const box = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (box.current) box.current.indeterminate = state === "some";
-  }, [state]);
   const Icon = branch.icon;
   const total = branch.all.length;
   return (
@@ -664,13 +701,11 @@ function BranchRow({
       <span className="changes-chevron" aria-hidden="true">
         <IconChevronRight size={14} stroke={2} />
       </span>
-      <input
-        ref={box}
-        type="checkbox"
+      <TickBox
+        state={state}
         tabIndex={-1}
-        checked={state === "all"}
         disabled={busy || branch.all.every((l) => !(l.can.download || l.can.move || l.can.discard))}
-        onChange={onToggle}
+        onToggle={onToggle}
         aria-label={"Choose everything in " + branch.label}
       />
       <span className="changes-branch-text">
@@ -690,11 +725,13 @@ function BranchRow({
   );
 }
 
+const notDone = { download: "Not downloaded", move: "Not saved to the project", discard: "Not undone" };
+
 const changeWords: Record<ExportEntry["change"], string | null> = {
   changed: null,
   added: "added here",
   removed: null,
-  same: "same as shared",
+  same: "the project says the same",
   file: "file",
 };
 
@@ -742,8 +779,13 @@ function LeafRow({
         <div className="overrides-entry-label">
           <span>{leaf.label}</span>
           {changeWords[entry.change] && <span className={"setting-badge " + (entry.change === "same" ? "faint" : "overrides")}>{changeWords[entry.change]}</span>}
-          {entry.change === "removed" && <RemovedTag small title="THIS SERVER takes this away on this installation" />}
+          {entry.change === "removed" && <RemovedTag small />}
           {entry.secret && <span className="setting-badge faint">secret</span>}
+          {entry.staysHere && !entry.secret && (
+            <span className="setting-badge faint" title="It fits this installation, so it is not chosen along with the rest. Tick it to take it along.">
+              usually stays here
+            </span>
+          )}
         </div>
         {entry.where && entry.where !== entry.section && <div className="overrides-entry-where">{entry.where}</div>}
         <div className="overrides-entry-values changes-detail">
@@ -763,7 +805,7 @@ function LeafRow({
           blocked.map(([action, why]) => (
             <div className="overrides-entry-note" key={action}>
               <span>
-                Not {action === "download" ? "downloaded" : action === "move" ? "moved" : "discarded"}: {why}
+                {notDone[action as keyof typeof notDone]}: {why}
               </span>
             </div>
           ))}
@@ -782,7 +824,7 @@ function Change({ entry }: { entry: ExportEntry }) {
     return (
       <>
         {entry.change !== "file" && <DataValue side="settings">{entry.before ?? "not set"}</DataValue>}
-        <DataValue side="data">{entry.change === "removed" && entry.after == null ? "taken away" : (entry.after ?? "not set")}</DataValue>
+        <DataValue side="data">{entry.change === "removed" && entry.after == null ? "removed" : (entry.after ?? "not set")}</DataValue>
       </>
     );
   }
@@ -829,15 +871,15 @@ function buildTree(list: ExportList): Branch[] {
     let scope = scopes.get(scopeKey);
     if (!scope) {
       scope = group.storeId
-        ? branch(scopeKey, 1, group.database ?? group.storeId, IconDatabase, "What THIS SERVER holds for the database " + (group.database ?? group.storeId))
-        : branch(scopeKey, 1, "Server", IconServer, "What THIS SERVER holds for the server itself");
+        ? branch(scopeKey, 1, group.database ?? group.storeId, IconDatabase, "What was changed here in the database " + (group.database ?? group.storeId))
+        : branch(scopeKey, 1, "Server", IconServer, "What was changed here for the server itself");
       scopes.set(scopeKey, scope);
     }
     const areaKey = join(scopeKey, "a:" + group.kind + ":" + (group.key ?? ""));
     let area = scope.children.find((b) => b.key === areaKey);
     if (!area) {
       const icon = group.kind === "settings" && !group.storeId ? IconAdjustments : kindIcons[group.kind];
-      area = branch(areaKey, 2, group.area, icon, group.from ? `Kept on THIS SERVER in ${group.from}` + (group.into ? `; moved into ${group.into}` : "") : undefined);
+      area = branch(areaKey, 2, group.area, icon, group.from ? `Kept here in ${group.from}` + (group.into ? `, saved to the project in ${group.into}` : "") : undefined);
       scope.children.push(area);
     }
     const editor = group.kind === "datamodel" ? datamodelEditorOf(group.storeId) : null;
@@ -850,7 +892,7 @@ function buildTree(list: ExportList): Branch[] {
       const discardWhy =
         entry.discardBlocked ??
         (group.kind === "datamodel" && !editor
-          ? `discarding changes the draft of the model, which the Datamodel page of ${group.database ?? "the database"} holds: open this dialog from its Move to shared button there.`
+          ? `that changes the draft of the model, so open the Datamodel page of ${group.database ?? "the database"} and press Changed here.`
           : null);
       holder.leaves.push({
         kind: "leaf",
@@ -885,7 +927,7 @@ function buildTree(list: ExportList): Branch[] {
         const reasons = new Set(area.all.map((l) => l.can.why[action] ?? null));
         const [only] = reasons;
         if (reasons.size === 1 && only) {
-          area.notes.push(`Not ${action === "download" ? "downloaded" : action === "move" ? "moved into SHARED" : "discarded"}: ${only}`);
+          area.notes.push(`${notDone[action]}: ${only}`);
           for (const l of area.all) l.can.why = { ...l.can.why, [action]: null };
         }
       }
@@ -894,7 +936,7 @@ function buildTree(list: ExportList): Branch[] {
   return tree;
 }
 
-// a datamodel override under its type's branch, without the type's name in front
+// a model change under its type's branch, without the type's name in front
 function labelOf(entry: ExportEntry, group: ExportGroup): string {
   if (group.kind !== "datamodel" || !entry.section) return entry.label;
   const short = entry.section.slice(entry.section.lastIndexOf(".") + 1);
@@ -964,34 +1006,34 @@ function partsOf(leaves: Leaf[]): Part[] {
 const nouns: Record<ExportKind, string> = {
   settings: "setting",
   custom: "setting",
-  datamodel: "override",
+  datamodel: "model change",
   logs: "log definition",
   graphql: "endpoint definition",
   types: "runtime type",
 };
 
-// what discarding does, kind by kind: what the dialogs of each page said
-function discardSaid(p: Part): string {
+// what undoing does, kind by kind
+function undoSaid(p: Part): string {
   const n = count(p.leaves.length, p.noun);
   const added = p.leaves.filter((l) => l.entry.change === "added").length;
   const removed = p.leaves.filter((l) => l.entry.change === "removed").length;
   switch (p.group.kind) {
     case "settings":
     case "custom":
-      return `${p.what}: ${n} back to what ${p.group.into ?? "SHARED"} says. A setting that only applies when a database opens takes effect at its next open.`;
+      return `${p.what}: ${n}. A setting that only applies when a database opens takes effect at its next open.`;
     case "datamodel":
-      return `${p.what}: ${n} back to the SHARED override, or to what the source says where SHARED has none. This changes the draft: activate it to apply the change.`;
+      return `${p.what}: ${n}. This changes the draft: activate it for that to apply.`;
     case "logs":
       return (
-        `${p.what}: ${n} back to SHARED; entries are moved as a change of definition would move them.` +
-        (added > 0 ? ` ${count(added, "log is", "logs are")} only on THIS SERVER and ${added === 1 ? "goes" : "go"}: what ${added === 1 ? "it" : "they"} recorded is kept.` : "") +
-        (removed > 0 ? ` ${count(removed, "log")} taken away here ${removed === 1 ? "comes" : "come"} back.` : "")
+        `${p.what}: ${n}. Entries are moved as a change of definition would move them.` +
+        (added > 0 ? ` ${count(added, "log is", "logs are")} only here and ${added === 1 ? "goes" : "go"}: what ${added === 1 ? "it" : "they"} recorded is kept.` : "") +
+        (removed > 0 ? ` ${count(removed, "log")} removed here ${removed === 1 ? "comes" : "come"} back.` : "")
       );
     case "graphql":
       return (
-        `${p.what}: ${n} back to SHARED.` +
-        (added > 0 ? ` ${count(added, "endpoint is", "endpoints are")} only on THIS SERVER and ${added === 1 ? "is" : "are"} no longer served.` : "") +
-        (removed > 0 ? ` ${count(removed, "endpoint")} taken away here ${removed === 1 ? "is" : "are"} served again.` : "")
+        `${p.what}: ${n}.` +
+        (added > 0 ? ` ${count(added, "endpoint is", "endpoints are")} only here and ${added === 1 ? "is" : "are"} no longer served.` : "") +
+        (removed > 0 ? ` ${count(removed, "endpoint")} removed here ${removed === 1 ? "is" : "are"} served again.` : "")
       );
     case "types":
       return `${p.what}: ${n}`;

@@ -10,8 +10,7 @@ type Form = "user-secrets" | "environment";
 /**
  * The warning at the top of both settings pages, and of the Relatude Services account page, while
  * relatude.db.json holds secrets - API keys, the master password, storage connection strings, signing
- * keys. That file is SHARED: part of the
- * application, usually committed to source control and deployed with it, so a secret in it is readable
+ * keys. That file is the project's: usually committed to source control and deployed with it, so a secret in it is readable
  * by whoever can read the repository.
  *
  * It lists this page's secrets, each a link to its field on the settings page of `scope`, and names the
@@ -64,7 +63,7 @@ export function SecretsWarning({
               : `${file} holds secrets of other pages`}
         </div>
         <p>
-          That file is SHARED: part of the application, usually committed to source control and deployed with it, so whoever can read the repository can
+          That file is the project's: usually committed to source control and deployed with it, so whoever can read the repository can
           read {count === 1 ? "it" : "them"}.{" "}
           {configSection
             ? `Keep secrets in configuration instead — user secrets on a developer's machine, environment variables or a vault on a server — under the ${configSection} section, and delete them from the file.`

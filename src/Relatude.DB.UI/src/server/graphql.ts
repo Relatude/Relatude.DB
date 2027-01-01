@@ -99,7 +99,7 @@ export interface EndpointSummary {
   name: string;
   /** the file in force, for people: Relatude.Settings/graphql/x.json or Relatude.Data/overrides/graphql/x.json */
   file: string;
-  /** the folder it is in: SHARED (part of the application) or THIS SERVER (this installation's) */
+  /** the folder it is in: the project's, or this installation's */
   source: "settings" | "data";
   url: string | null;
   enabled: boolean;
@@ -149,17 +149,17 @@ export interface EndpointsInfo {
   catalog: { types: CatalogType[] } | null;
   /** the urls every endpoint on the server answers on, every database's: a new endpoint is given one not among them */
   usedUrls?: string[];
-  /** SHARED: Relatude.Settings/[short name]/graphql; null when the database has no storage for endpoints */
+  /** the project's: Relatude.Settings/[short name]/graphql; null when the database has no storage for endpoints */
   settingsFolder: string | null;
-  /** THIS SERVER: where a definition saved here is written */
+  /** where a definition saved here is written */
   dataFolder: string | null;
-  /** what THIS SERVER holds: endpoints added, changed or taken away on this installation */
+  /** what was changed here: endpoints added, changed or removed on this installation */
   dataEntries: EndpointDataEntry[];
   development: boolean;
   environment: string;
 }
 
-/** What THIS SERVER holds for one endpoint, beside where SHARED has it. */
+/** What was changed here of one endpoint, beside where the project has it. */
 export interface EndpointDataEntry {
   id: string;
   name: string;
@@ -229,11 +229,11 @@ export function saveEndpoint(storeId: string, definition: EndpointDefinition): P
   return send<{ id: string; file: string; source: "settings" | "data" }>("graphql.save", { storeId, definition });
 }
 
-/** Moves what THIS SERVER holds for these endpoints into SHARED. Nothing that is served changes. */
+/** Saves what was changed here of these endpoints to the project. Nothing that is served changes. */
 export function moveEndpointData(storeId: string, ids: string[]): Promise<{ moved: number; dataEntries: EndpointDataEntry[] }> {
   return send<{ moved: number; dataEntries: EndpointDataEntry[] }>("graphql.dataMove", { storeId, ids });
 }
-/** Drops what THIS SERVER holds for these endpoints: back to SHARED, or gone. */
+/** Undoes what was changed here of these endpoints: back to the project's, or gone. */
 export function discardEndpointData(storeId: string, ids: string[]): Promise<{ discarded: number; dataEntries: EndpointDataEntry[] }> {
   return send<{ discarded: number; dataEntries: EndpointDataEntry[] }>("graphql.dataDiscard", { storeId, ids });
 }

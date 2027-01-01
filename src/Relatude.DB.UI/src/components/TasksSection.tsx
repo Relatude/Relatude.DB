@@ -557,7 +557,7 @@ function Row({
  * How eagerly background work is started. It is one knob over several - how long a round of the queue
  * starts batches, how long it pauses between rounds, how busy the database has to be before a round steps
  * aside - which is why it is a percentage and not a number of anything. It is a setting of the database
- * (Maintenance › Background tasks › Speed), saved on THIS SERVER as the slider is let go.
+ * (Maintenance › Background tasks › Speed), saved here as the slider is let go.
  */
 function Throttle({
   value,
@@ -574,7 +574,7 @@ function Throttle({
   const shown = value ?? 90;
   const title = lockedBy
     ? `Set by ${lockedBy}, so it cannot be changed here.`
-    : "How eagerly background work is started: longer rounds, shorter pauses between them, and carrying on while the database is busier. A batch that has started always runs to the end. Saved on THIS SERVER as a setting of the database (Maintenance › Background tasks › Speed).";
+    : "How eagerly background work is started: longer rounds, shorter pauses between them, and carrying on while the database is busier. A batch that has started always runs to the end. Saved on this installation as a setting of the database (Maintenance › Background tasks › Speed).";
   return (
     <div className="tasks-throttle" title={title}>
       <span className="tasks-throttle-label">Speed</span>

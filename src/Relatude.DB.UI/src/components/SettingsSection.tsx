@@ -25,10 +25,8 @@ import {
   IconLock,
   IconMessage,
   IconPlus,
-  IconFileZip,
   IconRefresh,
   IconReload,
-  IconRestore,
   IconSchema,
   IconSearch,
   IconServer,
@@ -69,12 +67,15 @@ import {
   type SettingVisibility,
   type SettingsPage,
   type SecretInFile,
+  type SettingEntry,
 } from "../server/settings";
 import { Loading } from "./Loading";
 import { SettingsShareButton } from "./OverridesDialog";
-import { openChanges } from "../changes";
+import { notifyChangesMade } from "../changes";
+import { describeSave, displayValue as display, elementOrigin, projectSaid, settingOrigin, type OriginPlace } from "../origin";
+import { mayRewrite } from "../projectFile";
+import { OriginTag } from "./OriginPanel";
 import { SecretsWarning } from "./SecretsWarning";
-import { SourceTag } from "./SourceTag";
 import { customSettingsIcons } from "./customSettingsIcons";
 
 // Where a programmatic scroll leaves a group's heading, and the line at which the contents counts a
@@ -92,18 +93,22 @@ const spyLine = scrollOffset + 2;
  * without every component between them carrying it.
  */
 const LazyPickers = createContext<(setting: SettingView) => PickerLoader | undefined>(() => undefined);
-/** The files the page's values come from, for the tags to say where a value is and where a change goes. */
-interface SettingsFiles {
-  /** SHARED: Relatude.Settings/relatude.db.json, or a set of custom settings' own file */
-  settingsFile: string;
-  /** THIS SERVER: the overrides file in the default database's data folder; null when saves go into relatude.db.json */
-  dataFile: string | null;
-  configSection: string | null;
-  /** the code that sets a setting marked CODE, as the line under it names it */
-  codeHook: string;
+/** Where the page's values come from, for the tags, and what their panels' buttons do. */
+interface PageOrigins extends OriginPlace {
+  toProject: (entry: SettingEntry) => Promise<void>;
+  undo: (entry: SettingEntry) => Promise<void>;
 }
 const serverCodeHooks = "OnServerSettingsInit, OnContainerSettingsInit or OnStoreSettingsInit";
-const SettingsFilesContext = createContext<SettingsFiles>({ settingsFile: "relatude.db.json", dataFile: null, configSection: null, codeHook: serverCodeHooks });
+const nothing = async () => {};
+const OriginsContext = createContext<PageOrigins>({
+  settingsFile: "relatude.db.json",
+  dataFile: null,
+  configSection: null,
+  codeHook: serverCodeHooks,
+  development: false,
+  toProject: nothing,
+  undo: nothing,
+});
 /** This page's secrets that relatude.db.json holds, by path, for the line under each of those fields. */
 const SecretsInFileContext = createContext<ReadonlyMap<string, SecretInFile>>(new Map());
 
@@ -124,9 +129,10 @@ const SecretsInFileContext = createContext<ReadonlyMap<string, SecretInFile>>(ne
  * lock applies to a setting the application's own code sets at every start.
  *
  * A save goes to relatude.db.overrides.json, not relatude.db.json: the server keeps what is changed
- * here apart from the application's own file and merges it over that file at every start. A field
- * saved there says so, with the value relatude.db.json has and a button that puts it back; the
- * Overrides button in the toolbar lists everything in the file and moves it into relatude.db.json.
+ * here apart from the project's file and merges it over that file at every start. A field's tag says
+ * where its value comes from and opens what every layer has (see origin.ts), with a way back and, on a
+ * developer's computer, a way into the project's file; Save to project does both at once. The Changed
+ * here button in the toolbar lists all of it.
  */
 export function SettingsSection({
   storeId,
@@ -146,7 +152,9 @@ export function SettingsSection({
   const [page, setPage] = useState<SettingsPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [edits, setEdits] = useState<SettingValues>({});
-  const [message, setMessage] = useState<string | null>(null);
+  // what the last thing done came to, and the entries it offers to save to the project
+  const [message, setMessageAnd] = useState<{ text: string; offer: string[] } | null>(null);
+  const setMessage = useCallback((text: string | null, offer: string[] = []) => setMessageAnd(text === null ? null : { text, offer }), []);
   const [filter, setFilter] = useState("");
   const [onlyChanged, setOnlyChanged] = useState(false);
   const [showComments, setShowComments] = useState(readShowComments);
@@ -166,7 +174,7 @@ export function SettingsSection({
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [storeId, customKey]);
-  // where the Move to shared list reads and writes: one object per page, so the button reads it once
+  // where the Changed here button reads and writes: one object per page, so the button reads it once
   const overridesApi = useMemo(() => (customKey ? customOverridesApi(customKey, storeId ?? null) : serverOverridesApi), [customKey, storeId]);
   // adding to and removing from a list group: a database's lists, or a custom set's (the server's own have none)
   const lists = useMemo(
@@ -189,7 +197,7 @@ export function SettingsSection({
     setMessage(null);
     setFilter("");
     load();
-  }, [load]);
+  }, [load, setMessage]);
 
   const all = useMemo(
     () =>
@@ -387,15 +395,18 @@ export function SettingsSection({
     });
   }
 
-  async function save(): Promise<void> {
+  const development = page?.overrides?.development ?? false;
+
+  async function save(toProject = false): Promise<void> {
     if (!page || editedPaths.length === 0 || invalid.length > 0) return;
+    if (toProject && !(await mayRewrite(page.settingsFile, page.overrides?.comments))) return;
     setSaving(true);
     try {
       const result = customKey
-        ? await saveCustomSettings(customKey, storeId ?? null, edits)
+        ? await saveCustomSettings(customKey, storeId ?? null, edits, toProject)
         : storeId
-          ? await saveDatabaseSettings(storeId, edits, reopen && needsReopen)
-          : await saveServerSettings(edits);
+          ? await saveDatabaseSettings(storeId, edits, reopen && needsReopen, toProject)
+          : await saveServerSettings(edits, toProject);
       setPage(result.settings);
       setEdits({});
       setReopen(false);
@@ -406,14 +417,51 @@ export function SettingsSection({
           result.rejected.map((r) => `${byPath.get(r.path)?.label ?? r.path}: ${r.reason}`),
         );
       }
-      setMessage(
-        describeSave(result.changed.length, result.reopened, result.changed.map((p) => byPath.get(p)).filter(Boolean) as SettingView[], result.settings.overrides?.file ?? null),
-      );
+      const report = describeSave({
+        changed: result.changed.length,
+        reopened: result.reopened,
+        applies: result.changed.map((p) => byPath.get(p)?.applies ?? "live"),
+        entries: result.entries,
+        toProject,
+        development,
+      });
+      setMessage(report.text, report.offer);
     } catch (e) {
       await showError("Could not save", e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
+  }
+
+  /** Saves entries changed here to the project: a tag's, or what the last save offered. */
+  async function entriesToProject(paths: string[], whole?: SettingEntry): Promise<void> {
+    if (!page || paths.length === 0 || !(await mayRewrite(page.settingsFile, page.overrides?.comments))) return;
+    const { moved } = await overridesApi.move(paths);
+    setMessage(
+      moved.length === 0
+        ? "Nothing was saved to the project: it has it already."
+        : whole
+          ? projectSaid({ file: page.settingsFile, moved: [whole], here: [] }).join(" ")
+          : `${moved.length} ${moved.length === 1 ? "change" : "changes"} saved to the project: commit ${page.settingsFile}.`,
+    );
+    notifyChangesMade();
+    load();
+  }
+
+  async function undoEntry(entry: SettingEntry): Promise<void> {
+    const { ok } = await showConfirm(
+      `Undo ${entry.label}?`,
+      (entry.added ? "It is only here, so it goes." : `${entry.wider ? "All of it goes" : "It goes"} back to what the project says. What was saved here is lost.`) +
+        (page?.scope === "database" ? " A setting that only applies when the database opens takes effect at its next open." : ""),
+      { confirmLabel: "Undo", danger: true },
+    );
+    if (!ok) return;
+    const { discarded, rejected } = await overridesApi.discard([entry.path]);
+    if (rejected.length > 0) await showError(`Could not undo ${entry.label}`, rejected[0].reason);
+    if (discarded.length === 0) return;
+    setMessage(`${entry.label} is back to what the project says.`);
+    notifyChangesMade();
+    load();
   }
 
   /**
@@ -472,12 +520,15 @@ export function SettingsSection({
 
   return (
     <LazyPickers.Provider value={lazyPicker}>
-    <SettingsFilesContext.Provider
+    <OriginsContext.Provider
       value={{
         settingsFile: page.settingsFile,
         dataFile: page.overrides?.file ?? null,
         configSection: page.configSection ?? null,
         codeHook: page.scope === "custom" ? "the OnInit of the settings' definition" : serverCodeHooks,
+        development,
+        toProject: (entry) => entriesToProject([entry.path], entry),
+        undo: undoEntry,
       }}
     >
     <SecretsInFileContext.Provider value={secretsInFile}>
@@ -516,10 +567,6 @@ export function SettingsSection({
           Show comments
         </label>
         <div className="settings-toolbar-end">
-        <span className="muted settings-source" title={page.configSection ? `Any of these can be overridden from the ${page.configSection} configuration section` : undefined}>
-          {page.settingsFile}
-          {page.configSection ? ` · ${page.configSection} section` : ""}
-        </span>
         {page.scope === "database" && (
           <button
             className="icon-button labelled"
@@ -540,12 +587,7 @@ export function SettingsSection({
         <button className="icon-button" title="Reload" onClick={load} disabled={editedPaths.length > 0}>
           <IconRefresh size={16} stroke={1.8} />
         </button>
-        {page.overrides && (
-          <button className="icon-button" title="Download changes: everything changed on this server, as the application's own files - or move it into SHARED, or discard it" onClick={() => openChanges({ intent: "download" })}>
-            <IconFileZip size={16} stroke={1.8} />
-          </button>
-        )}
-        {/* the top right of every module that saves on this server: what is held there, and the way into SHARED */}
+        {/* the top right of every module that saves on this installation: what was changed in it */}
         {page.overrides && (
           <SettingsShareButton
             scope={
@@ -557,13 +599,13 @@ export function SettingsSection({
             }
             api={overridesApi}
             changeKey={page}
-            // moving changes nothing that is running, but discarding does, and either changes the marks
+            // saving to the project changes nothing that is running, but undoing does, and either changes the tags
             onChanged={load}
           />
         )}
         </div>
       </div>
-      {/* secrets in the SHARED file: said first, above anything a save reports */}
+      {/* secrets in the project's file: said first, above anything a save reports */}
       <SecretsWarning
         secrets={page.secretsInFile}
         scope={page.scope === "custom" ? (page.customScope ?? "server") : page.scope}
@@ -571,7 +613,16 @@ export function SettingsSection({
         customKey={page.customKey}
       />
       {page.description && <div className="settings-description">{page.description}</div>}
-      {message && <div className="settings-message">{message}</div>}
+      {message && (
+        <div className="settings-message">
+          {message.text}
+          {message.offer.length > 0 && (
+            <button className="link-button" onClick={() => void entriesToProject(message.offer).catch((e) => showError("Could not save to the project", e instanceof Error ? e.message : String(e)))}>
+              Save to project
+            </button>
+          )}
+        </div>
+      )}
       <div className="settings-body">
         <nav className="settings-toc">
           {sections.map((section) => {
@@ -670,14 +721,24 @@ export function SettingsSection({
           <button className="action-button" onClick={() => setEdits({})} disabled={saving}>
             Discard
           </button>
-          <button className="action-button primary" onClick={save} disabled={saving || invalid.length > 0}>
+          {development && (
+            <button
+              className="action-button"
+              onClick={() => void save(true)}
+              disabled={saving || invalid.length > 0}
+              title={`Saves, and puts it in the project's file, ${page.settingsFile}, for every installation. Secrets and what usually stays here are saved here only.`}
+            >
+              Save to project
+            </button>
+          )}
+          <button className="action-button primary" onClick={() => void save()} disabled={saving || invalid.length > 0}>
             {saving ? "Saving…" : "Save"}
           </button>
         </div>
       )}
     </div>
     </SecretsInFileContext.Provider>
-    </SettingsFilesContext.Provider>
+    </OriginsContext.Provider>
     </LazyPickers.Provider>
   );
 }
@@ -756,7 +817,7 @@ function ListEditor({
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
-  const files = useContext(SettingsFilesContext);
+  const origins = useContext(OriginsContext);
 
   const valueOf = (path: string): unknown => {
     if (edits[path] !== undefined) return edits[path];
@@ -798,10 +859,8 @@ function ListEditor({
                 {isCollapsed ? <IconChevronRight size={15} stroke={1.8} /> : <IconChevronDown size={15} stroke={1.8} />}
                 <span className="setting-item-name">{itemLabel(list, item, pickers, valueOf)}</span>
               </button>
-              {item.addedHere && (
-                <span className="setting-badge overrides" title={`Added here: ${files.dataFile ?? "the overrides file"} holds it, ${files.settingsFile} does not`}>
-                  added here
-                </span>
+              {item.addedHere && item.entry && (
+                <OriginTag origin={elementOrigin(item.entry, origins)} onUndo={() => origins.undo(item.entry!)} onToProject={() => origins.toProject(item.entry!)} />
               )}
               {item.usedBy.length > 0 && <span className="setting-item-usage">used as {item.usedBy.join(", ")}</span>}
               <span className="header-spacer" />
@@ -847,7 +906,7 @@ function ListEditor({
       })}
       {list.removedHere.length > 0 && (
         <div className="setting-items-removed">
-          Removed here, still in {files.settingsFile}: {list.removedHere.join(", ")}. Move to shared at the top right moves the removal there, or takes it back.
+          Removed here, still in the project: {list.removedHere.join(", ")}. <i>Changed here</i>, at the top right, saves the removal to the project or undoes it.
         </div>
       )}
       <button className="action-button" disabled={busy || list.locked} onClick={onAdd} title={list.locked ? "This list comes from appsettings" : undefined}>
@@ -909,11 +968,8 @@ function SettingRow({
 }) {
   const value = edited ? edit : setting.value;
   const locked = setting.overridden || setting.codeSet || setting.readOnly;
-  const files = useContext(SettingsFilesContext);
+  const origins = useContext(OriginsContext);
   const inFile = useContext(SecretsInFileContext).get(setting.path);
-  // the value relatude.db.json has can be put back like any edit - not for a secret, whose value the
-  // page never sees; the Overrides list discards those
-  const canRestoreFile = setting.inOverrides && !setting.secret && !locked && !edited;
   // emptying a secret field is the only way to remove a stored secret, so say so before it is saved
   const clearsSecret = setting.secret && edited && (edit === "" || edit === null);
   return (
@@ -921,7 +977,7 @@ function SettingRow({
       <div className="setting-text">
         <div className="setting-label">
           <span>{setting.label}</span>
-          <Badges setting={setting} edited={edited} clearsSecret={clearsSecret} />
+          <Badges setting={setting} edited={edited} clearsSecret={clearsSecret} onUseProjectValue={() => onChange(setting.fileValue ?? "")} />
         </div>
         {showComment && setting.help && <div className="setting-help">{setting.help}</div>}
         {/* the link stays whether or not the help text is showing: it is the answer to the question
@@ -936,7 +992,7 @@ function SettingRow({
           <div className="setting-override">
             <IconLock size={13} stroke={1.8} />
             <span>
-              Set in APPSETTINGS (the configuration)
+              Set in the configuration
               {setting.configuredValue !== null && setting.configuredValue !== undefined ? (
                 <>
                   {" to "}
@@ -960,8 +1016,8 @@ function SettingRow({
             <IconAlertTriangle size={13} stroke={1.8} />
             <span>
               {inFile.unused
-                ? `${files.settingsFile} still holds a value for this secret that is not used: ${inFile.unused}. Delete it from the file.`
-                : `Stored in SHARED, ${files.settingsFile}, which is usually in source control. Move it to configuration — see the warning at the top.`}
+                ? `${origins.settingsFile} still holds a value for this secret that is not used: ${inFile.unused}. Delete it from the file.`
+                : `Stored in the project's file, ${origins.settingsFile}, which is usually in source control. Move it to configuration — see the warning at the top.`}
             </span>
           </div>
         )}
@@ -969,7 +1025,7 @@ function SettingRow({
           <div className="setting-override">
             <IconCode size={13} stroke={1.8} />
             <span>
-              Set by the application's code at every start ({files.codeHook}). The value below is what is running; editing it here would be undone
+              Set by the application's code at every start ({origins.codeHook}). The value below is what is running; editing it here would be undone
               at the next start, so it is never saved to the settings files.
             </span>
           </div>
@@ -989,15 +1045,6 @@ function SettingRow({
             <IconWand size={15} stroke={1.8} />
           </button>
         )}
-        {canRestoreFile && (
-          <button
-            className="icon-button"
-            title={`Use the value ${files.settingsFile} has: ${setting.fileHasValue ? display(setting.fileValue) : "not set"}. Saving then removes it from the overrides file.`}
-            onClick={() => onChange(setting.fileValue ?? "")}
-          >
-            <IconRestore size={15} stroke={1.8} className="tone-override" />
-          </button>
-        )}
         {edited ? (
           <button className="icon-button" title="Undo this change" onClick={onRevert}>
             <IconArrowBackUp size={15} stroke={1.8} />
@@ -1005,7 +1052,7 @@ function SettingRow({
         ) : (
           !locked &&
           !setting.isDefault && (
-            <button className="icon-button" title="Reset to the default value" onClick={() => onChange(setting.default ?? "")}>
+            <button className="icon-button" title="Use the built-in value" onClick={() => onChange(setting.default ?? "")}>
               <IconRefresh size={15} stroke={1.8} />
             </button>
           )
@@ -1015,12 +1062,20 @@ function SettingRow({
   );
 }
 
-function Badges({ setting, edited, clearsSecret }: { setting: SettingView; edited: boolean; clearsSecret: boolean }) {
-  const files = useContext(SettingsFilesContext);
+function Badges({ setting, edited, clearsSecret, onUseProjectValue }: { setting: SettingView; edited: boolean; clearsSecret: boolean; onUseProjectValue: () => void }) {
+  const origins = useContext(OriginsContext);
+  const origin = settingOrigin(setting, origins, edited);
+  const entry = setting.entry;
   return (
     <>
       {edited && <span className="setting-badge unsaved">unsaved</span>}
-      <SettingSource setting={setting} files={files} />
+      {origin && (
+        <OriginTag
+          origin={origin}
+          onUndo={() => (origin.undo?.how === "fill" ? onUseProjectValue() : entry ? origins.undo(entry) : undefined)}
+          onToProject={() => (entry ? origins.toProject(entry) : undefined)}
+        />
+      )}
       {setting.readOnly && !setting.overridden && <span className="setting-badge">read only</span>}
       {/* what it takes to apply is only worth saying for a setting that can actually be changed here */}
       {!setting.readOnly && setting.applies === "reopen" && <span className="setting-badge applies">needs reopen</span>}
@@ -1028,44 +1083,6 @@ function Badges({ setting, edited, clearsSecret }: { setting: SettingView; edite
       {clearsSecret && <span className="setting-badge config">will be cleared</span>}
       {setting.secret && !clearsSecret && <span className="setting-badge faint">{setting.hasValue ? "secret set" : "not set"}</span>}
     </>
-  );
-}
-
-/**
- * Where a setting's value comes from, as one tag: APPSETTINGS (the configuration section), CODE (the
- * application's settings callbacks), THIS SERVER (relatude.db.overrides.json, saved on this page), SHARED
- * (relatude.db.json) or DEFAULT (nothing sets it). The tooltip says where the value is and where a change
- * made here is written.
- */
-function SettingSource({ setting, files }: { setting: SettingView; files: SettingsFiles }) {
-  const writesTo = files.dataFile ? `A value saved here is written to THIS SERVER, ${files.dataFile}.` : `A value saved here is written to ${files.settingsFile}.`;
-  if (setting.overridden) {
-    return (
-      <SourceTag
-        kind="appsettings"
-        title={`Set in APPSETTINGS: the ${files.configSection ?? "RelatudeDB"} section of appsettings.json or appsettings.{Environment}.json, an environment variable or user secrets. It wins over both files, and this page never writes it.`}
-      />
-    );
-  }
-  if (setting.codeSet) {
-    return <SourceTag kind="code" title={`Set by the application's code at every start (${files.codeHook}). It is never written to the files.`} />;
-  }
-  if (setting.inOverrides) {
-    const settingsHas = setting.secret ? (setting.fileHasValue ? "a secret" : "nothing") : setting.fileHasValue ? display(setting.fileValue) : "not set";
-    return (
-      <SourceTag
-        kind="data"
-        title={`Saved on THIS SERVER, ${files.dataFile ?? "the overrides file"}, merged over SHARED, ${files.settingsFile}, at every start. ${files.settingsFile} has: ${settingsHas}. Move it there with Move to shared at the top right.`}
-      />
-    );
-  }
-  if (setting.readOnly) return null;
-  if (setting.isDefault) return <SourceTag kind="default" title={`Not set to anything else: the built-in default applies. ${writesTo}`} />;
-  return (
-    <SourceTag
-      kind="settings"
-      title={`From SHARED, ${files.settingsFile} - part of the application, kept in source control and deployed to every installation. ${writesTo}${files.dataFile ? " THIS SERVER wins over it." : ""}`}
-    />
   );
 }
 
@@ -1211,10 +1228,6 @@ function asText(value: unknown): string {
   return value === null || value === undefined ? "" : String(value);
 }
 
-function display(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
-
 // the posted value is a string for every text and number field, so compare loosely: "70" typed
 // back into a field holding 70 is not a change
 function sameValue(a: unknown, b: unknown): boolean {
@@ -1222,13 +1235,4 @@ function sameValue(a: unknown, b: unknown): boolean {
   if (a === null || a === undefined || a === "") return b === null || b === undefined || b === "";
   if (b === null || b === undefined) return false;
   return String(a) === String(b);
-}
-
-function describeSave(changed: number, reopened: boolean, settings: SettingView[], overridesFile: string | null): string {
-  if (changed === 0) return "Nothing changed.";
-  const saved = `${changed} ${changed === 1 ? "setting" : "settings"} saved${overridesFile ? ` to ${overridesFile}` : ""}.`;
-  if (reopened) return saved + " The database was closed and reopened.";
-  if (settings.some((s) => s.applies === "restart")) return saved + " Some of them only take effect after the host restarts.";
-  if (settings.some((s) => s.applies === "reopen")) return saved + " Some of them only take effect when the database is next opened.";
-  return saved;
 }

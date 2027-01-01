@@ -4554,9 +4554,8 @@ a.action-button {
   cursor: pointer;
 }
 
-/* the files the page reads and writes, the overrides list, restart and reload: one group at the end
-   of the toolbar, so on a narrow pane it moves to the next line whole instead of leaving the reload
-   button behind, and the file names give way first */
+/* what was changed here, restart and reload: one group at the end of the toolbar, so on a narrow pane it
+   moves to the next line whole instead of leaving the reload button behind */
 .settings-toolbar-end {
   display: flex;
   align-items: center;
@@ -4565,16 +4564,11 @@ a.action-button {
   margin-left: auto;
 }
 
-.settings-source {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 12px;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .settings-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
   padding: 8px 12px;
   font-size: 13px;
   color: var(--text-soft);
@@ -4888,34 +4882,39 @@ a.action-button {
   background: var(--data-soft);
 }
 
-/* saved in relatude.db.overrides.json rather than coming from relatude.db.json - the same teal the
-   datamodel editor gives an override, since it is the same idea: a layer over what the code says */
+/* what was changed here, in the changes dialog: the teal of the tag */
 .setting-badge.overrides {
   color: var(--override);
   background: var(--override-soft);
 }
 
-/* Where a value comes from (SourceTag): DEFAULT, SHARED (.settings: Relatude.Settings, part of the
-   application), THIS SERVER (.data: this installation's data folder), APPSETTINGS and CODE. The same colours
-   on every page that shows them - settings, datamodel overrides, logs, endpoints - so THIS SERVER reads as
-   THIS SERVER wherever it is: teal, the colour overrides have always had. */
+/* Where a value comes from (SourceTag, OriginTag): built in, the project (.settings: Relatude.Settings),
+   changed here (.data: this installation's data folder), or locked by appsettings or code. The same
+   colours on every page that shows them: what was changed here is teal wherever it is. */
 .source-tag {
   display: inline-flex;
   align-items: center;
+  gap: 3px;
   padding: 1px 6px;
   border: 1px solid transparent;
   border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   line-height: 1.4;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   white-space: nowrap;
-  cursor: help;
 }
 .source-tag.small {
-  padding: 0 4px;
-  font-size: 9.5px;
+  padding: 0 5px;
+  font-size: 10.5px;
+}
+.source-tag.opens {
+  cursor: pointer;
+}
+.source-tag.opens:hover,
+.source-tag.opens[aria-expanded="true"] {
+  border-color: currentColor;
 }
 .source-tag.source-default {
   color: var(--text-faint);
@@ -4929,73 +4928,142 @@ a.action-button {
   color: var(--override);
   background: var(--override-soft);
 }
-/* THIS SERVER taking a SHARED value away: there, but not in force */
+/* something the project has, taken away here: there, but not in force */
 .source-tag.source-data.removes {
   background: transparent;
   border: 1px dashed var(--override);
 }
 .source-tag.source-appsettings,
-.source-tag.source-code,
-.source-tag.error {
-  color: var(--danger);
-  background: var(--danger-soft);
+.source-tag.source-code {
+  color: var(--text-muted);
+  background: var(--badge-bg);
 }
-/* Move to shared (ShareButton): the same button at the top right of every module that saves on THIS
-   SERVER - settings, databases, activity, data model, logs, API. THIS SERVER's teal, since that is what
-   it counts; the status pill fills in while there is something to move. Never the heading's capitals it
-   may sit in (a panel h3). */
+
+/* what a tag opens (OriginPanel): a line for each layer that has the value, then what can be done */
+.origin-panel {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  min-width: 260px;
+  max-width: min(440px, calc(100vw - 16px));
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  color: var(--text);
+  background: var(--flyout);
+  border: 1px solid var(--flyout-line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-2);
+  -webkit-backdrop-filter: blur(30px) saturate(1.5);
+  backdrop-filter: blur(30px) saturate(1.5);
+}
+.origin-panel:focus {
+  outline: none;
+}
+.origin-line {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: 0 10px;
+  align-items: baseline;
+  padding: 3px 0;
+  color: var(--text-muted);
+}
+.origin-line.in-use {
+  color: var(--text);
+}
+.origin-line.in-use .origin-line-label {
+  font-weight: 600;
+}
+.origin-line-value {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.origin-line-use {
+  grid-column: 3;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.origin-line-where {
+  grid-column: 2 / -1;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+.origin-note {
+  padding-top: 6px;
+  color: var(--text-soft);
+}
+.origin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.origin-actions .action-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.origin-action-note {
+  flex-basis: 100%;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Changed here (ShareButton): the same button at the top right of every module that saves on this
+   installation - settings, databases, activity, data model, logs, API. A count, not a list of things to do,
+   so it looks as an ordinary button does. Never the heading's capitals it may sit in (a panel h3). */
 .share-button {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 7px;
   height: 30px;
-  padding: 0 4px 0 10px;
+  padding: 0 11px;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: normal;
   text-transform: none;
   white-space: nowrap;
-  color: var(--override);
+  color: var(--text);
   background: var(--panel);
-  border: 1px solid var(--override);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 .share-button:hover:not(:disabled) {
-  background: var(--override-soft);
+  background: var(--hover);
 }
 .share-button:disabled {
   opacity: 0.55;
   cursor: default;
 }
-.share-button-status {
-  padding: 2px 7px;
-  font-size: 11.5px;
-  border-radius: var(--radius-sm);
-  color: var(--override);
-  background: var(--override-soft);
-}
-.share-button.pending .share-button-status {
-  color: var(--panel);
-  background: var(--override);
-}
-.share-button.synced .share-button-status,
-.share-button.loading .share-button-status {
+.share-button.none {
   color: var(--text-muted);
-  background: transparent;
 }
 .share-button.error {
-  border-color: var(--danger);
-}
-.share-button.error .share-button-status {
   color: var(--danger);
-  background: var(--danger-soft);
+  border-color: var(--danger);
 }
 svg.share-button-icon {
   flex: none;
   color: var(--override);
+}
+.share-button.none svg.share-button-icon {
+  color: inherit;
 }
 /* in a row of tabs: level with the tabs, a little apart from what is before it */
 .logs-tabs > .share-button {
@@ -5023,26 +5091,13 @@ svg.share-button-icon {
   margin-left: 0;
 }
 
-/* the title row of the changes dialog (ChangesDialog, ShareDialogTitle): icon, "Changes on this server · what", and which way */
+/* the title row of the changes dialog (ChangesDialog): icon, and "Changed here · what" */
 .share-dialog-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.share-dialog-way {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  margin-left: 8px;
-  color: var(--text-faint);
-}
-
-svg.tone-override {
-  color: var(--override);
-}
-
 .setting-items-removed {
   padding: 8px 12px;
   font-size: 12px;
@@ -5211,8 +5266,8 @@ svg.tone-override {
   flex: none;
 }
 
-/* ---- the changes dialog (ChangesDialog): what THIS SERVER holds, as one tree ----
-   The one dialog behind every Move to shared button and Download changes. A flex column of a size of its
+/* ---- the changes dialog (ChangesDialog): what was changed here, as one tree ----
+   The one dialog behind every Changed here button and the menu's. A flex column of a size of its
    own: the title, the intro and the toolbar keep theirs, the tree takes the rest and scrolls, the buttons
    stay at the foot. Any edge or corner resizes it (.changes-grip); it stays in the middle, so both sides
    move. */
@@ -5410,6 +5465,20 @@ svg.changes-icon {
   font-size: 11.5px;
   font-weight: 400;
   color: var(--text-muted);
+}
+
+/* what a deployed application has beside its main button: writing into files the next deployment replaces */
+.changes-more {
+  position: relative;
+  display: inline-flex;
+}
+.changes-more .db-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  width: max-content;
+}
+.changes-more .db-menu-item {
+  font-size: 13px;
 }
 
 .changes-message {
@@ -6582,7 +6651,7 @@ svg.changes-icon {
   min-width: 0;
 }
 
-/* the switch, and on the scheduler the Move to shared button at the right end of the same line */
+/* the switch, and on the scheduler the Changed here button at the right end of the same line */
 .tasks-module-head {
   display: flex;
   align-items: center;

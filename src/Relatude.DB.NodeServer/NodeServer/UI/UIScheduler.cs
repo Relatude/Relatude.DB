@@ -13,8 +13,8 @@ namespace Relatude.DB.NodeServer.UI;
 /// The schedules are settings (<c>LocalSettings.Schedules</c>), and are saved exactly as the settings page
 /// saves its lists, through <see cref="UISettings"/>: into relatude.db.overrides.json, refused when
 /// configuration or the application's code decides the list, checked field by field against the
-/// catalog. So every schedule says where it comes from - SHARED, THIS SERVER - and the page's Move to
-/// shared button moves it like any other setting. What the scheduler has made of them - the next time,
+/// catalog. So every schedule says where it comes from - the project, or changed here - and is saved to
+/// the project or undone like any other setting. What the scheduler has made of them - the next time,
 /// the runs - comes from the open database's <see cref="Jobs"/>; a closed database still lists and
 /// edits its schedules, with the next times worked out here.
 /// </summary>
@@ -24,6 +24,8 @@ sealed class UIScheduler {
     const int previewCount = 5;
     // the fields the page edits, by the names the catalog gives them; anything else posted is refused
     static readonly string[] fields = ["Job", "Name", "Argument", "Enabled", "Every", "Unit", "At", "Until", "Days", "DayOfMonth", "TimeZone", "RunMissed"];
+    static readonly Dictionary<string, string> _fieldLabels = SettingsCatalog.Database.SelectMany(s => s.Groups).First(g => g.List?.Path == listPath).List!.Fields
+        .ToDictionary(f => f.Path, f => f.Label);
 
     readonly RelatudeDBServer _server;
     readonly UISettings _settings;
@@ -62,12 +64,14 @@ sealed class UIScheduler {
             ServerTimeZone = zoneView(TimeZoneInfo.Local, now),
             SettingsFile = _server.SettingsFileDisplay,
             DataFile = file?.Display,
+            Development = _server.IsDevelopment,
+            SettingsFileHasComments = file != null && _server.SettingsFileHasComments,
             ConfigSection = _server.ConfigurationOverlay?.SectionName,
             // "appsettings" or "code" when the list is decided there and cannot be edited here
             Locked = lockedBy,
             Schedules = schedules.Select(s => scheduleView(storeId, s, jobs, now, file)),
-            // removed on this server, still in relatude.db.json: said under the list, so the removal can
-            // be found again and moved there or taken back
+            // removed here, still in relatude.db.json: said under the list, so the removal can be found
+            // again and saved to the project or undone
             RemovedHere = file == null ? [] : file.RemovedFrom(SettingsOverlay.OverridePath(storeId, listPath))
                 .Select(e => removedLabel(file.FileValue(e.Path) as JsonObject)).ToArray(),
             Jobs = (jobs?.All ?? []).Select(j => new {
@@ -103,10 +107,11 @@ sealed class UIScheduler {
             }
         }
         var elementPath = SettingsOverlay.OverridePath(storeId, listPath + "[" + s.Id + "]");
-        // added here, or the whole list is this server's: relatude.db.json has none, so the overrides file
+        // added here, or the whole list is this installation's: relatude.db.json has none, so the overrides file
         // holds the list as one value rather than element by element
         var addedHere = file != null && (file.IsAdded(elementPath) || file.ValueEntryFor(SettingsOverlay.OverridePath(storeId, listPath)) != null);
         var changedHere = file == null || addedHere ? [] : fields.Where(f => file.ValueEntryFor(elementPath + "." + f) != null).ToArray();
+        var element = listPath + "[" + s.Id + "]";
         return new {
             s.Id,
             s.Name,
@@ -129,7 +134,9 @@ sealed class UIScheduler {
             Active = active,
             LastRun = lastRun,
             AddedHere = addedHere,
-            ChangedHere = changedHere,
+            ChangedHere = changedHere.Select(f => _fieldLabels.GetValueOrDefault(f, f)).ToArray(),
+            // what of it is in the overrides file, to save to the project or undo
+            Entries = _settings.EntriesOf(storeId, addedHere ? [element] : [.. changedHere.Select(f => element + "." + f)]),
         };
     }
 

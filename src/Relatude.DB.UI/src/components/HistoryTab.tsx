@@ -413,7 +413,7 @@ function TypesView({ db, typesByDefault }: { db: DatabaseInfo; typesByDefault: b
   if (!types) return <Loading label="Reading the types…" />;
   const shown = types.filter((t) => !filter || t.fullName.toLowerCase().includes(filter.toLowerCase()));
   const why = (t: HistoryType) =>
-    t.from === "override" ? "overridden here" : t.from === "code" ? "set in code" : t.from === "inherited" ? `from ${t.fromType}` : "the default";
+    t.from === "override" ? "a model change" : t.from === "code" ? "set in code" : t.from === "inherited" ? `from ${t.fromType}` : "the default";
   return (
     <div className="history-types">
       <div className="history-toolbar">

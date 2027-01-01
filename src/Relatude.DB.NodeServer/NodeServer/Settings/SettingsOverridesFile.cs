@@ -36,7 +36,7 @@ public sealed class SettingsOverridesFile {
     const string _header =
         "// Settings changed in the Relatude.DB admin UI. They are merged over relatude.db.json when the server\n"
         + "// starts, and the RelatudeDB configuration section is merged over both. The server rewrites this file\n"
-        + "// on every save from the settings pages; use \"Move into relatude.db.json\" there to make a change permanent.\n";
+        + "// on every save from the settings pages; \"Changed here\" there saves a change to the project instead.\n";
 
     SettingsOverridesLocation _location;
     readonly string? _unavailable;
@@ -184,6 +184,10 @@ public sealed class SettingsOverridesFile {
     /// fields all come from here, which says nothing about any one of them.</summary>
     public SettingsPatch.Entry? ValueEntryFor(string path)
         => Entries.FirstOrDefault(e => e.Kind == SettingsPatch.EntryKind.Value && SettingsPatch.IsAtOrBelow(path, e.Path));
+
+    /// <summary>The entry this setting is in: <see cref="ValueEntryFor"/>, or the list element the file adds that
+    /// it is part of. It can hold more than the setting.</summary>
+    public SettingsPatch.Entry? EntryHolding(string path) => SettingsPatch.EntryHolding(Entries, path);
 
     /// <summary>True when the list element at this path is one the file adds.</summary>
     public bool IsAdded(string elementPath)

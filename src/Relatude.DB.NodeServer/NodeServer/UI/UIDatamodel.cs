@@ -141,7 +141,7 @@ sealed partial class UIDatamodel {
         } catch (Exception error) {
             settingsError = error.Message;
         }
-        // what the page's Move to shared button says: the entries the DATA file holds
+        // what the page's Changed here button says: the entries the DATA file holds
         int dataCount = 0;
         string? dataError = null;
         try {
@@ -163,6 +163,7 @@ sealed partial class UIDatamodel {
             // where Relatude.Settings is not the one in source control, moving overrides into it is undone by the next deployment
             Development = _server.IsDevelopment,
             Environment = _server.EnvironmentName,
+            SettingsHasComments = safe(() => file.SettingsHasComments),
         };
     }
     static bool safe(Func<bool> f) { try { return f(); } catch { return false; } }

@@ -176,6 +176,16 @@ export function isIndexed(model: ModelJson, property: PropertyJson): boolean {
   return requestsOf(model, property, declaringId, "Indexed", true).length > 0;
 }
 
+/** The same question for many properties of one model: the types that ask for an index are found once, where isIndexed looks through them all for every property. */
+export function indexedIn(model: ModelJson): (property: PropertyJson) => boolean {
+  const asked = new Set<string>();
+  for (const [id, t] of Object.entries(model.NodeTypes)) {
+    for (const [p, o] of Object.entries(t.PropertyOverrides ?? {})) if (isSet(o?.Indexed)) asked.add(p);
+    for (const [p, o] of Object.entries(typeOverride(model, id)?.Properties ?? {})) if (isSet(o?.Indexed)) asked.add(p);
+  }
+  return (p) => p.UniqueValues || (asked.has(p.Id) ? isIndexed(model, p) : !!p.Indexed);
+}
+
 // ---- writing ----
 
 /**
@@ -278,24 +288,28 @@ export function propertyHasOverrides(model: ModelJson, typeId: string, propertyI
   return { database: any(db), own: any(own) };
 }
 
-// ---- the two files: SHARED and THIS SERVER ----
+// ---- the two files: the project's and this installation's ----
 //
-// The model carries the overrides in force: the SHARED file's (Relatude.Settings, deployed to every
-// installation) with the THIS SERVER file's (this installation's) merged over them. Activating writes what differs
-// from SHARED into THIS SERVER, and null there for a SHARED value the draft no longer has. So which file an
-// override is in follows from comparing with the SHARED file, which the page gets on its own.
+// The model carries the changes in force: the project's (Relatude.Settings, deployed to every installation)
+// with this installation's merged over them. Activating writes what differs from the project's file into this
+// installation's, and null there for a value of the project's the draft no longer has. So which file a
+// change is in follows from comparing with the project's file, which the page gets on its own.
 
-/** Where the database keeps its overrides, for the forms to say which file a value is in. */
+/** Where the database keeps its model changes, for the forms to say which file a value is in. */
 export interface OverridesPlaces {
-  /** what the SHARED file overrides */
+  /** what the project's file changes */
   settings: OverridesJson | null;
-  /** the SHARED file, relative to the application's folder */
+  /** the changes of the active model: what the draft has besides is in neither file yet */
+  active: OverridesJson | null;
+  /** the project's file, relative to the application's folder */
   settingsLocation: string;
-  /** the THIS SERVER file */
+  /** this installation's file */
   dataLocation: string;
+  /** the application runs on a developer's computer: the project's files are the ones to commit */
+  development: boolean;
 }
 
-/** What the SHARED file says for an attribute, or undefined when it says nothing. */
+/** What one of the files says for an attribute, or undefined when it says nothing. */
 export function settingsOverride(settings: OverridesJson | null | undefined, typeId: string, propertyId: string | null, path: string, ofRelation = false): unknown {
   const t = ofRelation ? settings?.Relations?.[typeId] : settings?.NodeTypes?.[typeId];
   const v = propertyId === null ? t?.[path] : (t as NodeTypeOverrideJson | undefined)?.Properties?.[propertyId]?.[path];
@@ -303,13 +317,13 @@ export function settingsOverride(settings: OverridesJson | null | undefined, typ
 }
 
 export type OverrideLayer = "settings" | "data";
-/** The file an override in force is in: SHARED when it says the same, else THIS SERVER. */
+/** The file a change in force is in: the project's when it says the same, else this installation's. */
 export function layerOf(settings: OverridesJson | null | undefined, typeId: string, propertyId: string | null, path: string, value: unknown, ofRelation = false): OverrideLayer {
   const s = settingsOverride(settings, typeId, propertyId, path, ofRelation);
   return s !== undefined && same(s, value) ? "settings" : "data";
 }
 
-/** The SHARED overrides the model does not have: taken away on THIS SERVER, so the source's value applies here. */
+/** The project's changes the model does not have: removed here, so the code's value applies on this installation. */
 export function listResets(model: ModelJson, settings: OverridesJson | null | undefined): OverrideEntry[] {
   const out: OverrideEntry[] = [];
   for (const [typeId, t] of Object.entries(settings?.NodeTypes ?? {})) {

@@ -732,7 +732,7 @@ the source of an SVG image:</p>
 holds about 22,000 icons from seven open sets, named as Iconify names them: <code>lucide</code>, <code>tabler</code> and
 <code>mdi</code> in monochrome, and <code>fluent-color</code>, <code>flat-color-icons</code>, <code>icon-park</code> and <code>fluent-emoji-flat</code> in
 colour. The datamodel editor's <strong>Icon</strong> field has a picker over them and also takes pasted SVG. For a
-type from compiled code, the editor saves the icon as an override (<a href="#31-overriding-attributes">§3.1</a>).</p>
+type from compiled code, the editor saves the icon as a model change (<a href="#31-overriding-attributes">§3.1</a>).</p>
 <p>An application that shows types gets the SVG of either kind from <code>IconLibrary.ToSvg(icon)</code> (namespace
 <code>Relatude.DB.NodeServer.Icons</code>). It refuses SVG that could run script, so what it returns is safe to
 show. An icon only changes how a type is shown: changing it rebuilds no state and no index.</p>
@@ -746,7 +746,7 @@ content to create.</p>
 
 <p>Both belong to the type alone and are not inherited. Without a title, an application makes one from
 the type name (<code>IArticlePage</code> reads "Article page"). Like an icon, these only change how a type is
-shown, and the datamodel editor saves them as overrides on a type from compiled code.</p>
+shown, and the datamodel editor saves them as model changes on a type from compiled code.</p>
 <h3 id="optional-abstract-types-and-inner-node-types">Optional: abstract types and inner node types<a class="anchor" href="#optional-abstract-types-and-inner-node-types" aria-label="Link to this section">#</a></h3>
 <p>Two switches say what nodes may be made of a type. <code>Abstract = true</code> says no node is ever of the type
 itself, only of the types inheriting from it: a base that gathers what they share, as an abstract
@@ -776,7 +776,7 @@ GraphQL leave inner node types out, as they cannot be queried on their own; Grap
 mutation for an abstract type. Applications built on the model never offer to create a node of an
 abstract type, and offer an inner node type only inside an embedded property. Neither changes how
 nodes are stored, so changing either rebuilds no state and no index, and the datamodel editor can set
-them as overrides on a type from compiled code (<code>IsAbstract</code>, <code>IsInnerNode</code>).</p>
+them as model changes on a type from compiled code (<code>IsAbstract</code>, <code>IsInnerNode</code>).</p>
 <p>The exceptions are in <code>Relatude.DB.DataStores</code>. <code>NodeTypeConstraintException.NodeTypeId</code> names the
 type; <code>ValueConstraintException.PropertyId</code> names the embedded property.</p>
 <h3 id="optional-types-that-are-settings-not-content">Optional: types that are settings, not content<a class="anchor" href="#optional-types-that-are-settings-not-content" aria-label="Link to this section">#</a></h3>
@@ -816,8 +816,8 @@ counter. Three switches say so, for an editing interface to go by:</p>
 <code>HasNoCultures</code>, <code>HasNoRevisions</code>), so a base type can say it for all its kinds. The database itself
 refuses nothing by them: code may still give such a node a culture or a revision. Relatude.CMS keeps
 to them in its interface and its API. They do not change how nodes are stored, so changing one
-rebuilds nothing, and the datamodel editor sets them under <em>Editing</em>, as overrides on a type from
-compiled code.</p>
+rebuilds nothing, and the datamodel editor sets them under <em>Editing</em>, as model changes on a
+type from compiled code.</p>
 <p>A fourth switch, <code>HiddenInCms</code>, says a type is not one to offer: <code>[Node(HiddenInCms = true)]</code>. An
 editing interface leaves the type out where it lists the types of content or offers what to create,
 until its user asks for every type; a field of links to the type still offers to make one. It is
@@ -852,7 +852,7 @@ CMS, make one. So a library's own code, which knows only its own type, makes the
 <li>Inner nodes are made by the code that adds them to an embedded property, so the store leaves a new
   inner node as it is given; an editing interface offers the replacement.</li>
 <li>It is the type's own, not inherited, overridable per database (empty text takes away what the code
-  says), and no part of the state: setting it rebuilds nothing. An override that breaks a rule, such
+  says), and no part of the state: setting it rebuilds nothing. A model change that breaks a rule, such
   as one naming a type no longer in the model, is skipped with a notice in the log and the datamodel
   editor, and what the code says holds; the database opens.</li>
 </ul>
@@ -944,7 +944,7 @@ its closest base type that does (<a href="#31-overriding-attributes">§3.1</a>).
 <code>History</code> do not change how nodes are stored or indexed, so changing them rebuilds nothing. Changing <code>TextIndex</code> or <code>SemanticIndex</code>
 changes the model, and the type's nodes are queued for indexing
 (<a href="#31-overriding-attributes">Before you change a value</a>). A type's default access groups and its
-<code>Hidden</code> switch have no attribute: set them as database overrides
+<code>Hidden</code> switch have no attribute: set them as model changes of the database
 (<a href="#31-overriding-attributes">§3.1</a>).</p>
 <hr />
 <h2 id="3-scalar-properties-and-their-attributes">3. Scalar properties and their attributes<a class="anchor" href="#3-scalar-properties-and-their-attributes" aria-label="Link to this section">#</a></h2>
@@ -1409,7 +1409,7 @@ message is written for the person who typed the value, for example
   public FeaturedOn.Products Products { get; set; } = new();
   ```</p>
 <h3 id="31-overriding-attributes">3.1 Overriding attributes<a class="anchor" href="#31-overriding-attributes" aria-label="Link to this section">#</a></h3>
-<p>An override changes an attribute without editing its declaration. Use one when the type comes from an
+<p>An attribute can be changed without editing its declaration. Do it when the type comes from an
 assembly you do not build, when the property is declared on a base type that other types share, or
 when one installation needs another value without a rebuild. Three layers decide what a type ends up
 with, and a later layer wins:</p>
@@ -1417,8 +1417,8 @@ with, and a later layer wins:</p>
 <li><strong>Declared</strong>: the attributes on the type or the property, as described above.</li>
 <li><strong>Overridden in code</strong>: a derived type sets its own value for a switch or a property attribute it
    inherits.</li>
-<li><strong>Overridden in the database</strong>: values set in the admin UI's datamodel editor, or by hand in JSON.
-   They are applied when the database opens, as if the source said so.</li>
+<li><strong>Model changes of the database</strong>: values set in the admin UI's datamodel editor, or by hand in
+   JSON. They are applied when the database opens, as if the source said so.</li>
 </ol>
 <p><strong>Some type switches are inherited.</strong> <code>TextIndex</code>, <code>SemanticIndex</code>, <code>InstantTextIndexing</code>,
 <code>History</code> and <code>Icon</code> on <code>[Node]</code> apply to the type they are set on and to the types that inherit
@@ -1527,8 +1527,8 @@ startup, with a message naming the type and the property. It fails when the attr
 <li>sits on a type without naming a property, or sits on a member and names another property;</li>
 <li>names a property that another <code>[PropertyOverride]</code> on the same type also names. Combine them.</li>
 </ul>
-<p><strong>What can be overridden.</strong> In code, <code>[PropertyOverride]</code> takes the six attributes above. In the
-database you can override these:</p>
+<p><strong>What can be changed.</strong> In code, <code>[PropertyOverride]</code> takes the six attributes above. In the
+database you can change these:</p>
 <table>
 <thead>
 <tr>
@@ -1563,17 +1563,19 @@ database you can override these:</p>
 </tr>
 </tbody>
 </table>
-<p>What the compiled code depends on cannot be overridden: ids and names, the property type, what a type
+<p>What the compiled code depends on cannot be changed this way: ids and names, the property type, what a type
 inherits, the shape of a member (<code>ReferenceValueType</code>, <code>RelationValueType</code>, <code>EmbeddedValueType</code>), the
 relation a property is an end of, the types a reference or an embedded property points at, an
-embedded map's key, and enum metadata. <code>CultureSpecific</code> cannot be overridden either. A rule such as
+embedded map's key, and enum metadata. <code>CultureSpecific</code> cannot either. A rule such as
 <code>UniqueValues</code> is checked as values are written; values already stored are left as they are.</p>
 <p><strong>In the database: the datamodel editor.</strong> The admin UI's <strong>Models</strong> page writes a change into the
 source that defines the type when it can. Where it cannot, as for compiled classes or types added in
-<code>OnDatamodelInit</code>, it saves what you set as an override. Each field shows where its value comes from,
-and you can remove an override there. Activating saves the overrides and reopens the database.</p>
-<p>A database keeps its overrides in two files, the same way it keeps its settings in <code>relatude.db.json</code>
-and <code>relatude.db.overrides.json</code> (<a href="#12-registering-the-model-the-admin-ui">§12</a>):</p>
+<code>OnDatamodelInit</code>, it saves what you set as a <strong>model change</strong>. Each such field has a tag that says
+where its value comes from. Click it to see what each place says, to undo the change or to save it to
+the project. Activating saves the model changes and reopens the database. The page's <strong>Sources</strong> list
+has all of them under <strong>Model changes</strong>.</p>
+<p>A database keeps its model changes in two files, the same way it keeps its settings in
+<code>relatude.db.json</code> and <code>relatude.db.overrides.json</code> (<a href="#12-registering-the-model-the-admin-ui">§12</a>):</p>
 <table>
 <thead>
 <tr>
@@ -1584,27 +1586,27 @@ and <code>relatude.db.overrides.json</code> (<a href="#12-registering-the-model-
 </thead>
 <tbody>
 <tr>
-<td>SHARED</td>
+<td>The project</td>
 <td><code>Relatude.Settings/datamodel.json</code>, or <code>Relatude.Settings/&lt;ShortName&gt;/datamodel.json</code></td>
 <td>Part of the application: commit it and deploy it with the code</td>
 </tr>
 <tr>
-<td>THIS SERVER</td>
+<td>Changed here</td>
 <td><code>overrides/datamodel.overrides.json</code> in the database's storage (<code>Relatude.Data/overrides/</code> by default)</td>
 <td>What the editor changed on this installation: survives a redeploy, not in source control</td>
 </tr>
 </tbody>
 </table>
-<p>When the database opens, THIS SERVER is merged over SHARED. A value in THIS SERVER replaces the SHARED
-value, and <code>null</code> removes it, so the attribute follows the source again on this installation.
-Activating writes only the THIS SERVER file, and only what differs from SHARED. Both files are keyed
-by ids, with names beside them for people to read:</p>
-<div class="codehilite"><pre><span></span><code><span class="c1">// Relatude.Data/overrides/datamodel.overrides.json (THIS SERVER)</span>
+<p>When the database opens, what was changed here is merged over the project's file. A value changed here
+replaces the project's, and <code>null</code> removes it, so the attribute follows the code again on this
+installation. Activating writes only the file of this installation, and only what differs from the
+project's. Both files are keyed by ids, with names beside them for people to read:</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// Relatude.Data/overrides/datamodel.overrides.json: changed here</span>
 <span class="p">{</span>
 <span class="w">  </span><span class="s">&quot;NodeTypes&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="s">&quot;3ad77060-788d-21b2-31c1-4305dcae3437&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="s">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;Shop.Relatude.Models.Product&quot;</span><span class="p">,</span>
-<span class="w">      </span><span class="s">&quot;TextIndex&quot;</span><span class="p">:</span><span class="w"> </span><span class="nb">null</span><span class="p">,</span><span class="w">                  </span><span class="c1">// SHARED says false; here the source decides</span>
+<span class="w">      </span><span class="s">&quot;TextIndex&quot;</span><span class="p">:</span><span class="w"> </span><span class="nb">null</span><span class="p">,</span><span class="w">                  </span><span class="c1">// the project says false; here the code decides</span>
 <span class="w">      </span><span class="s">&quot;Properties&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="s">&quot;8b1aa6c4-205e-740c-73ca-26d1e39111dc&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">&quot;Name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;Price&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;Indexed&quot;</span><span class="p">:</span><span class="w"> </span><span class="n">true</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;DefaultValue&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">}</span>
 <span class="w">      </span><span class="p">}</span>
@@ -1620,13 +1622,13 @@ by ids, with names beside them for people to read:</p>
 <span class="p">}</span>
 </code></pre></div>
 
-<p>The SHARED file has the same shape, without the <code>null</code>s. <strong>Move to shared</strong>, at the top right of the
-editor, moves the overrides you select from THIS SERVER into SHARED, as on the settings pages. Do it
-in the Development environment, where <code>Relatude.Settings</code> is the folder in your project, and commit
-the file. On a deployed server the next deployment would replace it. The SHARED file is found by the
+<p>The project's file has the same shape, without the <code>null</code>s. In development, <strong>Save to project</strong> takes a
+model change there, from its tag or from <strong>Changed here</strong> at the top right of the editor, as on the
+settings pages. Commit the file. On a deployed server the next deployment would replace it, so use
+<strong>Download for the project</strong> there (<a href="#on-a-server">On a server</a>). The project's file is found by the
 database's short name, so set the short name in <code>relatude.db.json</code>.</p>
-<p>An override in the database that cannot apply is skipped with a warning in the log and the editor:
-its type, property or relation is gone, its value does not parse, or the attribute cannot be overridden. It
+<p>A model change that cannot apply is skipped with a warning in the log and the editor: its type,
+property or relation is gone, its value does not parse, or the attribute cannot be changed this way. It
 never stops the database from opening. From code, set <code>Datamodel.Overrides</code> before the store is
 created.</p>
 <p>Before you change a value on a running installation:</p>
@@ -2822,14 +2824,14 @@ link can be made from either. A database can name another group, or none, in the
 (<a href="#31-overriding-attributes">§3.1</a>).</p>
 <p><strong><code>DisallowCircularReferences</code></strong> refuses a link that would make a node reach itself through the relation, such as a
 page put below one of its own children.</p>
-<p><strong>How many</strong> links a node may have is set for a database, in the datamodel editor or in its override files.
+<p><strong>How many</strong> links a node may have is set for a database, in the datamodel editor or in its files of model changes.
 <code>MaxCountTo</code> is the most targets one source may be linked to, here the children of a venue, and <code>MaxCountFrom</code> the
 most sources of one target. An end that holds one node holds one whatever is said. In a <code>ManyMany</code> relation, where the
 two ends are alike, the lower of the two counts.</p>
 <p>These three hold for links made from then on. Links that are there stay, also those a new limit would not take, so
 nothing is lost when a limit is set. The datamodel editor does not activate a limit that existing links break: it says
 how many nodes have too many, or how many links close a circle, and names some of them. A limit that comes with a
-deployed SHARED file is not checked that way. It is then in force for new links alone.</p>
+deployed file is not checked that way. It is then in force for new links alone.</p>
 <p><code>[Relation]</code> also takes <code>SourceTypes</code> and <code>TargetTypes</code>, but the generic parameters already say that.</p>
 <p><code>[RelationProperty]</code> on an end can put the related nodes into this node's text index, so a venue is
 found by the names of its events, and makes the relation a facet:</p>
@@ -2928,10 +2930,10 @@ asking.</p>
 <li><strong>The database links freely.</strong> No write is refused because of a rule. Code, imports and seeding can put a node anywhere
   the relation allows, so code that depends on a rule has to check it.</li>
 <li><strong>A mistake in code stops the database from opening</strong>, with every wrong rule named: a type that is not in the model, one the
-  relation does not take, or two that no node can be both of. A mistake in a database's override
+  relation does not take, or two that no node can be both of. A mistake in a model change
   (<a href="#31-overriding-attributes">§3.1</a>) is logged as a warning, and the rules in code are used.</li>
 <li><strong>Rules by type hold in every database. A rule that names a node</strong> holds only where that node has the same id. Keep such a
-  rule as an override in the database it belongs to.</li>
+  rule as a model change in the database it belongs to.</li>
 </ul>
 <p>The relation answers with every rule of every type:</p>
 <div class="codehilite"><pre><span></span><code><span class="n">Datamodel</span><span class="w"> </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">Datastore</span><span class="p">.</span><span class="n">Datamodel</span><span class="p">;</span>
@@ -2960,10 +2962,10 @@ rules in words, and <strong>Edit the rules…</strong> opens them as a form:</p>
 <p>The rules are said in words as they are changed, and with the database open the editor shows what they come to: which nodes
 fit now, and which are linked to something else today. Those stay as they are. It also says when a default is not one of the
 places, or when a node is not in this database.</p>
-<p>The rules are saved with the draft, like the rest of the model: in the type's source where that can be written, else as an
-override in the database. Rules that name a node can be kept with the database either way. An override replaces everything the
-code says for that type and end, also with <em>Anywhere</em>, and <strong>Remove the override</strong> goes back to it.</p>
-<p>The relation's own form lists every rule that types have for it, marks those that are overridden, and edits them there.
+<p>The rules are saved with the draft, like the rest of the model: in the type's source where that can be written, else as a
+model change in the database. Rules that name a node can be kept with the database either way. A model change replaces everything
+the code says for that type and end, also with <em>Anywhere</em>, and <strong>Undo the change</strong> goes back to it.</p>
+<p>The relation's own form lists every rule that types have for it, marks those that are model changes, and edits them there.
 <strong>Set rules for … of</strong> gives a type rules it does not have yet.</p>
 <h4 id="where-a-node-may-go">Where a node may go<a class="anchor" href="#where-a-node-may-go" aria-label="Link to this section">#</a></h4>
 <p>What the rules come to among the nodes that are there is two questions to the store:</p>
@@ -3202,7 +3204,7 @@ buttons, and files dropped on the field. A field whose nodes are chosen, never m
 <p>The store ignores <code>Display</code>, <code>AllowInlineEditing</code> and <code>HideUpload</code>, so changing them rebuilds nothing. An application
 reads them from the property's model (<code>RelationPropertyModel.Display</code>, <code>.AllowInlineEditing</code>, <code>.HideUpload</code> and the
 like). The admin UI's datamodel editor can change them (<em>Display</em>, <em>Allow inline editing</em> and <em>Hide upload</em>); for a
-type from compiled code, the change is saved as an override in the database
+type from compiled code, it is saved as a model change in the database
 (<a href="#31-overriding-attributes">§3.1</a>).</p>
 <hr />
 <h2 id="11-the-complete-example-model">11. The complete example model<a class="anchor" href="#11-the-complete-example-model" aria-label="Link to this section">#</a></h2>
@@ -3590,7 +3592,7 @@ whose folders are named <code>relatude.settings</code>, <code>relatude.data</cod
 Linux too, and needs no change. A relative path in the settings whose first folder is one of the three,
 such as <code>"Path": "Relatude.Data"</code>, is found the same way.</p>
 <p><code>Relatude.Settings/</code> also holds the custom log definitions (<a href="#321-defining-a-log">§32.1</a>) and the
-shared datamodel overrides (<a href="#31-overriding-attributes">§3.1</a>).
+project's model changes (<a href="#31-overriding-attributes">§3.1</a>).
 <a href="#122-what-goes-where-source-control-deployment-and-appsettings">§12.2</a> shows the whole layout and
 what to commit.</p>
 <p>At every start, three more layers are merged over the file, in this order:</p>
@@ -3859,7 +3861,7 @@ optional: without <code>ApiKey</code>, nothing is charged and nothing is reporte
 <tr>
 <td><code>ShortName</code></td>
 <td>null</td>
-<td>Names the database's folder of shared settings, <code>Relatude.Settings/&lt;ShortName&gt;/</code>. Letters, digits, <code>-</code> and <code>_</code>. See below.</td>
+<td>Names the database's folder in the project's settings, <code>Relatude.Settings/&lt;ShortName&gt;/</code>. Letters, digits, <code>-</code> and <code>_</code>. See below.</td>
 </tr>
 <tr>
 <td><code>AutoOpen</code></td>
@@ -3938,8 +3940,8 @@ optional: without <code>ApiKey</code>, nothing is charged and nothing is reporte
 </tr>
 </tbody>
 </table>
-<p><strong><code>ShortName</code>.</strong> A database's shared settings files are its log definitions, its GraphQL endpoints
-(<a href="#332-the-definition-file">§33.2</a>) and its datamodel overrides. With a short name they live in
+<p><strong><code>ShortName</code>.</strong> The project keeps each database's log definitions, GraphQL endpoints
+(<a href="#332-the-definition-file">§33.2</a>) and model changes. With a short name they live in
 <code>Relatude.Settings/&lt;ShortName&gt;/</code>; without one, directly in <code>Relatude.Settings/</code>. That is all you need
 with one database. Short names must be unique, and only one database can go without one. Set it in
 <code>relatude.db.json</code>, so that every installation reads the same folder.</p>
@@ -4852,29 +4854,31 @@ merged over the one before, so a later layer wins:</p>
 <td>1</td>
 <td><code>relatude.db.json</code></td>
 <td>you, or <code>relatude init</code></td>
-<td><em>shared</em></td>
+<td><em>project</em></td>
 </tr>
 <tr>
 <td>2</td>
 <td><code>relatude.db.overrides.json</code></td>
 <td>the settings pages of the admin UI</td>
-<td><em>this server</em></td>
+<td><em>changed here</em></td>
 </tr>
 <tr>
 <td>3</td>
 <td>the <code>RelatudeDB</code> configuration section</td>
 <td>appsettings, environment variables, user secrets</td>
-<td><em>appsettings</em>, locked</td>
+<td><em>locked by appsettings</em></td>
 </tr>
 <tr>
 <td>4</td>
 <td><code>OnServerSettingsInit</code>, <code>OnContainerSettingsInit</code>, <code>OnStoreSettingsInit</code></td>
 <td>your code</td>
-<td><em>code</em>, locked</td>
+<td><em>locked by code</em></td>
 </tr>
 </tbody>
 </table>
-<p>A setting none of them gives keeps its built-in default (tag <em>default</em>). One value followed through:</p>
+<p>A setting none of them gives keeps its default, with the tag <em>built in</em>. Click a tag to see what every
+layer says for that setting and which files they are in, also for a locked one. One value followed
+through:</p>
 <ol>
 <li><code>relatude.db.json</code> gives the database <code>"NodeCacheSizeGb": 1</code>.</li>
 <li>An administrator sets 2.5 on the settings page. The overrides file now holds 2.5.</li>
@@ -4889,20 +4893,31 @@ in either file.</p>
 stops the start, because the next save would overwrite it. If its storage cannot be reached at
 startup, the server starts without it, and the settings pages refuse to save until a restart can
 read it.</p>
-<p><strong>Move to shared</strong>, at the top right of the settings page, lists what is set only on this server, beside what
-<code>relatude.db.json</code> says. Choose entries, then:</p>
+<p><strong>Saving to the project.</strong> While you develop, <code>Relatude.Settings/</code> is the folder in source control, and
+a change you want every installation to have belongs there:</p>
 <ul>
-<li><strong>Move into relatude.db.json</strong> writes them into <code>relatude.db.json</code> and removes them from the
-  overrides file. Values from configuration are never moved. The file is rewritten, so its comments
-  are lost, and a moved secret is stored in plain text. Do this in development. On a server,
-  <code>relatude.db.json</code> is the deployed copy, which the next deployment replaces: use <strong>Download
-  changes</strong> there instead (<a href="#on-a-server">On a server</a>).</li>
-<li><strong>Discard</strong> puts back what <code>relatude.db.json</code> says, and saves.</li>
+<li><strong>Save to project</strong>, beside <strong>Save</strong>, saves what you changed on the page straight to the project.</li>
+<li>A plain <strong>Save</strong> keeps it on your computer, which is the place to try a value out. The message after
+  it has <strong>Save to project</strong> too, and so does the tag of every setting changed here.</li>
 </ul>
-<p>The same tags and <strong>Move to shared</strong> button are on every page that saves on this server:
-<strong>Databases</strong>, <strong>Activity</strong>, the model editor's overrides (<a href="#31-overriding-attributes">§3.1</a>),
-<strong>Logs</strong> (<a href="#321-defining-a-log">§32.1</a>), <strong>API</strong> (<a href="#332-the-definition-file">§33.2</a>) and the
-<strong>Scheduler</strong> (<a href="#363-the-scheduler-page">§36.3</a>).</p>
+<p>Some things stay on the installation unless you choose them one by one: memory budgets, folders and
+other settings that fit one computer. A secret is never saved to the project this way. Put it in user
+secrets (<a href="#appsettings-environment-variables-and-secrets">below</a>).</p>
+<p><strong>Changed here: 3</strong>, at the top right of the page, counts what is set on this installation only. It
+opens a list of it, beside what the project says. Choose entries, then:</p>
+<ul>
+<li><strong>Save to project</strong> writes them into <code>relatude.db.json</code> and removes them from the overrides file.
+  Values from configuration are never moved. The file is rewritten, so its comments are lost, and a
+  secret chosen here is stored in plain text. You are asked first about both.</li>
+<li><strong>Download for the project</strong> gives the changes as files to commit. On a deployed server it is the one
+  to use, since the next deployment replaces the <code>relatude.db.json</code> there
+  (<a href="#on-a-server">On a server</a>).</li>
+<li><strong>Undo</strong> puts back what the project says, and saves.</li>
+</ul>
+<p>The same tags and button are on every page that saves on this installation: <strong>Databases</strong>,
+<strong>Activity</strong>, the datamodel editor (<a href="#31-overriding-attributes">§3.1</a>), <strong>Logs</strong>
+(<a href="#321-defining-a-log">§32.1</a>), <strong>API</strong> (<a href="#332-the-definition-file">§33.2</a>) and the <strong>Scheduler</strong>
+(<a href="#363-the-scheduler-page">§36.3</a>).</p>
 <p><strong>Where the file is.</strong> It is kept with the default database (the one <code>DefaultStoreId</code> names), in an
 <code>overrides/</code> folder in that database's storage: <code>Relatude.Data/overrides/relatude.db.overrides.json</code>
 on local disk with the default settings, or a blob under <code>overrides/</code> on Azure Blob storage. So the
@@ -4980,6 +4995,8 @@ settings pages:</p>
 <li><code>Secret</code>, <code>ReadOnly</code>, <code>Unit</code>, <code>Placeholder</code>, <code>VisibleWhen</code>, <code>HiddenWhen</code>, <code>Suggestions</code>,
   <code>Editor = SettingEditor.Color</code> and list groups work as they do on the built-in pages.</li>
 <li><code>Applies</code> defaults to <code>Reopen</code>. Set <code>Live</code> for a value your code reads each time it uses it.</li>
+<li><code>StaysHere</code> names what usually differs between installations, by path: <code>["Folder", "Keys"]</code>. It is
+  then left out when changes are saved to the project together.</li>
 <li>Leave <code>Groups</code> out, and the tab shows every property in one group, labelled from <code>[DisplayName]</code>
   and <code>[Description]</code>. <code>[PasswordPropertyText(true)]</code> marks a secret.</li>
 </ul>
@@ -4999,30 +5016,30 @@ settings pages:</p>
 <td><code>new T()</code></td>
 </tr>
 <tr>
-<td>SHARED</td>
+<td>The project</td>
 <td><code>Relatude.Settings/{FileKey}.json</code></td>
 <td><code>Relatude.Settings/{short name}/{FileKey}.json</code>; <code>Relatude.Settings/{FileKey}.json</code> without a short name</td>
 </tr>
 <tr>
-<td>THIS SERVER</td>
+<td>Changed here</td>
 <td><code>overrides/{FileKey}.overrides.json</code>, beside <code>relatude.db.overrides.json</code></td>
 <td><code>overrides/{FileKey}.overrides.json</code> in the database's storage</td>
 </tr>
 <tr>
-<td>APPSETTINGS</td>
+<td>appsettings</td>
 <td><code>RelatudeDB:CustomSettings:{FileKey}</code></td>
 <td>that for every database, then <code>RelatudeDB:CustomSettings:Databases:{short name or id}:{FileKey}</code></td>
 </tr>
 <tr>
-<td>CODE</td>
+<td>code</td>
 <td><code>OnInit</code></td>
 <td><code>OnInit</code>, told which database</td>
 </tr>
 </tbody>
 </table>
-<p>The SHARED file needs only what differs from the class defaults, and it may have comments. The tab
-saves to THIS SERVER. <strong>Move to shared</strong> moves entries into the SHARED file, which is rewritten
-whole, so its comments are lost. Values from configuration and code are never saved, so a key in user
+<p>The project's file needs only what differs from the class defaults, and it may have comments. The tab
+saves and goes to the project as the settings pages do (<a href="#changes-made-in-the-admin-ui-relatudedboverridesjson">above</a>).
+The project's file is then rewritten whole, so its comments are lost. Values from configuration and code are never saved, so a key in user
 secrets stays out of every file:</p>
 <div class="codehilite"><pre><span></span><code>dotnet<span class="w"> </span>user-secrets<span class="w"> </span><span class="nb">set</span><span class="w"> </span><span class="s2">&quot;RelatudeDB:CustomSettings:webshop:PaymentApiKey&quot;</span><span class="w"> </span><span class="s2">&quot;sk_live_…&quot;</span>
 </code></pre></div>
@@ -5037,14 +5054,14 @@ result as read only.</p>
   taken), two sets with the same key or class, a settings class with no public parameterless
   constructor, a <code>Path</code> that names no property, a list whose elements have no <code>Guid Id</code>, or a group
   with no <code>Id</code> or the same <code>Id</code> twice.</li>
-<li>A SHARED or THIS SERVER file that is not valid JSON makes <code>Get&lt;T&gt;()</code> throw, naming the file. It does
-  not fall back to the defaults.</li>
+<li>A file that is not valid JSON, the project's or this installation's, makes <code>Get&lt;T&gt;()</code> throw, naming
+  the file. It does not fall back to the defaults.</li>
 </ul>
 <h3 id="122-what-goes-where-source-control-deployment-and-appsettings">12.2 What goes where: source control, deployment and appsettings<a class="anchor" href="#122-what-goes-where-source-control-deployment-and-appsettings" aria-label="Link to this section">#</a></h3>
 <p>An application on Relatude.DB is configured from four places: the <strong>code</strong>, the <strong>settings files</strong>
-in <code>Relatude.Settings/</code> (SHARED), the <strong>configuration</strong> of each environment (<code>appsettings*.json</code>,
-environment variables, secrets), and the <strong>data folder</strong> of each installation (THIS SERVER). Three
-rules decide what goes where:</p>
+of the project in <code>Relatude.Settings/</code>, the <strong>configuration</strong> of each environment
+(<code>appsettings*.json</code>, environment variables, secrets), and the <strong>data folder</strong> of each installation,
+with what was changed there. Three rules decide what goes where:</p>
 <ul>
 <li>What describes the application is committed to source control and deployed with the code.</li>
 <li>What an installation changed or recorded stays with that installation. It is never committed, and
@@ -5061,19 +5078,19 @@ project folder while you develop, and the folder the application is deployed to 
 ├── appsettings.json                   configuration for every environment   committed, no secrets
 ├── appsettings.Development.json       what Development changes              committed
 ├── appsettings.Production.json        what Production changes               committed, no secrets
-├── Relatude.Settings/                 SHARED: what the application says     committed, deployed
+├── Relatude.Settings/                 the project: what the application says committed, deployed
 │   ├── relatude.db.json               databases, storage, index engines, model sources
 │   ├── &lt;FileKey&gt;.json                 custom settings
-│   ├── datamodel.json                 datamodel overrides (§3.1)
+│   ├── datamodel.json                 model changes (§3.1)
 │   ├── logs/                          log definitions, one &lt;key&gt;.json per log (§32.1)
 │   ├── graphql/                       GraphQL endpoints, one &lt;name&gt;.json each (§33.2)
 │   └── &lt;ShortName&gt;/                   the same, per database with a short name
-├── Relatude.Data/                     THIS SERVER: this installation        never committed or deployed
+├── Relatude.Data/                     this installation                     never committed or deployed
 │   ├── data/ state/ backup/ logs/ …   transaction log, state, backups, log entries, indexes, files
-│   ├── overrides/                     what the admin UI changed here
+│   ├── overrides/                     what was changed here in the admin UI
 │   │   ├── relatude.db.overrides.json   settings (default database only)
 │   │   ├── &lt;FileKey&gt;.overrides.json     custom settings
-│   │   ├── datamodel.overrides.json     datamodel overrides
+│   │   ├── datamodel.overrides.json     model changes
 │   │   └── logs/  graphql/              log definitions and endpoints added, changed or removed here
 │   ├── datamodels/                    the model editor&#39;s draft and model history
 │   ├── modelsources/                  model files of RuntimeTypes sources without a Filepath
@@ -5083,25 +5100,26 @@ project folder while you develop, and the folder the application is deployed to 
 
 <p>Other databases keep the folders from <code>data/</code> to <code>datamodels/</code> in their own storage.
 <code>Relatude.Settings/</code> sits in the root data folder, so <code>ServerOptions.DefaultDataFolderPath</code> moves it
-too. A database's SHARED files are found by its short name, so set each database's <code>ShortName</code> in
+too. A database's files in the project are found by its short name, so set each database's <code>ShortName</code> in
 <code>relatude.db.json</code>, where every installation reads it (<a href="#121-every-setting-in-relatudedbjson">§12.1</a>).</p>
-<p>At every start, THIS SERVER is merged over SHARED. Logs and GraphQL endpoints are replaced whole: a
-definition on THIS SERVER replaces the SHARED one with the same key, and one removed on THIS SERVER
-is gone on that installation only.</p>
+<p>At every start, what was changed here is merged over the project's files. Logs and GraphQL endpoints
+are replaced whole: a definition changed here replaces the project's with the same key, and one removed
+here is gone on that installation only.</p>
 <h4 id="while-you-develop">While you develop<a class="anchor" href="#while-you-develop" aria-label="Link to this section">#</a></h4>
 <p><code>dotnet run</code> and Visual Studio start the application with the project folder as its content root. So
 the <code>Relatude.Settings/</code> the application reads is the folder in source control, and what the admin UI
 writes into it is ready to commit:</p>
 <ul>
 <li><strong>Settings</strong> changed on the settings pages go to the overrides file in <code>Relatude.Data/</code>, outside
-  source control. That is the place to try a value out. To keep a change, choose <strong>Move to shared</strong> →
-  <strong>Move into relatude.db.json</strong> on the settings page, and commit the file.</li>
+  source control. That is the place to try a value out. To keep a change, choose <strong>Save to project</strong>,
+  and commit the file.</li>
 <li><strong>Model changes</strong> in the model editor are written into the model source where it can be written:
   the model files of a <code>RuntimeTypes</code> source, or the generated C# files of a <code>CompiledTypes</code> source
-  (rebuild and restart to see them). Otherwise they are saved as overrides on THIS SERVER, and <strong>Move
-  to shared</strong> in the model editor moves them into <code>Relatude.Settings/…/datamodel.json</code>. Commit that.</li>
+  (rebuild and restart to see them). Otherwise they are kept in <code>Relatude.Data/</code> when the
+  model is activated, and <strong>Save to project</strong> takes them to <code>Relatude.Settings/…/datamodel.json</code>. Commit
+  that.</li>
 <li><strong>Log definitions</strong> and <strong>GraphQL endpoints</strong> made in the admin UI go to
-  <code>Relatude.Data/overrides/</code>. <strong>Move to shared</strong> on the Logs and API pages moves them into
+  <code>Relatude.Data/overrides/</code>. <strong>Save to project</strong> on the Logs and API pages takes them to
   <code>Relatude.Settings/…/logs/</code> and <code>…/graphql/</code>. Commit those.</li>
 <li><strong>A <code>RuntimeTypes</code> source without a <code>Filepath</code></strong> keeps its model files in
   <code>Relatude.Data/modelsources/</code>, inside the data folder. For a model that belongs to the application,
@@ -5181,24 +5199,23 @@ held file quotes the last lines other processes wrote there, which shows whether
 was told to stop and whether it closed.</p>
 <p>On Azure App Service, the application setting <code>WEBSITE_DISABLE_OVERLAPPED_RECYCLING=1</code> makes the host
 stop the old process before it starts the new one, so the two never meet.</p>
-<p><strong>Admin UI changes stay with the installation.</strong> Settings, datamodel overrides, log definitions and
-GraphQL endpoints changed on a server are kept on THIS SERVER, in the data folder. They survive every
-deployment, and each deployment's SHARED files still apply beneath them.</p>
-<p><strong>A move to SHARED on a server does not last.</strong> Every <strong>Move to shared</strong> writes into
-<code>Relatude.Settings/</code>, and so does activating a model change in a <code>RuntimeTypes</code> source whose
-<code>Filepath</code> is in the application's folder. On a server those files are the deployed copy, which the
-next deployment (or the next container) replaces. The moved entries have left the overrides file too,
-so they are lost. The dialogs warn about this outside the Development environment. Bring a change into
-the application through source control instead, with <strong>Download changes</strong>.</p>
-<p><strong>Download changes</strong> is in the menu under Server, and beside <strong>Reload</strong> on the settings pages. It lists
-everything this installation changed in the admin UI, grouped by kind and database: settings, custom
-settings, datamodel overrides, log definitions, GraphQL endpoints and the files of <code>RuntimeTypes</code>
-sources. Each entry shows what the application's file has and what it would have. Choose entries and
-download a zip. It holds:</p>
+<p><strong>Admin UI changes stay with the installation.</strong> Settings, model changes, log definitions and GraphQL
+endpoints changed on a server are kept in its data folder. They survive every deployment, and the
+project's files of each deployment still apply beneath them.</p>
+<p><strong>To bring a change home, download it.</strong> On a server the files in <code>Relatude.Settings/</code> are the deployed
+copy, which the next deployment (or the next container) replaces. A change written there is lost with
+it, and so is a model change activated in a <code>RuntimeTypes</code> source whose <code>Filepath</code> is in the
+application's folder. So outside the Development environment the admin UI offers <strong>Download for the
+project</strong> first. Writing into the deployed files is in the menu beside it, with a warning.</p>
+<p><strong>Changed here</strong>, in the menu under Server, lists everything this installation changed in the admin UI,
+grouped by kind and database: settings, custom settings, model changes, log definitions, GraphQL
+endpoints and the files of <code>RuntimeTypes</code> sources. Each entry shows what the project says and what is
+used here. Outside development everything that belongs in the project is chosen from the start, and what
+usually stays on an installation is marked. <strong>Download for the project</strong> gives a zip. It holds:</p>
 <ul>
 <li>each of the application's own files with the chosen changes in it, at its path in the project, such
   as <code>Relatude.Settings/relatude.db.json</code> or <code>Relatude.Settings/logs/requests.json</code>. A file is the
-  installation's copy with the changes merged in, as <strong>Move to shared</strong> would write it.</li>
+  installation's copy with the changes merged in, as <strong>Save to project</strong> would write it.</li>
 <li><code>relatude-changes.md</code>, which says what each file holds, which files to delete by hand (a log or
   endpoint removed on the installation), and which files hold secrets.</li>
 </ul>
@@ -5208,15 +5225,14 @@ first: a secret chosen anyway is written into the file in plain text, so move it
 before you commit. <code>relatude.db.json</code> is written without its comments. A <code>RuntimeTypes</code> source
 without a <code>Filepath</code> keeps its files in <code>Relatude.Data/</code>, so give the source a <code>Filepath</code> in the
 project first.</p>
-<p><strong>Overrides that the shared files now match are removed at start.</strong> When an installation starts on
-the new files, it removes every override that the shared files now say the same as. Settings and
-custom settings are cleaned when they are read. Datamodel overrides, log definitions and endpoints
-are cleaned when their database opens. A marker that removes a definition the shared folder no longer
-has is removed too. Each removal is written to the log. An entry set by configuration is never
+<p><strong>Changes that the project now has are cleared at start.</strong> When an installation starts on the new
+files, it removes every change of its own that the project's files now say the same as. Settings and
+custom settings are cleaned when they are read. Model changes, log definitions and endpoints are
+cleaned when their database opens. A marker that removes a definition the project no longer has is removed too. Each removal is written to the log. An entry set by configuration is never
 removed, and runtime types are never touched.</p>
 <p><strong>A restored data folder brings its changes along.</strong> Production's <code>Relatude.Data/</code> restored on a test
-server brings production's settings, datamodel overrides, log definitions and GraphQL endpoints with
-it, on THIS SERVER. Look through the <strong>Move to shared</strong> dialogs after such a restore.</p>
+server brings production's changes of settings, model, log definitions and GraphQL endpoints with it.
+Look through <strong>Changed here</strong> after such a restore.</p>
 <h4 id="appsettings-environment-variables-and-secrets">appsettings, environment variables and secrets<a class="anchor" href="#appsettings-environment-variables-and-secrets" aria-label="Link to this section">#</a></h4>
 <p>The <code>RelatudeDB</code> configuration section (<a href="#overriding-settings-from-configuration">above</a>) lets one
 <code>relatude.db.json</code> serve every environment. ASP.NET reads configuration in this order, a later source
@@ -5817,8 +5833,8 @@ middleware, so call it <em>after</em> your own <code>UseCors</code>, <code>UseHt
 <td>The server: its state, its databases, and server-wide settings such as the admin login and the custom settings of the server.</td>
 </tr>
 <tr>
-<td><strong>Download changes</strong></td>
-<td>What this installation changed in the admin UI, as files to commit (<a href="#on-a-server">On a server</a>).</td>
+<td><strong>Changed here</strong></td>
+<td>What was changed on this installation in the admin UI: save it to the project, download it as files to commit, or undo it (<a href="#on-a-server">On a server</a>).</td>
 </tr>
 <tr>
 <td><strong>Account</strong>, <strong>Test services</strong></td>
@@ -5832,7 +5848,7 @@ middleware, so call it <em>after</em> your own <code>UseCors</code>, <code>UseHt
   activating reopens the database on the new model.</li>
 <li>A type from compiled code or <code>OnDatamodelInit</code>: what the compiled code does not depend on, such as
   indexing, validation rules, defaults, access groups, titles and editor hints. The editor keeps these
-  as overrides, applied when the database opens (<a href="#31-overriding-attributes">§3.1</a>). Ids, names,
+  as model changes, applied when the database opens (<a href="#31-overriding-attributes">§3.1</a>). Ids, names,
   property types, inheritance and relations need a change in code.</li>
 </ul>
 <p>Check the <strong>Datamodel</strong> page after a modelling change. It shows each type's parents, so it is the
@@ -9906,17 +9922,17 @@ the log instead. The activity logs' keys are taken: <code>system</code>, <code>q
 <p><strong>Where definitions are kept.</strong> A definition is a <code>&lt;key&gt;.json</code> file in one of two folders, like
 everything the admin UI edits:</p>
 <ul>
-<li><strong>SHARED</strong> is <code>Relatude.Settings/logs/</code>, part of the application: kept in source control and
-  deployed with it. A database with a short name (<code>ShortName</code>,
-  <a href="#121-every-setting-in-relatudedbjson">§12.1</a>) uses <code>Relatude.Settings/&lt;short name&gt;/logs/</code>.</li>
-<li><strong>THIS SERVER</strong> is <code>overrides/logs/</code> on the database's storage, <code>Relatude.Data/overrides/logs/</code> by
-  default. The Logs page, <code>CustomLogs.Create</code> and <code>CustomLogs.Update</code> save here. A definition here
-  replaces the SHARED one with the same key. Deleting a SHARED log writes a marker here that removes
-  it on this installation.</li>
+<li><strong>The project's</strong> are in <code>Relatude.Settings/logs/</code>, kept in source control and deployed with the
+  application. A database with a short name (<code>ShortName</code>, <a href="#121-every-setting-in-relatudedbjson">§12.1</a>)
+  uses <code>Relatude.Settings/&lt;short name&gt;/logs/</code>.</li>
+<li><strong>Those changed here</strong> are in <code>overrides/logs/</code> on the database's storage,
+  <code>Relatude.Data/overrides/logs/</code> by default. The Logs page, <code>CustomLogs.Create</code> and <code>CustomLogs.Update</code>
+  save here. A definition here replaces the project's with the same key. Deleting one of the project's
+  logs writes a marker here that removes it on this installation.</li>
 </ul>
-<p>On the Logs page, each log is tagged <em>shared</em> or <em>this server</em>. <strong>Move to shared</strong> moves definitions
-from THIS SERVER into SHARED, or discards them. Move them in development and commit the folder: on a
-deployed server, SHARED is the deployed copy, and the next deployment replaces it
+<p>On the Logs page, each log has a tag: <em>project</em>, <em>changed here</em> or <em>added here</em>. Click it to undo the
+change or to save it to the project, and commit the folder. On a deployed server, download the changes
+instead, since the next deployment replaces the project's files there
 (<a href="#on-a-server">§12.2</a>).</p>
 <p>A definition file you write by hand, or copy from another application, into either folder is picked
 up when the database opens, or with <strong>Reload from disk</strong> on the Logs page.</p>
@@ -9968,7 +9984,7 @@ or delete it.</p>
 <span class="w">        </span><span class="n">Name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Duration (ms)&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">DataType</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LogDataType</span><span class="p">.</span><span class="n">Double</span><span class="p">,</span>
 <span class="w">        </span><span class="n">Statistics</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="k">new</span><span class="p">(</span><span class="n">StatisticsType</span><span class="p">.</span><span class="n">CountSumAvgMinMax</span><span class="p">)],</span>
 <span class="w">    </span><span class="p">});</span>
-<span class="w">    </span><span class="n">db</span><span class="p">.</span><span class="n">CustomLogs</span><span class="p">.</span><span class="n">Create</span><span class="p">(</span><span class="n">requests</span><span class="p">);</span><span class="w">   </span><span class="c1">// saved on THIS SERVER; the log starts at once</span>
+<span class="w">    </span><span class="n">db</span><span class="p">.</span><span class="n">CustomLogs</span><span class="p">.</span><span class="n">Create</span><span class="p">(</span><span class="n">requests</span><span class="p">);</span><span class="w">   </span><span class="c1">// saved on this installation; the log starts at once</span>
 <span class="p">}</span>
 </code></pre></div>
 
@@ -9979,7 +9995,7 @@ on Sunday. Set what matters to you.</p>
 why beforehand (null when the key can be used). <code>GetDefinition</code> and <code>GetDefinitions</code> return copies,
 so changing one has no effect until you pass it to <code>Update</code> (<a href="#326-changing-a-definition">§32.6</a>).
 <code>LogSettings</code> also reads and writes the JSON: <code>ToJson</code>, <code>FromJson</code>, <code>SaveToFile</code> and <code>LoadFromFile</code>.
-<code>MoveToSettings(keys)</code> and <code>DiscardData(keys)</code> are the code behind <strong>Move to shared</strong>.</p>
+<code>MoveToSettings(keys)</code> and <code>DiscardData(keys)</code> are the code behind <strong>Save to project</strong> and <strong>Undo</strong>.</p>
 <h3 id="322-recording-from-the-application">32.2 Recording from the application<a class="anchor" href="#322-recording-from-the-application" aria-label="Link to this section">#</a></h3>
 <p><code>db.CustomLogs</code> is the store's <code>ICustomLogs</code>. There are four ways to record, each one entry per call:</p>
 <div class="codehilite"><pre><span></span><code><span class="c1">// property-value pairs, timestamped now</span>
@@ -10686,13 +10702,13 @@ it at all, give it API keys or put it behind a reverse proxy.</p>
 <p>An endpoint is a JSON file, <code>&lt;name&gt;.json</code>, kept in one of two places like the other definitions
 the admin UI edits (<a href="#122-what-goes-where-source-control-deployment-and-appsettings">§12.2</a>):</p>
 <ul>
-<li><strong>SHARED</strong>: <code>Relatude.Settings/graphql/</code>, or <code>Relatude.Settings/&lt;ShortName&gt;/graphql/</code> for a
+<li><strong>The project's</strong>: <code>Relatude.Settings/graphql/</code>, or <code>Relatude.Settings/&lt;ShortName&gt;/graphql/</code> for a
   database with a short name. Commit it and deploy it with the application.</li>
-<li><strong>THIS SERVER</strong>: <code>overrides/graphql/</code> on the database's storage, which is
+<li><strong>Changed here</strong>: <code>overrides/graphql/</code> on the database's storage, which is
   <code>Relatude.Data/overrides/graphql/</code> by default. The API page saves here, and an endpoint here
-  replaces the SHARED one with the same id.</li>
+  replaces the project's with the same id.</li>
 </ul>
-<p><strong>Move to shared</strong> on the API page moves endpoints into SHARED. Every <code>.json</code> file in either folder
+<p>The tag of an endpoint says which it is, and has <strong>Save to project</strong>. Every <code>.json</code> file in either folder
 is an endpoint, so you can also write one by hand and choose <strong>Reload from disk</strong>. Comments and
 trailing commas are allowed, and enum values are written by name.</p>
 <div class="codehilite"><pre><span></span><code><span class="p">{</span>
@@ -13014,9 +13030,9 @@ takes them.</p>
 the arguments they take, and the recent runs. There you can add, change, turn off, remove and run
 schedules, start any job by hand with an argument, and stop a run. The editor shows the next run
 times as you type, so you can check a time zone or a list of days.</p>
-<p>The page saves to <code>relatude.db.overrides.json</code>, on THIS SERVER, and shows whether each schedule comes
-from SHARED or THIS SERVER. <em>Move to shared</em> moves it into <code>relatude.db.json</code>, so a timetable tried
-out on one server can become part of the application. A list set in appsettings or by
+<p>The page saves on this installation, in <code>relatude.db.overrides.json</code>, and each schedule has a tag that
+says whether it is the project's or was changed here. <em>Save to project</em> takes it to <code>relatude.db.json</code>,
+so a timetable you have tried out becomes part of the application. A list set in appsettings or by
 <code>OnStoreSettingsInit</code> is shown but locked.</p>
 <p>A run's batch shows on <em>Tasks › Queue</em> under the job's name. <em>Batches at once</em> in the settings
 changes how many jobs may run at the same time. With the <strong>Tasks</strong> log on (Activity page), every run

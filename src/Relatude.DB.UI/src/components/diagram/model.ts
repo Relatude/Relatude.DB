@@ -8,7 +8,7 @@ import type { NodeTypeJson } from "../../server/datamodel";
 import type { EdgeKind } from "./layouts";
 import type { EditorContext } from "../DatamodelEditors";
 import { indexMarks, relationMeta } from "../DatamodelIcons";
-import { isIndexed } from "../../server/overrides";
+import { indexedIn } from "../../server/overrides";
 
 export const nodeWidth = 210;
 export const headerHeight = 28;
@@ -54,6 +54,7 @@ export type Edge =
 export function buildDiagram(ctx: EditorContext, visibleTypes: Set<string>, ghostTypes: Set<string>, openBoxes: Set<string>, kinds: Set<EdgeKind>): { boxes: Box[]; edges: Edge[] } {
   const shown = new Set([...visibleTypes, ...ghostTypes]);
   const types = Object.values(ctx.model.NodeTypes).filter((t) => t.Id !== ctx.baseTypeId && shown.has(t.Id));
+  const isIndexed = indexedIn(ctx.model);
   const boxes: Box[] = types.map((t) => {
     const props = Object.values(t.Properties).filter((p) => !p.Internal);
     const limit = openBoxes.has(t.Id) ? props.length : maxRows;
@@ -61,7 +62,7 @@ export function buildDiagram(ctx: EditorContext, visibleTypes: Set<string>, ghos
       id: p.Id,
       name: p.CodeName,
       propertyType: p.PropertyType,
-      marks: indexMarks.filter((m) => (m.key === "indexed" ? isIndexed(ctx.model, p) : m.key === "wordIndex" ? p.IndexedByWords : p.IndexedBySemantic)).map((m) => m.key),
+      marks: indexMarks.filter((m) => (m.key === "indexed" ? isIndexed(p) : m.key === "wordIndex" ? p.IndexedByWords : p.IndexedBySemantic)).map((m) => m.key),
     }));
     const more = props.length - rows.length;
     return {

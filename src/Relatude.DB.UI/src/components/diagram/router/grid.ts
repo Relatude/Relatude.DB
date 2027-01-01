@@ -28,6 +28,17 @@ const laneBias = 0.0005;
 /** Bigger grids than this are not worth routing on: every line would take a good part of a second. */
 export const maxGridNodes = 300_000;
 
+/** The search's working memory. It outlives a grid, as a drag makes a grid for every step of it and
+ *  clearing this much each time cost more than the search; what is in use is told by generation. */
+let memory = { size: 0, generation: 0, g: new Float32Array(0), parent: new Int32Array(0), opened: new Int32Array(0), closed: new Int32Array(0) };
+function searchMemory(states: number) {
+  if (memory.size < states) {
+    const size = Math.ceil(states * 1.25);
+    memory = { size, generation: 0, g: new Float32Array(size), parent: new Int32Array(size), opened: new Int32Array(size), closed: new Int32Array(size) };
+  }
+  return memory;
+}
+
 /** A small binary heap of (key, value) pairs, the smallest key first. */
 class Heap {
   private keys: number[] = [];
@@ -103,12 +114,6 @@ export class Grid {
   private readonly usedV: Uint8Array;
   /** vertex[n]: a line already bends or ends at node n. */
   private readonly vertex: Uint8Array;
-  // the search's working memory, kept between lines and told apart by generation rather than cleared
-  private readonly g: Float32Array;
-  private readonly parent: Int32Array;
-  private readonly opened: Int32Array;
-  private readonly closed: Int32Array;
-  private generation = 0;
   private readonly heap = new Heap();
 
   constructor(xs: number[], ys: number[], rects: RouteRect[]) {
@@ -124,10 +129,6 @@ export class Grid {
     this.usedH = new Uint8Array(n);
     this.usedV = new Uint8Array(n);
     this.vertex = new Uint8Array(n);
-    this.g = new Float32Array(n * 4);
-    this.parent = new Int32Array(n * 4);
-    this.opened = new Int32Array(n * 4);
-    this.closed = new Int32Array(n * 4);
     for (const r of rects) this.block(r);
   }
 
@@ -195,8 +196,10 @@ export class Grid {
    * its horizontal runs when `rows` is set (the bundle leaves a top or bottom), else its vertical ones.
    */
   find(start: number, startDir: Dir, goal: number, goalDir: Dir, ideal: Pt, rows: boolean): number[] | null {
-    const { nx, ny, xs, ys, g, parent, opened, closed, heap } = this;
-    const gen = ++this.generation;
+    const { nx, ny, xs, ys, heap } = this;
+    const mem = searchMemory(nx * ny * 4);
+    const { g, parent, opened, closed } = mem;
+    const gen = ++mem.generation;
     heap.clear();
     const gx = goal % nx;
     const gy = (goal - gx) / nx;

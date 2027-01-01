@@ -20,8 +20,8 @@ namespace Relatude.DB.NodeServer.UI;
 /// is written on the server: the zip is for an installation whose files the next deployment replaces, to
 /// be put into the project by hand. What the configuration section decides is never exported.
 ///
-/// The same list is the admin UI's one dialog of what THIS SERVER holds: besides the download, each entry
-/// says whether it can be moved into SHARED or discarded where it is (MoveBlocked, DiscardBlocked: null when
+/// The same list is the admin UI's one dialog of what was changed here: besides the download, each entry
+/// says whether it can be saved to the project or undone where it is (MoveBlocked, DiscardBlocked: null when
 /// it can), and each group where it is kept and where a move writes it, so the dialog asks the command of
 /// the entry's kind - settings.overridesMove, datamodel.overridesMove, customLogs.dataMove... - itself.
 /// </summary>
@@ -35,14 +35,16 @@ sealed partial class UISettings {
 
     /// <summary>One entry of the list. Before and after are what the application's file has and would have,
     /// as text, secrets blanked out; Blocked says why an entry cannot be exported, MoveBlocked why it cannot be
-    /// moved into SHARED and DiscardBlocked why it cannot be discarded, each null when it can. Section is what
-    /// the dialog's tree lists it under within its group: a settings section, a type, a source.</summary>
+    /// saved to the project and DiscardBlocked why it cannot be undone, each null when it can. Section is what
+    /// the dialog's tree lists it under within its group: a settings section, a type, a source. StaysHere: it
+    /// usually belongs to this installation (<see cref="SettingDefinition.StaysHere"/>), so it is not chosen along with the rest.</summary>
     sealed record ExportEntry(string Id, string Label, string? Where, string? Section, string File, string Change, string? Before, string? After, bool Secret,
-        string? Blocked, string? MoveBlocked, string? DiscardBlocked);
+        string? Blocked, string? MoveBlocked, string? DiscardBlocked, bool StaysHere = false);
     /// <summary>Entries of one kind in one place. Area is the kind as the tree names it ("Settings", a custom set's
     /// title), Database the database's name (null for the server's own), Key a custom set's file key; From is
-    /// where THIS SERVER keeps them and Into where a move writes them, for the dialog's questions.</summary>
-    sealed record ExportGroup(string Kind, string Title, string Area, Guid? StoreId, string? Database, string? Key, string? From, string? Into, ExportEntry[] Entries);
+    /// where this installation keeps them and Into where a move writes them, for the dialog's questions, and
+    /// Comments whether that file has some, which a move takes away.</summary>
+    sealed record ExportGroup(string Kind, string Title, string Area, Guid? StoreId, string? Database, string? Key, string? From, string? Into, ExportEntry[] Entries, bool Comments = false);
     /// <summary>Development: Relatude.Settings is most likely the one in source control, so what is moved into
     /// it is kept; elsewhere it is the deployed copy the next deployment replaces.</summary>
     sealed record ExportList(string Server, bool Development, string Environment, string? ConfigSection, List<ExportGroup> Groups, List<string> Problems);
@@ -64,9 +66,9 @@ sealed partial class UISettings {
         }
         foreach (var container in _server.GetContainers().OrderBy(c => c.Settings.Name, StringComparer.OrdinalIgnoreCase)) {
             var name = databaseName(container.Settings);
-            kind("Datamodel overrides of " + name, () => {
+            kind("Model changes of " + name, () => {
                 var file = container.OverridesFile;
-                add(groups, "datamodel", "Datamodel overrides", container, file.DataLocation, file.SettingsLocation, exportDatamodel(container));
+                add(groups, "datamodel", "Model changes", container, file.DataLocation, file.SettingsLocation, exportDatamodel(container), file.SettingsHasComments);
             });
             foreach (var definitions in new[] { "logs", "graphql" }) {
                 kind((definitions == "logs" ? "Logs of " : "GraphQL endpoints of ") + name, () => {
@@ -80,9 +82,9 @@ sealed partial class UISettings {
         return new ExportList(_server.Settings.Name, _server.IsDevelopment, _server.EnvironmentName, _server.ConfigurationOverlay?.SectionName, groups, problems);
     }
 
-    static void add(List<ExportGroup> groups, string kind, string area, NodeStoreContainer container, string? from, string? into, ExportEntry[] entries) {
+    static void add(List<ExportGroup> groups, string kind, string area, NodeStoreContainer container, string? from, string? into, ExportEntry[] entries, bool comments = false) {
         var database = databaseName(container.Settings);
-        if (entries.Length > 0) groups.Add(new(kind, area + " · " + database, area, container.Settings.Id, database, null, from, into, entries));
+        if (entries.Length > 0) groups.Add(new(kind, area + " · " + database, area, container.Settings.Id, database, null, from, into, entries, comments));
     }
 
     static string databaseName(NodeStoreContainerSettingsBase settings) => string.IsNullOrEmpty(settings.Name) ? settings.Id.ToString() : settings.Name;
@@ -98,6 +100,7 @@ sealed partial class UISettings {
         var overlay = _server.ConfigurationOverlay;
         var context = new LookupContext(SettingsOverridesFile.ToJson(_server.Settings), file);
         var target = _server.SettingsFileRelativePath;
+        var comments = _server.SettingsFileHasComments;
         return file.Entries
             .Select(entry => (Entry: entry, Info: describePath(entry.Path, context)))
             .GroupBy(x => x.Info.ContainerId)
@@ -115,8 +118,8 @@ sealed partial class UISettings {
                         entry.Kind == SettingsPatch.EntryKind.Removed ? null : text(hide(entry.Value)),
                         x.Info.Secret || holdsSecret(entry.Value, hide) || holdsSecret(fileValue, hide),
                         configured ? "Set by the " + overlay!.SectionName + " configuration section, which is never exported." : null,
-                        moveBlocked, discardBlocked);
-                })]);
+                        moveBlocked, discardBlocked, x.Info.StaysHere);
+                })], comments);
             });
     }
 
@@ -138,12 +141,12 @@ sealed partial class UISettings {
                 secret || holdsSecret(entry.Value, hide) || holdsSecret(fileValue, hide),
                 configured ? "Set by " + set.DecidedOutsideTheFiles(entry.Path) + ", which is never exported."
                     : target == null ? set.SettingsFileDisplay + " is outside the application's folder." : null,
-                moveBlocked, discardBlocked);
+                moveBlocked, discardBlocked, customStaysHere(set, entry.Path));
         }).ToArray();
         if (entries.Length == 0) return null;
         var database = storeId is Guid sid && _server.Containers.TryGetValue(sid, out var c) ? databaseName(c.Settings) : null;
         return new ExportGroup("custom", definition.Title + (database == null ? "" : " · " + database), definition.Title, storeId, database, definition.FileKey,
-            set.DataFileDisplay, set.SettingsFileDisplay, entries);
+            set.DataFileDisplay, set.SettingsFileDisplay, entries, set.SettingsFileHasComments);
     }
 
     const string ofRelation = "relation"; // in an id, where a property's would be
@@ -156,10 +159,10 @@ sealed partial class UISettings {
             var label = shortName(e.TypeName) + (e.PropertyId == null ? "" : "." + (e.PropertyName ?? e.PropertyId.ToString())) + ": " + e.Attribute;
             var change = !inSettings ? e.Value == null ? "same" : "added"
                 : JsonNode.DeepEquals(shared, e.Value) ? "same" : e.Value == null ? "removed" : "changed";
-            // discarding is a change of the draft, which the data model editor makes itself: the dialog asks it
+            // undoing is a change of the draft, which the data model editor makes itself: the dialog asks it
             return new ExportEntry(id("datamodel", container.Settings.Id, e.TypeId, e.OfRelation ? ofRelation : e.PropertyId, e.Attribute), label, null, e.TypeName ?? e.TypeId.ToString(), target, change,
                 inSettings ? text(shared) : null, text(e.Value), false, null,
-                file.CanWrite ? null : "The database has no storage provider to keep THIS SERVER's overrides in.", null);
+                file.CanWrite ? null : "The database has no storage provider to keep changes made here in.", null);
         })];
         static string shortName(string? fullName) => fullName == null ? "" : fullName[(fullName.LastIndexOf('.') + 1)..];
     }
@@ -209,7 +212,7 @@ sealed partial class UISettings {
                 var relative = _server.RelativeToApplication(path);
                 result.Add(new ExportEntry(id("types", container.Settings.Id, source.Id, relative ?? path), Path.GetFileNameWithoutExtension(path), source.Name, source.Name,
                     relative ?? path, "file", null, File.ReadAllText(path), false, relative == null ? "The file is outside the application's folder." : null,
-                    "A runtime type is a file of its own, not an override: download it into the project, or point its source at a folder the project tracks.",
+                    "A runtime type is a file of its own: download it for the project, or point its source at a folder the project tracks.",
                     "Runtime types are changed and deleted in the data model editor."));
             }
         }
@@ -335,8 +338,8 @@ sealed partial class UISettings {
         sb.AppendLine("1. Unzip over the project's folder, so each file lands at its path.");
         sb.AppendLine("2. Review the changes in your version control's diff before committing. A file changed in the project since that");
         sb.AppendLine("   installation was deployed shows those changes too. " + Defaults.SettingsFileName + " is written without comments.");
-        sb.AppendLine("3. Deploy. When the installation starts on the new files, it takes out of its own overrides what they now say the same as,");
-        sb.AppendLine("   and logs what it took out.");
+        sb.AppendLine("3. Deploy. When the installation starts on the new files, what they now say too is no longer listed as changed there.");
+        sb.AppendLine("   The log says what that was.");
         if (files.Any(f => f.Path.StartsWith(Defaults.DataFolderPath + "/", StringComparison.OrdinalIgnoreCase))) {
             sb.AppendLine();
             sb.AppendLine("Runtime types are kept in " + Defaults.DataFolderPath + " unless their source names a file or folder. To keep them in");

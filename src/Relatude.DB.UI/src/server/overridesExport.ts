@@ -6,8 +6,8 @@ import { discardEndpointData, moveEndpointData } from "./graphql";
 import { customOverridesApi, serverOverridesApi } from "./settings";
 
 /**
- * One thing this installation changed in the admin UI, as the changes dialog lists it: what the download
- * puts into the application's files, and what can be moved into SHARED or discarded on THIS SERVER.
+ * One thing changed in the admin UI on this installation, as the changes dialog lists it: what the download
+ * puts into the project's files, and what can be saved to the project or undone.
  */
 export interface ExportEntry {
   /** what the download is asked for, and what the entry's own commands are told, taken apart by kind (see entryParts) */
@@ -25,10 +25,12 @@ export interface ExportEntry {
   secret: boolean;
   /** why it cannot be exported */
   blocked?: string | null;
-  /** why it cannot be moved into SHARED */
+  /** why it cannot be saved to the project */
   moveBlocked?: string | null;
-  /** why it cannot be discarded on THIS SERVER */
+  /** why it cannot be undone */
   discardBlocked?: string | null;
+  /** it usually belongs to this installation, so it is not chosen along with the rest */
+  staysHere?: boolean;
 }
 
 export type ExportKind = "settings" | "custom" | "datamodel" | "logs" | "graphql" | "types";
@@ -43,9 +45,11 @@ export interface ExportGroup {
   database?: string | null;
   /** a custom set's file key */
   key?: string | null;
-  /** where THIS SERVER keeps them, and where a move writes them */
+  /** where this installation keeps them, and where a move writes them */
   from?: string | null;
   into?: string | null;
+  /** the file a move writes has comments, which are then lost */
+  comments?: boolean;
   entries: ExportEntry[];
 }
 
@@ -59,6 +63,20 @@ export interface ExportList {
   groups: ExportGroup[];
   /** what could not be listed, by what it is */
   problems: string[];
+}
+
+/** What a tick on all of these chooses: what usually stays here is left out, unless there is nothing else. */
+export function chosenTogether<T extends { entry: Pick<ExportEntry, "staysHere"> }>(items: T[]): T[] {
+  const others = items.filter((i) => !i.entry.staysHere);
+  return others.length > 0 ? others : items;
+}
+
+/**
+ * What is chosen as the dialog opens. From the menu of a deployed application: everything to take along to the
+ * project, so not secrets nor what usually stays here. From a page, or on a developer's computer: nothing.
+ */
+export function chosenAtStart<T extends { entry: Pick<ExportEntry, "staysHere" | "secret" | "blocked"> }>(items: T[], development: boolean, fromPage: boolean): T[] {
+  return development || fromPage ? [] : items.filter((i) => !i.entry.blocked && !i.entry.secret && !i.entry.staysHere);
 }
 
 export function fetchOverridesExport(): Promise<ExportList> {
@@ -78,15 +96,15 @@ export function datamodelPathOf(id: string): OverridePath {
   return { typeId, propertyId: propertyId === "-" || ofRelation ? null : propertyId, attribute, ofRelation };
 }
 
-/** What moving or discarding entries of one group did: how many, and those it left as they were, with why. */
+/** What saving to the project, or undoing, entries of one group did: how many, and those it left as they were, with why. */
 export interface ChangeOutcome {
   done: number;
   rejected: { id: string; reason: string }[];
 }
 
 /**
- * Moves entries of one group into SHARED with the command of their kind - the same command the page of the
- * kind had its own dialog for. Runtime types are never moved: they are files of their own.
+ * Saves entries of one group to the project with the command of their kind. Runtime types are never moved:
+ * they are files of their own.
  */
 export async function moveEntries(group: ExportGroup, ids: string[]): Promise<ChangeOutcome> {
   const storeId = group.storeId ?? "";
@@ -111,9 +129,9 @@ export async function moveEntries(group: ExportGroup, ids: string[]): Promise<Ch
 }
 
 /**
- * Discards entries of one group on THIS SERVER, back to what SHARED says, with the command of their kind.
- * Datamodel overrides are discarded in the draft of the model, which only the data model editor holds: the
- * dialog asks the editor (see changes.ts), never this.
+ * Undoes entries of one group, back to what the project says, with the command of their kind. Model changes are
+ * undone in the draft of the model, which only the data model editor holds: the dialog asks the editor
+ * (see changes.ts), never this.
  */
 export async function discardEntries(group: ExportGroup, ids: string[]): Promise<ChangeOutcome> {
   const storeId = group.storeId ?? "";
@@ -135,7 +153,7 @@ export async function discardEntries(group: ExportGroup, ids: string[]): Promise
     case "graphql":
       return { done: (await discardEndpointData(storeId, ids.map((id) => entryParts(id, 2)[1]))).discarded, rejected: [] };
     case "datamodel":
-      throw new Error("Datamodel overrides are discarded in the data model editor, as it changes the draft.");
+      throw new Error("Model changes are undone in the data model editor, as it changes the draft.");
     case "types":
       throw new Error("Runtime types are changed and deleted in the data model editor.");
   }

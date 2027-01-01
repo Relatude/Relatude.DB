@@ -6,9 +6,9 @@ using System.Text.Json.Nodes;
 namespace Relatude.DB.NodeServer.Settings;
 
 /// <summary>
-/// One file of a set of custom settings: a plain file on disk - the SHARED file in Relatude.Settings, or
-/// the THIS SERVER file on local storage - or a key in a storage provider, for a THIS SERVER file kept in
-/// a blob container.
+/// One file of a set of custom settings: a plain file on disk - the project's file in Relatude.Settings, or
+/// this installation's file on local storage - or a key in a storage provider, for an installation's file
+/// kept in a blob container.
 /// </summary>
 public sealed class CustomSettingsFile {
     static readonly TimeSpan _writeTimeout = TimeSpan.FromSeconds(10);
@@ -74,9 +74,9 @@ public sealed class CustomSettingsFile {
 /// <param name="Database">That database's settings, for <see cref="ICustomSettingsDefinition{TSettings}.OnInit"/>.</param>
 /// <param name="Info">Where what was read is logged.</param>
 /// <param name="Warn">Where what was wrong with it is logged.</param>
-/// <param name="SettingsFile">SHARED, found again for every read and write, since a database's short name - which names the folder - can change while the server runs.</param>
-/// <param name="DataFile">THIS SERVER. Null when the overrides files are turned off (<see cref="ServerOptions.UseSettingsOverridesFile"/>),
-/// and saves go into SHARED. Throws when the storage it is kept in cannot be reached.</param>
+/// <param name="SettingsFile">The project's file, found again for every read and write, since a database's short name - which names the folder - can change while the server runs.</param>
+/// <param name="DataFile">This installation's file. Null when the overrides files are turned off (<see cref="ServerOptions.UseSettingsOverridesFile"/>),
+/// and saves go to the project's. Throws when the storage it is kept in cannot be reached.</param>
 /// <param name="Overlays">The configuration sections over both files, in the order they apply.</param>
 public sealed record CustomSettingsSources(
     ICustomSettingsDefinition Definition,
@@ -90,23 +90,24 @@ public sealed record CustomSettingsSources(
 
 /// <summary>
 /// One set of custom settings in force - the server's, or one database's - with the layers it was made
-/// from (see <see cref="ICustomSettingsDefinition"/>): the defaults of the settings class, SHARED
-/// (<c>{FileKey}.json</c> in Relatude.Settings), THIS SERVER (<c>{FileKey}.overrides.json</c>, the difference from
-/// SHARED, in the format of <see cref="SettingsPatch"/>), the configuration sections and the application's
+/// from (see <see cref="ICustomSettingsDefinition"/>): the defaults of the settings class, the project's
+/// file (<c>{FileKey}.json</c> in Relatude.Settings), what was changed here (<c>{FileKey}.overrides.json</c>, the
+/// difference from it, in the format of <see cref="SettingsPatch"/>), the configuration sections and the application's
 /// code.
 ///
 /// <para>The settings object in force (<see cref="Value"/>) is never changed in place: a save makes a new
 /// one, and code that asks again sees it. Saving takes the code's values and then the configuration's back
-/// out before it compares with SHARED, so neither ever reaches a file - the same as
+/// out before it compares with the project's file, so neither ever reaches a file - the same as
 /// <c>RelatudeDBServer.UpdateWAFServerSettingsFile</c> does for the server's own settings.</para>
 /// </summary>
 public sealed class CustomSettingsSet {
     const string _dataHeader =
         "// Custom settings \"{0}\" changed in the Relatude.DB admin UI on this installation. They are merged over\n"
-        + "// {1}, which every installation has, when the server starts. The server rewrites this file\n"
-        + "// on every save from the tab; move a change into {1} there to make it part of the application.\n";
+        + "// {1}, the project's file, when the server starts. The server rewrites this file\n"
+        + "// on every save from the tab; \"Changed here\" there saves a change to the project instead.\n";
+    const string _settingsHeaderStart = "// Custom settings \"";
     const string _settingsHeader =
-        "// Custom settings \"{0}\" of the application: kept in source control and deployed with it. What the admin UI\n"
+        _settingsHeaderStart + "{0}\" of the application: kept in source control and deployed with it. What the admin UI\n"
         + "// changes on an installation is kept in {1} and merged over this file.\n";
 
     // the settings files' own options, less what a settings class computes from its other values: a
@@ -150,36 +151,40 @@ public sealed class CustomSettingsSet {
     public object Value => _error != null ? throw new InvalidOperationException(_error) : Volatile.Read(ref _current);
     /// <summary>Why the files could not be read, when they could not: nothing is in force, and nothing is saved.</summary>
     public string? Error => _error;
-    /// <summary>Why the THIS SERVER file could not be read, when it could not: the settings come from
-    /// SHARED, configuration and code alone, and saves are refused, since a save would write over it.</summary>
+    /// <summary>Why this installation's file could not be read, when it could not: the settings come from
+    /// the project's file, configuration and code alone, and saves are refused, since a save would write over it.</summary>
     public string? DataUnavailable => _dataUnavailable;
-    /// <summary>SHARED, for people: Relatude.Settings/webshop.json.</summary>
+    /// <summary>The project's file, for people: Relatude.Settings/webshop.json.</summary>
     public string SettingsFileDisplay => settingsFile().Display;
-    /// <summary>THIS SERVER, for people; null when the overrides files are turned off and saves go into SHARED.</summary>
+    /// <summary>This installation's file, for people; null when the overrides files are turned off and saves go to the project's.</summary>
     public string? DataFileDisplay => _dataFile?.Display ?? (_dataUnavailable != null ? "the overrides folder of the storage" : null);
-    /// <summary>Whether saves go into THIS SERVER rather than SHARED.</summary>
+    /// <summary>Whether saves are kept on this installation rather than in the project's file.</summary>
     public bool HasDataFile => _sources.DataFile != null;
     /// <summary>The configuration sections over the files, for messages that name them.</summary>
     public IReadOnlyList<SettingsOverlay> Overlays => _sources.Overlays;
-    /// <summary>SHARED as read, over the defaults of the class, in the form the settings serialize to.</summary>
+    /// <summary>The project's file as read, over the defaults of the class, in the form the settings serialize to.</summary>
     public JsonObject Base { get { lock (_lock) return (JsonObject)_base.DeepClone(); } }
-    /// <summary>Everything THIS SERVER changes, one entry per setting, added element or removed element.</summary>
+    /// <summary>Everything changed here, one entry per setting, added element or removed element.</summary>
     public IReadOnlyList<SettingsPatch.Entry> Entries { get { lock (_lock) return _entries ??= SettingsPatch.Entries(_patch, _base); } }
 
     /// <summary>A copy of the settings in force, to change and hand to <see cref="Save"/>.</summary>
     public object Copy() => fromJson(toJson(Value));
 
-    /// <summary>The value SHARED gives a setting, or null when it gives none.</summary>
+    /// <summary>The value the project's file gives a setting, or null when it gives none.</summary>
     public JsonNode? FileValue(string path) {
         lock (_lock) return SettingsPatch.Read(_base, path)?.DeepClone();
     }
-    /// <summary>The entry of THIS SERVER that decides this setting, see <see cref="SettingsOverridesFile.ValueEntryFor"/>.</summary>
+    /// <summary>The entry changed here that decides this setting, see <see cref="SettingsOverridesFile.ValueEntryFor"/>.</summary>
     public SettingsPatch.Entry? ValueEntryFor(string path)
         => Entries.FirstOrDefault(e => e.Kind == SettingsPatch.EntryKind.Value && SettingsPatch.IsAtOrBelow(path, e.Path));
-    /// <summary>True when the list element at this path is one THIS SERVER adds.</summary>
+    /// <summary>The entry this setting is in, see <see cref="SettingsOverridesFile.EntryHolding"/>.</summary>
+    public SettingsPatch.Entry? EntryHolding(string path) => SettingsPatch.EntryHolding(Entries, path);
+    /// <summary>Whether the project's file has comments of its own, which a change saved there takes away.</summary>
+    internal bool SettingsFileHasComments => SettingsComments.AnyIn(SettingsFilePath, _settingsHeaderStart);
+    /// <summary>True when the list element at this path is one added here.</summary>
     public bool IsAdded(string elementPath)
         => Entries.Any(e => e.Kind == SettingsPatch.EntryKind.Added && string.Equals(e.Path, elementPath, StringComparison.OrdinalIgnoreCase));
-    /// <summary>The elements of the list at this path that THIS SERVER removes.</summary>
+    /// <summary>The elements of the list at this path that are removed here.</summary>
     public IEnumerable<SettingsPatch.Entry> RemovedFrom(string listPath)
         => Entries.Where(e => e.Kind == SettingsPatch.EntryKind.Removed && e.Path.StartsWith(listPath + "[", StringComparison.OrdinalIgnoreCase)
             && e.Path.IndexOf(']', listPath.Length) == e.Path.Length - 1);
@@ -208,9 +213,9 @@ public sealed class CustomSettingsSet {
 
     /// <summary>
     /// Saves <paramref name="edited"/> - a <see cref="Copy"/> with changes made to it - and puts it in force.
-    /// What differs from SHARED, the code's and configuration's values taken out, is written to THIS
-    /// SERVER, which is deleted when nothing is left; with the overrides files turned off it is all written
-    /// to SHARED. Returns true when a file changed.
+    /// What differs from the project's file, the code's and configuration's values taken out, is written to this
+    /// installation's file, which is deleted when nothing is left; with the overrides files turned off it is
+    /// all written to the project's. Returns true when a file changed.
     /// </summary>
     public bool Save(object edited) {
         if (edited.GetType() != Definition.SettingsType) throw new ArgumentException("The settings are a " + edited.GetType().Name + ", not a " + Definition.SettingsType.Name + ".");
@@ -235,9 +240,9 @@ public sealed class CustomSettingsSet {
     }
 
     /// <summary>
-    /// Moves entries out of THIS SERVER and into SHARED: the ones at <paramref name="paths"/>, or every one
+    /// Moves entries out of this installation's file and into the project's: the ones at <paramref name="paths"/>, or every one
     /// when it is null. Nothing in force changes. Entries a configuration section decides stay where they
-    /// are, so configuration never reaches SHARED. SHARED is rewritten whole, without its comments.
+    /// are, so configuration never reaches the project's file, which is rewritten whole, without its comments.
     /// Returns the paths moved.
     /// </summary>
     public string[] MoveIntoSettingsFile(IReadOnlyCollection<string>? paths = null) {
@@ -248,7 +253,7 @@ public sealed class CustomSettingsSet {
             if (moved.Length == 0) return [];
             writeSettings(newBase);
             _base = newBase;
-            // THIS SERVER is the difference from SHARED, which has just changed under it
+            // this installation's file is the difference from the project's, which has just changed under it
             var next = SettingsPatch.Diff(_base, fileLayer(_current));
             writeData(_dataFile, next);
             _patch = next;
@@ -258,7 +263,7 @@ public sealed class CustomSettingsSet {
         }
     }
 
-    /// <summary>SHARED as <see cref="MoveIntoSettingsFile"/> would write it, without writing anything;
+    /// <summary>The project's file as <see cref="MoveIntoSettingsFile"/> would write it, without writing anything;
     /// <paramref name="moved"/> says which entries it holds.</summary>
     public string SettingsTextWith(IReadOnlyCollection<string>? paths, out string[] moved) {
         lock (_lock) {
@@ -269,10 +274,10 @@ public sealed class CustomSettingsSet {
         }
     }
 
-    /// <summary>SHARED on disk.</summary>
+    /// <summary>The project's file on disk.</summary>
     public string? SettingsFilePath => settingsFile().DiskPath;
 
-    // SHARED with the entries named merged in; configuration never reaches it, so what it decides stays out
+    // the project's file with the entries named merged in; configuration never reaches it, so what it decides stays out
     (JsonObject Base, string[] Moved) baseWith(IReadOnlyCollection<string>? paths) {
         var wanted = paths == null ? null : new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
         var moved = new List<string>();
@@ -288,7 +293,7 @@ public sealed class CustomSettingsSet {
         return (toJson(fromJson(merged)), [.. moved]);
     }
 
-    /// <summary>SHARED as it is on disk now, its keys matched to the settings class, or null when there is
+    /// <summary>The project's file as it is on disk now, its keys matched to the settings class, or null when there is
     /// none or it cannot be read - for the warning about secrets kept in it.</summary>
     public JsonObject? ReadSettingsFileJson() {
         try {
@@ -300,7 +305,7 @@ public sealed class CustomSettingsSet {
         }
     }
 
-    /// <summary>Puts THIS SERVER somewhere else: written there first and only then taken away from where it
+    /// <summary>Puts this installation's file somewhere else: written there first and only then taken away from where it
     /// was, so a failure between the two leaves a copy rather than nothing. For the server's sets, which
     /// are kept beside relatude.db.overrides.json and go where it goes.</summary>
     internal void MoveDataFile(CustomSettingsFile next) {
@@ -318,7 +323,7 @@ public sealed class CustomSettingsSet {
         var definition = Definition;
         var type = definition.SettingsType;
         try {
-            // SHARED, over the defaults of the class: what a property it leaves out holds
+            // the project's file, over the defaults of the class: what a property it leaves out holds
             var shared = settingsFile();
             object fileSettings = newSettings();
             var text = shared.ReadText();
@@ -327,17 +332,17 @@ public sealed class CustomSettingsSet {
                 fileSettings = normalized.Deserialize(type, _json) ?? fileSettings;
             }
             _base = toJson(fileSettings);
-            // THIS SERVER: the difference from SHARED, read the way relatude.db.overrides.json is
+            // changed here: the difference from it, read the way relatude.db.overrides.json is
             _patch = [];
             var read = _sources.DataFile != null ? readData(type) : null;
             var effective = (JsonObject)_base.DeepClone();
             SettingsPatch.Merge(effective, _patch);
-            // APPSETTINGS
+            // the configuration
             foreach (var overlay in _sources.Overlays) overlay.Apply(effective);
             // after the overlays are applied, which is when they know what they decide
             if (read != null) removeRedundant(read);
             var current = fromJson(effective);
-            // CODE: what it changes is remembered, to be taken out again before every save
+            // code: what it changes is remembered, to be taken out again before every save
             var before = toJson(current);
             try {
                 definition.ApplyCode(current, _sources.Database);
@@ -386,7 +391,7 @@ public sealed class CustomSettingsSet {
         return patch;
     }
 
-    // entries SHARED now says the same as - moved there by hand, say - go from THIS SERVER at the read,
+    // entries the project now says the same as - put there by hand, say - go from this installation's file at the read,
     // configuration's aside
     void removeRedundant(JsonObject read) {
         var redundant = SettingsPatch.Redundant(read, _patch, _base).Where(e => !IsConfigured(e.Path, out _)).Select(e => e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);

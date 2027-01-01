@@ -26,14 +26,19 @@ import { Combo } from "./Combo";
 import { DialogTools } from "./DialogTools";
 import { Loading } from "./Loading";
 import { SourceTag } from "./SourceTag";
+import { OriginTag } from "./OriginPanel";
+import { notifyChangesMade } from "../changes";
+import { scheduleOrigin, undoQuestion } from "../origin";
+import { mayRewrite } from "../projectFile";
+import { serverOverridesApi } from "../server/settings";
 
 /**
  * The scheduler: which job runs when, what jobs there are to run, and how the runs went.
  *
  * A schedule is a setting of the database (LocalSettings.Schedules). This page edits the list with an
  * editor of its own - a timetable reads better as "every day at 02:00, next on Monday" than as a
- * dozen fields - but saves it exactly as the settings page would: on THIS SERVER, in the overrides
- * file, with Move to shared at the top right of the module to take it into SHARED. A list decided by
+ * dozen fields - but saves it exactly as the settings page would: on this installation, with the same
+ * ways back and into the project. A list decided by
  * appsettings or the application's code is shown and locked.
  *
  * Times of day are on the schedule's own clock - the server's time zone unless the schedule names
@@ -52,7 +57,7 @@ export function SchedulerView({ db, version, onSaved }: { db: DatabaseInfo; vers
     setInfo(data);
     setError(null);
   }, []);
-  // restarted when something was saved - here or in the Move to shared dialog - so the page shows it at once
+  // restarted when something was saved - here or in the Changed here dialog - so the page shows it at once
   useLive<SchedulerInfo>("scheduler.read", { storeId: db.id }, apply, { onError: setError, restartOn: version });
 
   const load = useCallback(async () => {
@@ -104,13 +109,12 @@ export function SchedulerView({ db, version, onSaved }: { db: DatabaseInfo; vers
   }
 
   async function remove(s: ScheduleView): Promise<void> {
-    const shared = !s.addedHere;
     const confirmed = await showConfirm(
       `Remove the schedule “${scheduleName(s)}”?`,
       `${s.summary}, ${s.job ?? "no job"} stops running. ` +
-        (shared
-          ? `It is in SHARED, ${info?.settingsFile ?? "relatude.db.json"}: removing it here is saved on THIS SERVER, and Move to shared takes the removal there - or takes it back.`
-          : "Its runs stay in the list below."),
+        (s.addedHere
+          ? "Its runs stay in the list below."
+          : "It is one of the project's, so it is removed on this installation only. Changed here undoes that, or saves the removal to the project."),
       { confirmLabel: "Remove", danger: true },
     );
     if (!confirmed.ok) return;
@@ -246,8 +250,7 @@ export function SchedulerView({ db, version, onSaved }: { db: DatabaseInfo; vers
         </div>
         {info.removedHere.length > 0 && (
           <div className="setting-items-removed">
-            Removed on THIS SERVER, still in SHARED ({info.settingsFile}): {info.removedHere.join(", ")}. Move to shared at the top right takes the removal there, or
-            takes it back.
+            Removed here, still in the project: {info.removedHere.join(", ")}. <i>Changed here</i>, at the top right, saves the removal to the project or undoes it.
           </div>
         )}
       </section>
@@ -362,33 +365,22 @@ export function SchedulerView({ db, version, onSaved }: { db: DatabaseInfo; vers
 // ---- where a schedule comes from ----
 
 function ScheduleSource({ schedule, info }: { schedule: ScheduleView; info: SchedulerInfo }) {
-  const data = info.dataFile ?? "the overrides file";
-  if (schedule.addedHere) {
-    return (
-      <SourceTag
-        kind="data"
-        small
-        title={`Added on THIS SERVER, ${data}; SHARED, ${info.settingsFile}, does not have it. Move to shared at the top right takes it there.`}
-      />
-    );
+  const origin = scheduleOrigin(schedule, { settingsFile: info.settingsFile, dataFile: info.dataFile, configSection: info.configSection, codeHook: "", development: info.development });
+  const paths = schedule.entries.map((e) => e.path);
+  // the button over the page counts again after either, which has this page read again too
+  async function undo(): Promise<void> {
+    const { ok } = await showConfirm(undoQuestion(origin, scheduleName(schedule)), origin.undo?.note ?? "", { confirmLabel: "Undo", danger: true });
+    if (!ok) return;
+    const { rejected } = await serverOverridesApi.discard(paths);
+    if (rejected.length > 0) await showError(`Could not undo ${scheduleName(schedule)}`, rejected[0].reason);
+    notifyChangesMade();
   }
-  if (schedule.changedHere.length > 0) {
-    return (
-      <SourceTag
-        kind="data"
-        small
-        label="this server · changed"
-        title={`In SHARED, ${info.settingsFile}, with ${schedule.changedHere.join(", ")} changed on THIS SERVER, ${data}. Move to shared at the top right takes the change there.`}
-      />
-    );
+  async function toProject(): Promise<void> {
+    if (!(await mayRewrite(info.settingsFile, info.settingsFileHasComments))) return;
+    await serverOverridesApi.move(paths);
+    notifyChangesMade();
   }
-  return (
-    <SourceTag
-      kind="settings"
-      small
-      title={`From SHARED, ${info.settingsFile} - part of the application, deployed to every installation. A change made here is saved on THIS SERVER.`}
-    />
-  );
+  return <OriginTag small origin={origin} onUndo={undo} onToProject={toProject} />;
 }
 
 // ---- a run, in a line ----
@@ -812,7 +804,7 @@ function ScheduleEditor({ db, info, target, onClose, onSaved }: { db: DatabaseIn
 
         <div className="dialog-row">
           <span className="muted sched-saves-to" title={info.dataFile ?? undefined}>
-            Saved on THIS SERVER
+            Saved on this installation
           </span>
           <button className="action-button primary" disabled={saving} onClick={() => void save()}>
             {target.schedule || id ? "Save" : "Add schedule"}

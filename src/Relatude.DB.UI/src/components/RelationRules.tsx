@@ -56,7 +56,7 @@ function endOf(ctx: EditorContext, viewId: string, ownerId: string, propertyId: 
   return type && property && relation ? { type, owner, property, relation } : null;
 }
 
-/** Takes an override of the rules away, and says what then applies. */
+/** Undoes a model change of the rules, and says what then applies. */
 type Reset = { title: string; onClick: () => void } | null;
 
 export function RulesField({ value, disabled, ctx, viewId, ownerId, propertyId, reset, onChange }: { value: string; disabled: boolean; ctx: EditorContext; viewId: string; ownerId: string; propertyId: string; reset?: Reset; onChange: (value: unknown) => void }) {
@@ -126,7 +126,7 @@ function RulesDialog({ initial, end, ctx, reset, onApply, onClose }: { initial: 
   const overridden = !!propertyOverride(ctx.model, type.Id, property.Id)?.Rules;
   const writable = ctx.writableSource(type.DatamodelSourceId);
   const toDatabase = overridden || !writable;
-  // what the type goes by if nothing is said here: what it inherits, and under an override what its source says
+  // what the type goes by if nothing is said here: what it inherits, and under a model change what its source says
   const below = useMemo(
     () => (via || toDatabase ? String(inheritedPropertySetting(ctx.model, type.Id, property, owner.Id, "Rules", toDatabase) ?? "").trim() : ""),
     [ctx.model, via, toDatabase, type, property, owner],
@@ -254,10 +254,10 @@ function RulesDialog({ initial, end, ctx, reset, onApply, onClose }: { initial: 
                 reset.onClick();
               }}
             >
-              Remove the override
+              Undo the change
             </button>
           )}
-          <span className="muted rules-kept">{toDatabase || (withDatabase && mayKeepHere) ? "Kept with the database, as an override." : "Kept in " + source + "."}</span>
+          <span className="muted rules-kept">{toDatabase || (withDatabase && mayKeepHere) ? "Kept with the database, as a model change." : "Kept in " + source + "."}</span>
           <div className="header-spacer" />
           <button className="action-button" onClick={onClose}>
             Cancel
@@ -602,18 +602,23 @@ export function RelationRulesList({ relation, ctx, fieldOf }: { relation: Relati
       <div className="dm-group-head static">
         <span>Rules</span>
         {rules.length > 0 && <span className="badge">{rules.length}</span>}
-        {overridden > 0 && <span className="badge dm-badge-override">{overridden} overridden</span>}
+        {overridden > 0 && <span className="badge dm-badge-override">{overridden} changed</span>}
       </div>
       <div className="dm-proplist">
         {rules.map((r, i) => {
           const frame = fieldOf(r.owner, r.type, r.property)?.frame;
           const name = `${r.type.CodeName}.${r.property.CodeName}`;
+          const edit = () => setEditing({ typeId: r.type.Id, ownerId: r.owner.Id, propertyId: r.property.Id });
           return (
             <div key={r.type.Id + r.property.Id} className={"dm-proprow static rules-listrow" + (r.overridden ? " overridden" : "")} title={r.text}>
               <TypeGlyph icon={modelIcon(ctx.model, r.type.Id)} kind={r.type.ModelType} size={14} />
-              <button className="link-button dm-propname" title={"Open " + name} onClick={() => ctx.select({ kind: "property", id: r.property.Id, typeId: r.owner.Id, viaTypeId: r.type.Id === r.owner.Id ? undefined : r.type.Id })}>
-                {name}
-              </button>
+              {frame ? (
+                <button className="link-button dm-propname" title={"Edit the rules for " + name} onClick={edit}>
+                  {name}
+                </button>
+              ) : (
+                <span className="dm-propname">{name}</span>
+              )}
               {r.overridden && frame?.chips}
               {r.overridden && frame?.reset && (
                 <button className="dm-reset dm-reset-override" title={frame.reset.title} onClick={frame.reset.onClick}>
@@ -622,7 +627,7 @@ export function RelationRulesList({ relation, ctx, fieldOf }: { relation: Relati
               )}
               <span className="header-spacer" />
               {frame && (
-                <button className="icon-button" title={"Edit the rules for " + name} onClick={() => setEditing({ typeId: r.type.Id, ownerId: r.owner.Id, propertyId: r.property.Id })}>
+                <button className="icon-button" title={"Edit the rules for " + name} onClick={edit}>
                   <IconPencil size={14} stroke={1.9} />
                 </button>
               )}

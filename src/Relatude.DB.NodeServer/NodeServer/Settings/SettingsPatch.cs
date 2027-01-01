@@ -93,6 +93,11 @@ public static class SettingsPatch {
         return next == '.' || next == '[';
     }
 
+    /// <summary>The entry that holds a setting: one for it, for an object or list it is part of that is set
+    /// whole, or for an added list element it is part of.</summary>
+    public static Entry? EntryHolding(IEnumerable<Entry> entries, string path)
+        => entries.FirstOrDefault(e => e.Kind != EntryKind.Removed && IsAtOrBelow(path, e.Path));
+
     // ---- diff ----
 
     static JsonObject diffObject(JsonObject from, JsonObject to) {

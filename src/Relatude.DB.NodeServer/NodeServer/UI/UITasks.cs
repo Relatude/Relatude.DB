@@ -205,8 +205,8 @@ sealed class UITasks {
     }
 
     /// <summary>
-    /// The Speed slider: saved as the database's setting (on THIS SERVER, like every change made in the admin
-    /// UI), which the queues follow at once. Refused, with the reason, when configuration or the application's
+    /// The Speed slider: saved as the database's setting (on this installation, like every change made in the
+    /// admin UI), which the queues follow at once. Refused, with the reason, when configuration or the application's
     /// code decides the setting.
     /// </summary>
     object throttle(TasksThrottlePayload p) {

@@ -124,7 +124,7 @@ repository's `Relatude.DB.Tests`). Facts that shape the code:
   too many, as a node may have had more for a while.
 - They are in every state file as the code says them, so the checksum writes the code's (`RelationModel.LimitsInSource`) where a database overrides one.
 - **The editor refuses one that existing links break** (`DatamodelValidator.checkRelationLimits`, by `IDataStore.GetRelationLimitBreaks`). That is for
-  clarity, as nothing would be lost: a deployed SHARED file is not asked about.
+  clarity, as nothing would be lost: a deployed file is not asked about.
 - **`MaxCountTo` is targets per source**, `MaxCountFrom` sources per target. What they come to in a kind is `Relation.MaxCountsOf`, and the form shows only
   those that mean something there (`relationFields`).
 - The CMS's `GuardSites` stays: a site's administrators differ from site to site, which one fixed group cannot say.
@@ -556,6 +556,21 @@ content lists draw theirs with it too, by an alias to this repository). Facts th
 - **A min or max of an index** is found again when the last node with the lowest or highest value goes (`ValueIndex`); it was kept before,
   so a range facet could start at a value no node had. Tests: `IdTerminalTests`, `PublishedInTests` in the CMS repository.
 
+## The datamodel's diagram (`src/Relatude.DB.UI/src/components/diagram/`)
+
+Boxes and lines drawn with WebGL (1 Jan 2027, as the SVG it was took 25 to 110 ms a frame at 400 types; now 1 to 7). The *Graph* tab is another drawing,
+still SVG. Facts that shape the code:
+
+- **`picture.ts` has no React**: camera, pointer, movement and drawing. The component keeps what is remembered and calls `show(content)`; a frame of a
+  drag or a zoom never renders React. Positions and lines reach the component as the hand lets go.
+- **Arranging and routing are a worker's** (`arrange.ts`, `arranger.ts`), as they take seconds at some hundred types. An answer holds only the lines that
+  changed, so none may be passed over except by a new arrangement, which answers them all. `layouts/methods.ts` is without icons for the worker.
+- **While the lines are found** a dragged box's stretch after it (`followBoxes`), and after a new arrangement they go straight. A box cannot be moved then.
+- **Text is the browser's**: a box is painted on a 2D canvas at the size it is shown in and is then a texture (`sprites.ts`), painted again once a zoom
+  rests, some milliseconds' worth a frame. A picture at its own size goes on whole pixels, or it blurs.
+- **`look.ts` says what a box and a line look like**, once, for the screen and for the SVG file (`svg.ts`). A new mark goes there.
+- `indexedIn` in `overrides.ts` is for many properties at once; `isIndexed` looks through every type for each.
+
 ## Finding a node in the admin UI (`src/Relatude.DB.UI/src/components/NodeFinder.tsx`, `server/nodeNames.ts`)
 
 One way to choose a node for a setting that holds it by id (31 Dec 2026; step 1 of `plans/relation-rules.md` in the CMS
@@ -663,6 +678,27 @@ in the CMS repository's `Relatude.DB.Tests`):
 - **`maxCount` counts versions**, so the walk of the chain (`WALFile.walkChain`) reads on until it has them, and one more.
 - **Compare nodes as they are read from the log**, never one from memory with one from the log: reading fills in defaults.
 - A test that counts writes of an indexed type by the log itself is a race with the indexing.
+
+## Project and changed here (settings, model changes, logs, endpoints, schedules)
+
+Everything the admin UI edits is the **project's** (`Relatude.Settings/`, committed and deployed) or **changed here**
+(`overrides/` in the database's storage), which wins (1 Jan 2027; until then they were called SHARED and THIS SERVER, and
+the model's *overrides*; tests: `SettingsOverridesFileTests`, `CustomSettingsTests` in the CMS repository's
+`Relatude.DB.Tests`, `dbOrigin.test.ts` in Relatude.CMS.UI). Facts that shape the code:
+
+- **The words** are for people alone: *built in*, *project*, *changed here*, *added here*, *removed here*, *locked by
+  appsettings* or *code*, *model change*; *Save to project*, *Download for the project*, *Undo*. *Discard* is for edits that are not saved. File
+  names, commands, the C# API and `--overrides` keep the word override. Do not show a user the old words.
+- **`origin.ts`** (no JSX) is the one place that says where a value comes from and what its tag offers; `OriginTag` draws it.
+  A new page with layered values makes an `Origin` there.
+- **An entry of the file may hold more than the field** (`EntryView`, `UISettingsProject.cs`): an object the project lacks and an added
+  list element are saved and undone whole, and the texts say so (*all of it*). Never save a field's path alone to the project.
+- **What one press leaves here** is `stays`: a secret, or an entry holding one; what configuration decides; and what
+  usually differs between installations, `StaysHere` on a `SettingDefinition`, a list or an `ICustomSettingsDefinition`. Mark a new setting that is
+  a memory budget, a folder or the like.
+- **Development decides what is offered first**: saving to the project there, downloading elsewhere, as a deployed copy is replaced.
+- **Comments in the project's file are lost** as it is written again, so a page asks first (`SettingsComments`, `mayRewrite`). The headers
+  the server writes itself are none: a changed header text goes beside the old one there.
 
 ## Encryption at rest (`LocalSettings.Encryption`)
 

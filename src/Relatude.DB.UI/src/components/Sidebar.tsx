@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { IconArrowUpRight, IconBook, IconDeviceDesktop, IconExternalLink, IconFileZip, IconLogout, IconUser } from "@tabler/icons-react";
+import { IconArrowUpRight, IconBook, IconDeviceDesktop, IconExternalLink, IconFileImport, IconLogout, IconUser } from "@tabler/icons-react";
 import { sections, type Section } from "../navigation";
 import { licenseAttention, type LicenseStatus } from "../server/license";
 import { fetchWhoAmI, type AdminLink, type DatabaseInfo, type WhoAmI } from "../server/serverInfo";
@@ -79,9 +79,9 @@ export function Sidebar({
             activeSectionId={activeSectionId}
             onSelectSection={onSelectSection}
           >
-            <button className="nav-item nav-tone-gray" onClick={() => openChanges({ intent: "download" })} title="Download changes: what was changed here, as the application's own files - or move it into SHARED, or discard it">
-              <IconFileZip size={16} stroke={1.8} />
-              <span className="label">Download changes</span>
+            <button className="nav-item nav-tone-gray" onClick={() => openChanges()} title="Changed here: everything saved on this installation only, to save to the project, download or undo">
+              <IconFileImport size={16} stroke={1.8} />
+              <span className="label">Changed here</span>
             </button>
           </NavGroup>
           <NavGroup

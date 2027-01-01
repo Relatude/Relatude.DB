@@ -92,11 +92,35 @@ export interface SettingView {
   codeSet: boolean;
   /** Saved in relatude.db.overrides.json - changed here - rather than coming from relatude.db.json. */
   inOverrides: boolean;
-  /** What relatude.db.json gives the setting, when `inOverrides`; null for secrets. */
+  /** What the project's file gives the setting, where something else decides it or it was changed here; null for secrets. */
   fileValue: unknown;
   fileHasValue: boolean;
+  /** the entry of the overrides file it is in; null when it was not changed here */
+  entry?: SettingEntry | null;
+  /** what was saved here under a value decided elsewhere; null for secrets */
+  savedHere?: unknown;
   /** said beside the setting while this installation's overrides file holds it: one every installation should agree on */
   warning?: string | null;
+}
+
+/** An entry of the overrides file: what is saved to the project or undone as one. */
+export interface SettingEntry {
+  /** the entry's own path, as the move and discard commands take it */
+  path: string;
+  label: string;
+  /** it holds more than the setting: an object the project lacks is saved whole, and so is an element added here */
+  wider: boolean;
+  added: boolean;
+  /** why one press does not save it to the project: it holds a secret, configuration decides it, or it usually stays here */
+  stays: "secret" | "configured" | "usual" | null;
+  undoBlocked: string | null;
+}
+
+/** What a save put in the project's file, and what it left here. */
+export interface SavedEntries {
+  file: string;
+  moved: SettingEntry[];
+  here: SettingEntry[];
 }
 
 /** One element of an editable collection: a storage provider, a file store. */
@@ -113,6 +137,7 @@ export interface SettingListItem {
   removeWarning?: string | null;
   /** added here: relatude.db.overrides.json holds it, relatude.db.json does not */
   addedHere: boolean;
+  entry?: SettingEntry | null;
 }
 
 export interface SettingList {
@@ -165,7 +190,15 @@ export interface SettingsPage {
    * where the changes made here are saved; null when they go straight into relatude.db.json. `error`
    * says the file could not be read at start: nothing in it is in force and saves are refused.
    */
-  overrides?: { file: string; count: number; error?: string | null } | null;
+  overrides?: {
+    file: string;
+    count: number;
+    error?: string | null;
+    /** the application runs on a developer's computer: the project's files are the ones to commit */
+    development: boolean;
+    /** the project's file has comments, which a change saved there takes away */
+    comments: boolean;
+  } | null;
   /** the secrets relatude.db.json itself holds; null when it holds none, or the settings do not come from a file */
   secretsInFile?: SecretsInFile | null;
   sections: SettingSection[];
@@ -229,6 +262,8 @@ export interface SettingsSaveResult {
   changed: string[];
   rejected: { path: string; reason: string }[];
   reopened: boolean;
+  /** null when saves go straight to the project's file */
+  entries: SavedEntries | null;
   settings: SettingsPage;
 }
 
@@ -238,8 +273,9 @@ export function fetchServerSettings(): Promise<SettingsPage> {
   return send<SettingsPage>("settings.server");
 }
 
-export function saveServerSettings(values: SettingValues): Promise<SettingsSaveResult> {
-  return send<SettingsSaveResult>("settings.serverSave", { values });
+/** With toProject, what was saved is moved into the project's file at once, but for what stays here. */
+export function saveServerSettings(values: SettingValues, toProject = false): Promise<SettingsSaveResult> {
+  return send<SettingsSaveResult>("settings.serverSave", { values, toProject });
 }
 
 export function fetchDatabaseSettings(storeId: string): Promise<SettingsPage> {
@@ -265,8 +301,8 @@ export function fetchAiModels(typeName: string, serviceUrl: string): Promise<AiM
   return send<AiModelChoices>("settings.aiModels", { typeName, serviceUrl });
 }
 
-export function saveDatabaseSettings(storeId: string, values: SettingValues, reopen: boolean): Promise<SettingsSaveResult> {
-  return send<SettingsSaveResult>("settings.dbSave", { storeId, values, reopen });
+export function saveDatabaseSettings(storeId: string, values: SettingValues, reopen: boolean, toProject = false): Promise<SettingsSaveResult> {
+  return send<SettingsSaveResult>("settings.dbSave", { storeId, values, reopen, toProject });
 }
 
 /** Adding and removing write straight through: a collection's shape is not something to stage. */
@@ -292,8 +328,8 @@ export function fetchCustomSettings(key: string, storeId: string | null): Promis
   return send<SettingsPage>("settings.custom", { key, storeId });
 }
 
-export function saveCustomSettings(key: string, storeId: string | null, values: SettingValues): Promise<SettingsSaveResult> {
-  return send<SettingsSaveResult>("settings.customSave", { key, storeId, values });
+export function saveCustomSettings(key: string, storeId: string | null, values: SettingValues, toProject = false): Promise<SettingsSaveResult> {
+  return send<SettingsSaveResult>("settings.customSave", { key, storeId, values, toProject });
 }
 
 export function addCustomListItem(key: string, storeId: string | null, path: string, values?: SettingValues): Promise<ListChangeResult> {
@@ -305,8 +341,8 @@ export function removeCustomListItem(key: string, storeId: string | null, path: 
 }
 
 /**
- * What the THIS SERVER file of one set of custom settings holds, and moving it into or discarding it for
- * its SHARED file: the same three calls as relatude.db.overrides.json has, for the set's own two files.
+ * What was changed here in one set of custom settings, and saving it to the project or undoing it: the
+ * same three calls as relatude.db.overrides.json has, for the set's own two files.
  */
 export function customOverridesApi(key: string, storeId: string | null): OverridesApi {
   return {
@@ -385,7 +421,7 @@ export function discardOverrides(paths: string[]): Promise<DiscardOverridesResul
   return send<DiscardOverridesResult>("settings.overridesDiscard", { paths });
 }
 
-/** One pair of a THIS SERVER file and its SHARED file, as the overrides dialog reads and changes it. */
+/** An installation's overrides file and the project's file under it, as the pages read and change them. */
 export interface OverridesApi {
   fetch: () => Promise<OverridesView>;
   move: (paths: string[]) => Promise<MoveOverridesResult>;

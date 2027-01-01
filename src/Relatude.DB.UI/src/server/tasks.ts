@@ -75,7 +75,7 @@ export interface TasksInfo {
   /** the queues live in the open store: a closed database has a queue file but nothing reading it */
   open: boolean;
   state: string;
-  /** 0-100, how eagerly background work is started: the setting LocalSettings.TaskQueueSpeed, saved on THIS SERVER */
+  /** 0-100, how eagerly background work is started: the setting LocalSettings.TaskQueueSpeed, saved on this installation */
   throttle?: number;
   /** what decides the speed when it is not the settings files - appsettings or the application's code - so the slider cannot change it */
   throttleLockedBy?: string | null;

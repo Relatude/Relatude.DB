@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { IconAdjustments, IconArrowBackUp, IconChevronDown, IconChevronRight, IconChevronUp, IconEye, IconEyeOff, IconList, IconListDetails, IconLock, IconPlus, IconRefreshAlert, IconRestore, IconSitemap, IconTrash } from "@tabler/icons-react";
 import { IndexMarks, KindIcon, PropertyIcon, RelationIcon, SourceDot, SourceIcon, kindMeta, relationMeta, sourceKindMeta, type IndexFlags } from "./DatamodelIcons";
-import { OverrideMarks, showValue, type EditorContext, type Selection } from "./DatamodelEditors";
-import { RemovedTag, SourceTag } from "./SourceTag";
+import { OverrideMarks, showValue, sourceSays, type EditorContext, type Selection } from "./DatamodelEditors";
+import { modelOrigin } from "../origin";
+import { OriginTag } from "./OriginPanel";
+import { SourceTag } from "./SourceTag";
 import { allProperties, fullName, sourcePath, type HistoryEntry, type ModelDiff, type NodeTypeJson, type OverridesFileInfo, type PropertyJson, type SourceInfo } from "../server/datamodel";
 import { declaringType, hasOverrides, inheritedPropertySetting, isIndexed, layerOf, listOverrides, listResets, relationOverride, setOverride, settingsOverride, type OverrideEntry } from "../server/overrides";
 import { ShownIcon } from "./IconPicker";
@@ -241,8 +243,8 @@ function TypesTable({ ctx, visibleTypes, ghostTypes, query, selection, diff, jus
                     {t.Hidden && <span className="badge">hidden</span>}
                     {t.IsInnerNode && <span className="badge">inner</span>}
                     {hasOverrides(ctx.model, t.Id) && (
-                      <span className="badge dm-badge-override" title="The type, or a property seen from it, is overridden: in SHARED or on THIS SERVER">
-                        overridden
+                      <span className="badge dm-badge-override" title="The type, or a property seen from it, has a model change">
+                        changed
                       </span>
                     )}
                   </td>
@@ -343,8 +345,8 @@ export function RelationsView({ ctx, visibleTypes, ghostTypes, query, selection,
                   {r.CodeName}
                   {changeBadge(diff, r.Id, "relation")}
                   {hasOverrides(ctx.model, r.Id) && (
-                    <span className="badge dm-badge-override" title="Overridden in SHARED or on THIS SERVER">
-                      overridden
+                    <span className="badge dm-badge-override" title="The relation has a model change">
+                      changed
                     </span>
                   )}
                 </td>
@@ -666,15 +668,15 @@ export function SourcesView({
 }
 
 /**
- * Every override the draft carries: what it sets, which of the two files it is in, what the source says
- * instead, and the way to take it away. Overrides are not a source - they add no types - but they are
- * where the model's values come from as much as the sources are, so they are listed under them.
+ * Every model change the draft carries: what the database uses in place of what the code says, which of the
+ * two files it is in, and the way back. They are not a source - they add no types - but they are where the
+ * model's values come from as much as the sources are, so they are listed under them.
  *
- * SHARED (Relatude.Settings, in source control and deployed to every installation) and THIS SERVER (this
- * installation's data folder) are merged, THIS SERVER over SHARED, and the model holds the result; a SHARED
- * override THIS SERVER takes away is listed too. The arrow takes one file away at a time, as in the forms. A row
- * opens the form the override belongs to; one whose type or property is gone from the model can only be
- * removed.
+ * The project's file (Relatude.Settings, in source control and deployed to every installation) and this
+ * installation's are merged, this one over the project's, and the model holds the result; a change of the
+ * project's that is removed here is listed too. The tag opens what each says, as in the forms, and the arrow
+ * undoes one file at a time. A row opens the form the change belongs to; one whose type or property is
+ * gone from the model can only be undone.
  */
 function OverridesPanel({ ctx, file }: { ctx: EditorContext; file: OverridesFileInfo }) {
   const settings = file.settings;
@@ -684,39 +686,36 @@ function OverridesPanel({ ctx, file }: { ctx: EditorContext; file: OverridesFile
     const fields = ofRelation ? ctx.schema.relation : propertyType ? [...ctx.schema.propertyCommon, ...(ctx.schema.propertyByType[propertyType] ?? [])] : ctx.schema.nodeType;
     return fields.find((f) => f.path === path);
   };
-  const settingsTitle = "In SHARED, " + file.settingsLocation + ": part of the application, in source control and on every installation. A change made here is written to THIS SERVER, " + file.dataLocation + ".";
-  const dataTitle = "On THIS SERVER, " + file.dataLocation + ": this installation's, saved when the model is activated. Move it into SHARED with Move to shared at the top right.";
   return (
     <div className="dm-overrides">
       <div className="dm-overrides-head">
         <IconAdjustments size={20} stroke={1.8} className="dm-overrides-icon" />
         <div className="dm-source-card-title">
-          <div className="dm-source-card-name">Overrides</div>
+          <div className="dm-source-card-name">Model changes</div>
           <div className="dm-overrides-files muted">
-            <SourceTag kind="settings" small title={settingsTitle} />
+            <SourceTag kind="settings" small />
             <span>
               <span className="dm-mono">{file.settingsLocation}</span>
               {file.settingsExists ? "" : " (none yet)"} · in source control, on every installation
             </span>
-            <SourceTag kind="data" small title={dataTitle} />
+            <SourceTag kind="data" small />
             <span>
-              <span className="dm-mono">{file.dataLocation}</span> · what the editor changed on this installation
+              <span className="dm-mono">{file.dataLocation}</span> · on this installation only
             </span>
           </div>
         </div>
-        <span className="badge dm-badge-override" title={settingsCount + " in SHARED, " + (rows.length - settingsCount) + " on THIS SERVER"}>
+        <span className="badge dm-badge-override" title={settingsCount + " from the project, " + (rows.length - settingsCount) + " changed here"}>
           {rows.length}
         </span>
       </div>
       {file.settingsError && <div className="dm-notice error">{file.settingsError}</div>}
       <div className="muted dm-help-text">
-        Attributes set on top of what the sources say, where a source cannot be written: a default value, whether a type or a property is in the text index, a property&apos;s index or
-        rules, who may link through a relation. The database applies them when it opens, as if the source said so. What is set here is saved on THIS SERVER when the model is activated; move overrides into SHARED, with Move to shared at
-        the top right, to have them in source control and on every installation.
-        {!file.writable && " The database has no storage provider to keep THIS SERVER's overrides in, so they cannot be saved until it has one."}
+        What the database uses in place of what the code says: a default value, whether a type or a property is in the text index, a property&apos;s index or rules, who may link
+        through a relation. A change made here applies, and is kept, when the model is activated.
+        {!file.writable && " The database has no storage provider to keep changes made here in, so they cannot be saved until it has one."}
       </div>
       {rows.length === 0 ? (
-        <div className="muted dm-empty">Nothing is overridden. Open a type, a property or a relation whose source cannot be written: the fields that can be overridden stay open.</div>
+        <div className="muted dm-empty">No changes. Open a type, a property or a relation from code: the fields that can be changed without it stay open.</div>
       ) : (
         <table className="dm-table dm-overrides-table">
           <thead>
@@ -724,9 +723,9 @@ function OverridesPanel({ ctx, file }: { ctx: EditorContext; file: OverridesFile
               <th>Type or relation</th>
               <th>Property</th>
               <th>Attribute</th>
-              <th>Overridden to</th>
-              <th>In</th>
-              <th>The source says</th>
+              <th>Used here</th>
+              <th>Set in</th>
+              <th>The code says</th>
               <th></th>
             </tr>
           </thead>
@@ -751,45 +750,43 @@ function OverridesPanel({ ctx, file }: { ctx: EditorContext; file: OverridesFile
                         type.PropertyOverrides?.[e.propertyId]?.[e.path]
                       : inheritedPropertySetting(ctx.model, e.typeId, property!, owner!.Id, e.path, true);
               const settingsValue = settingsOverride(settings, e.typeId, e.propertyId, e.path, e.ofRelation);
-              const layer = e.taken ? null : layerOf(settings, e.typeId, e.propertyId, e.path, e.value, e.ofRelation);
+              const path = { typeId: e.typeId, propertyId: e.propertyId, attribute: e.path, ofRelation: e.ofRelation };
+              const origin = modelOrigin({
+                value: e.taken ? undefined : e.value,
+                settingsValue,
+                declared: gone ? "nothing: it is not in the model" : showValue(declared, ctx),
+                says: sourceSays(ctx, (relation ?? type)?.DatamodelSourceId ?? ""),
+                activated: JSON.stringify(settingsOverride(ctx.overrides.active, e.typeId, e.propertyId, e.path, e.ofRelation) ?? null) === JSON.stringify(e.taken ? null : e.value),
+                show: (v) => showValue(v, ctx),
+                settingsLocation: file.settingsLocation,
+                dataLocation: file.dataLocation,
+                development: file.development,
+              })!;
+              // one file at a time: a change made here over one of the project's goes back to the project's
+              const undo = () => ctx.update((m) => setOverride(m, e.typeId, e.propertyId, e.path, origin.kind === "settings" ? undefined : settingsValue, e.ofRelation));
               const open = () => {
                 if (gone) return;
                 if (e.ofRelation) ctx.select({ kind: "relation", id: e.typeId });
                 else if (e.propertyId === null) ctx.select({ kind: "type", id: e.typeId });
                 else ctx.select({ kind: "property", id: e.propertyId, typeId: owner!.Id, viaTypeId: owner!.Id === e.typeId ? undefined : e.typeId });
               };
-              // one file at a time: THIS SERVER over a SHARED value goes back to the SHARED value
-              const back =
-                e.taken
-                  ? { title: "Use the SHARED override again: " + showValue(settingsValue, ctx), value: settingsValue }
-                  : layer === "data" && settingsValue !== undefined
-                    ? { title: "Back to the SHARED override: " + showValue(settingsValue, ctx), value: settingsValue }
-                    : layer === "settings"
-                      ? { title: "Take the SHARED override away on this installation: back to what the source says", value: undefined }
-                      : { title: "Remove the override", value: undefined };
               return (
                 <tr key={e.typeId + "/" + (e.propertyId ?? "") + "/" + e.path} className={"dm-row" + (gone ? " dm-ghost" : "")} onClick={open} title={gone ? "Not in the model any more: the database skips it" : "Open the form"}>
                   <td>{name}</td>
                   <td>{propertyName}</td>
                   <td>{field(e.path, property?.PropertyType ?? null, e.ofRelation)?.label ?? e.path}</td>
-                  <td className={e.taken ? "dm-override-taken" : "dm-override-value"}>{e.taken ? "taken away (SHARED: " + showValue(settingsValue, ctx) + ")" : showValue(e.value, ctx)}</td>
+                  <td className={e.taken ? "dm-override-taken" : "dm-override-value"}>{e.taken ? "removed here" : showValue(e.value, ctx)}</td>
                   <td className="dm-overrides-kept">
-                    {e.taken ? (
-                      <RemovedTag small title="THIS SERVER takes the SHARED override away on this installation, so the source's value applies here." />
-                    ) : layer === "settings" ? (
-                      <SourceTag kind="settings" small title={settingsTitle} />
-                    ) : (
-                      <SourceTag kind="data" small title={dataTitle + (settingsValue !== undefined ? " It is over SHARED's " + showValue(settingsValue, ctx) + "." : "")} />
-                    )}
+                    <OriginTag small origin={origin} onUndo={undo} onToProject={() => ctx.toProject(path)} />
                   </td>
                   <td className="muted">{gone ? "(not in the model)" : showValue(declared, ctx)}</td>
                   <td className="dm-cell-flags">
                     <button
                       className="icon-button"
-                      title={back.title}
+                      title={origin.undo?.label ?? "Undo"}
                       onClick={(ev) => {
                         ev.stopPropagation();
-                        ctx.update((m) => setOverride(m, e.typeId, e.propertyId, e.path, back.value, e.ofRelation));
+                        undo();
                       }}
                     >
                       <IconArrowBackUp size={15} stroke={1.9} />

@@ -24,15 +24,15 @@ public enum CustomSettingsScope {
 /// before:</para>
 /// <list type="number">
 /// <item>the defaults of the settings class: what a new instance holds;</item>
-/// <item>SHARED - <c>Relatude.Settings/{FileKey}.json</c>, or <c>Relatude.Settings/{short name}/{FileKey}.json</c>
+/// <item>the project - <c>Relatude.Settings/{FileKey}.json</c>, or <c>Relatude.Settings/{short name}/{FileKey}.json</c>
 /// for a set per database: part of the application, kept in source control and deployed with it;</item>
-/// <item>THIS SERVER - <c>overrides/{FileKey}.overrides.json</c>, beside relatude.db.overrides.json for a server
-/// set and on the database's own storage for a set per database: what the admin UI saved, as the
-/// difference from SHARED. It can be moved into SHARED from the tab;</item>
-/// <item>APPSETTINGS - the <c>RelatudeDB:CustomSettings:{FileKey}</c> configuration section (every database,
+/// <item>changed here - <c>overrides/{FileKey}.overrides.json</c>, beside relatude.db.overrides.json for a server
+/// set and on the database's own storage for a set per database: what the admin UI saved on this installation, as
+/// the difference from the project's file. It can be saved to the project from the tab;</item>
+/// <item>the configuration - the <c>RelatudeDB:CustomSettings:{FileKey}</c> configuration section (every database,
 /// for a set per database), and <c>RelatudeDB:CustomSettings:Databases:{short name or id}:{FileKey}</c> for
 /// one database only. Never written to either file;</item>
-/// <item>CODE - <see cref="ICustomSettingsDefinition{TSettings}.OnInit"/>, run at every start. Never written
+/// <item>code - <see cref="ICustomSettingsDefinition{TSettings}.OnInit"/>, run at every start. Never written
 /// either.</item>
 /// </list>
 /// </summary>
@@ -68,6 +68,13 @@ public interface ICustomSettingsDefinition {
     /// <see cref="DescriptionAttribute"/> where the class has them (<see cref="CustomSettingsCatalog.GroupsFor"/>).
     /// </summary>
     SettingGroupDefinition[] Groups => CustomSettingsCatalog.GroupsFor(SettingsType);
+    /// <summary>
+    /// What usually belongs to one installation, by property path ("Keys", "Menu.Rules"): a change of it made in
+    /// the admin UI, or of anything below it, is marked as one that stays here, and is not saved to the
+    /// project along with the rest. For values no group shows, such as keys made for the users of one
+    /// database; a setting a group shows says it with <see cref="SettingDefinition.StaysHere"/>.
+    /// </summary>
+    string[] StaysHere => [];
     /// <summary>Runs <see cref="ICustomSettingsDefinition{TSettings}.OnInit"/> on a settings object of
     /// <see cref="SettingsType"/>.</summary>
     void ApplyCode(object settings, NodeStoreContainerSettingsBase? database);
@@ -179,6 +186,7 @@ public static class CustomSettingsCatalog {
                 if (elementType != null) foreach (var field in list.Fields) check(field.Path, elementType);
             }
         }
+        foreach (var path in definition.StaysHere ?? []) check(path, type);
         foreach (var duplicate in groups.GroupBy(g => g.Id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)) {
             problems.Add(name + ": the group id \"" + duplicate.Key + "\" is used twice.");
         }

@@ -48,7 +48,9 @@ import {
   loadHistory,
   namespaceBase,
   newGuid,
+  moveOverridesToSettings,
   overridesKey,
+  type OverridePath,
   saveDraft,
   searchModel,
   sourceColors,
@@ -70,7 +72,8 @@ import { PropertyIcon, RelationIcon, SourceDot, SourceIcon, kindMeta, relationCo
 import { PropertyEditor, readOnlyNote, RelationEditor, SourceEditor, SourcePickerDialog, TypeEditor, type EditorContext, type Selection } from "./DatamodelEditors";
 import { peekSearchTarget, takeDatamodelTarget, takeSearchTarget, useNavigationRequest, type DatamodelTarget } from "../navigate";
 import { HistoryView, MatrixView, ModelsView, RelationsView, SourcesView } from "./DatamodelViews";
-import { linkDatamodelEditor, openChanges, useOnChangesMade } from "../changes";
+import { linkDatamodelEditor, notifyChangesMade, openChanges, useOnChangesMade } from "../changes";
+import { mayRewrite } from "../projectFile";
 import { setOverride } from "../server/overrides";
 import { forgetNames, nodeOfId, ownName, useNodeNames, useUserGroups } from "../server/nodeNames";
 import { IconAssignDialog } from "./IconAssignDialog";
@@ -591,11 +594,28 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
     [sourceInfos],
   );
 
-  // the two files the overrides are kept in, for the forms to say which one a value is in
+  // the two files the model changes are kept in, for the forms to say which one a value is in
   const overridesInfo = page?.overrides;
+  const activeOverrides = page?.active?.model.Overrides ?? null;
   const overrides = useMemo(
-    () => ({ settings: overridesInfo?.settings ?? null, settingsLocation: overridesInfo?.settingsLocation ?? "Relatude.Settings/datamodel.json", dataLocation: overridesInfo?.dataLocation ?? "overrides/datamodel.overrides.json" }),
-    [overridesInfo],
+    () => ({
+      settings: overridesInfo?.settings ?? null,
+      active: activeOverrides,
+      settingsLocation: overridesInfo?.settingsLocation ?? "Relatude.Settings/datamodel.json",
+      dataLocation: overridesInfo?.dataLocation ?? "overrides/datamodel.overrides.json",
+      development: overridesInfo?.development ?? false,
+    }),
+    [overridesInfo, activeOverrides],
+  );
+  const settingsLocation = overrides.settingsLocation;
+  const settingsHasComments = overridesInfo?.settingsHasComments;
+  const toProject = useCallback(
+    async (path: OverridePath) => {
+      if (!(await mayRewrite(settingsLocation, settingsHasComments))) return;
+      await moveOverridesToSettings(db.id, [path]);
+      notifyChangesMade();
+    },
+    [db.id, settingsLocation, settingsHasComments],
   );
   // the names of what the model refers to by id, user groups first, while the database is open to ask
   const open = db.state === "Open"; // as it is now: the page read is from when it was opened
@@ -614,12 +634,12 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
   const ctx: EditorContext | null = useMemo(
     () =>
       model && schema
-        ? { storeId: db.id, open, nameOf, model, draft: hasDraft ? model : null, schema, baseTypeId, codeSourceId, sources: sourceInfos, colors, typeCounts: page?.typeCounts ?? {}, writableSource, readOnlyReason, overrides, update, select: setSelection }
+        ? { storeId: db.id, open, nameOf, model, draft: hasDraft ? model : null, schema, baseTypeId, codeSourceId, sources: sourceInfos, colors, typeCounts: page?.typeCounts ?? {}, writableSource, readOnlyReason, overrides, toProject, update, select: setSelection }
         : null,
-    [db.id, open, nameOf, model, hasDraft, schema, baseTypeId, codeSourceId, sourceInfos, colors, page, writableSource, readOnlyReason, overrides, update],
+    [db.id, open, nameOf, model, hasDraft, schema, baseTypeId, codeSourceId, sourceInfos, colors, page, writableSource, readOnlyReason, overrides, toProject, update],
   );
 
-  // The changes dialog discards this database's overrides in the draft, which only this editor holds: while
+  // The changes dialog undoes this database's model changes in the draft, which only this editor holds: while
   // it is open, it says how. The draft is the latest one whenever the dialog asks, through the ref.
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
@@ -630,7 +650,7 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
     return linkDatamodelEditor(db.id, {
       database: db.name,
       warning: draftDiffers
-        ? `The draft of ${db.name} changes overrides that are not activated yet. They are not on THIS SERVER, so they are not listed here: activate the draft first to move them.`
+        ? `The draft of ${db.name} has model changes that are not activated yet, so they are not listed here. Activate the draft first.`
         : null,
       discard: async (paths) => {
         const editor = ctxRef.current;
@@ -645,7 +665,7 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
       },
     });
   }, [db.id, db.name, hasCtx, draftDiffers]);
-  // a move in the changes dialog changes the files, not what is in force: the draft being edited stays as it is
+  // saving to the project changes the files, not what is in force: the draft being edited stays as it is
   useOnChangesMade(() => {
     fetchDataOverrides(db.id)
       .then((v) => setPage((p) => (p ? { ...p, overrides: v.files } : p)))
@@ -723,8 +743,8 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
       const where = page?.overrides.dataLocation ?? "the database's storage";
       lines.push(
         removed
-          ? `Nothing is overridden on THIS SERVER any more: its file, ${where}, is removed.`
-          : `The overrides are saved on THIS SERVER, ${where}. SHARED, ${page?.overrides.settingsLocation}, is not changed: move overrides there from Sources, Overrides.`,
+          ? `No model changes are left on this installation: their file, ${where}, is removed.`
+          : `The model changes are saved on this installation, in ${where}.` + (page?.overrides.development ? " Save them to the project afterwards, from Changed here." : ""),
       );
     }
     if (v.textIndexOffTypes.length > 0) lines.push(`Text indexing is turned off for ${v.textIndexOffTypes.length} type${v.textIndexOffTypes.length === 1 ? "" : "s"}: ${v.textIndexOffTypes.length === 1 ? "its" : "their"} nodes' text is taken out of the text index.`);
@@ -1124,22 +1144,20 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
                 <IconRocket size={15} stroke={2} /> Activate…
               </button>
             </div>
-            {/* the top right of every module that saves on this server: activating writes the overrides
-                there, and this is the way into SHARED */}
+            {/* the top right of every module that saves on this installation: activating keeps the model changes there */}
             <ShareButton
               count={page.overrides.writable ? page.overrides.dataCount : 0}
               error={page.overrides.dataError}
               disabled={!page.overrides.writable}
               title={
                 page.overrides.writable
-                  ? `Overrides set in the editor are saved on THIS SERVER, ${page.overrides.dataLocation}, when the model is activated - merged over SHARED, ${page.overrides.settingsLocation}.`
-                  : "The database has no storage provider to keep THIS SERVER's overrides in."
+                  ? `Model changes made here are kept on this installation, in ${page.overrides.dataLocation}, when the model is activated. See them, save them to the project or undo them.`
+                  : "The database has no storage provider to keep model changes in."
               }
               onClick={() =>
                 openChanges({
-                  intent: "move",
                   focus: (_, group) => group.kind === "datamodel" && group.storeId === db.id,
-                  focusTitle: "Datamodel overrides of " + db.name,
+                  focusTitle: "Model changes of " + db.name,
                 })
               }
             />
@@ -1411,7 +1429,7 @@ export function DatamodelSection({ db }: { db: DatabaseInfo }) {
                         <div key={f.path} className={"dm-plan-file " + f.action} title={f.path}>
                           <span className="dm-plan-action">{f.action === "delete" ? "delete" : f.exists ? "rewrite" : "create"}</span>
                           <span className="dm-mono">{page.overrides.dataLocation}</span>
-                          <span className="muted">overrides on THIS SERVER</span>
+                          <span className="muted">model changes of this installation</span>
                         </div>
                       ) : (
                         <div key={f.path} className={"dm-plan-file " + f.action} title={f.path}>

@@ -28,8 +28,11 @@ sealed partial class UISettings {
         var file = _server.OverridesFile;
         if (file == null) return null;
         // Error: the file could not be read at start, so nothing in it is in force and nothing can be saved
-        return new { File = file.Display, Count = file.Entries.Count, Error = file.Unavailable };
+        return overridesSummary(file.Display, file.Entries.Count, file.Unavailable, _server.SettingsFileHasComments);
     }
+
+    /// <summary>Comments: the project's file has some, which a change saved there takes away.</summary>
+    object overridesSummary(string? file, int count, string? error, bool comments) => new { File = file, Count = count, Error = error, Development = _server.IsDevelopment, Comments = comments };
 
     // ---- the list ----
 
@@ -74,7 +77,7 @@ sealed partial class UISettings {
         var discardBlocked = decidedBy != null
             ? "Set by " + decidedBy + ", which decides it whichever file holds it."
             : wholeDatabase
-                ? "A whole database cannot be taken back here. Move it into " + Defaults.SettingsFileName + ", or edit the two files by hand."
+                ? "A whole database cannot be undone here. Save it to the project, or edit the two files by hand."
                 : null;
         var moveBlocked = configured ? "Set by the " + overlay!.SectionName + " configuration section, which is never copied into " + Defaults.SettingsFileName + "." : null;
         return (moveBlocked, discardBlocked);
@@ -159,7 +162,7 @@ sealed partial class UISettings {
     /// </summary>
     object discardOverrides(OverridesPathsPayload payload) {
         lock (_saveLock) {
-            var file = _server.OverridesFile ?? throw new Exception("The settings overrides file is turned off, so there is nothing to discard. ");
+            var file = _server.OverridesFile ?? throw new Exception("The settings overrides file is turned off, so there is nothing to undo. ");
             var wanted = new HashSet<string>(payload.Paths ?? [], StringComparer.OrdinalIgnoreCase);
             var discarded = new List<string>();
             var rejected = new List<RejectedSetting>();
@@ -189,7 +192,7 @@ sealed partial class UISettings {
         var (containerId, relative) = splitContainer(entry.Path);
         if (containerId == null && SettingsPatch.IsAtOrBelow(relative, nameof(RelatudeDBServerSettings.ContainerSettings))
             || containerId != null && relative.Length == 0) {
-            throw new Exception("A whole database cannot be taken back here.");
+            throw new Exception("A whole database cannot be undone here.");
         }
         object root = containerId == null ? _server.Settings : getContainer(containerId.Value).Settings;
         switch (entry.Kind) {
@@ -243,11 +246,13 @@ sealed partial class UISettings {
     // ---- what a path is called ----
 
     /// <summary>What the list says about one entry's path, read off the catalog.</summary>
-    sealed record PathInfo(Guid? ContainerId, string Relative, string Label, string? Where, bool Secret);
+    sealed record PathInfo(Guid? ContainerId, string Relative, string Label, string? Where, bool Secret, SettingDefinition? Definition = null, bool StaysHere = false);
 
     /// <summary>The settings in force and the overrides file, read once per request: labels look into
     /// both to name a list element by its own name field.</summary>
-    sealed record LookupContext(JsonObject Live, SettingsOverridesFile? File);
+    sealed record LookupContext(JsonObject Live, SettingsOverridesFile? File) {
+        public Dictionary<string, EntryView> Entries { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
 
     PathInfo describePath(string fullPath, LookupContext context) {
         var (containerId, relative) = splitContainer(fullPath);
@@ -257,17 +262,20 @@ sealed partial class UISettings {
             foreach (var group in section.Groups) {
                 var where = section.Title + " · " + group.Title;
                 foreach (var definition in group.Settings) {
-                    if (string.Equals(definition.Path, relative, StringComparison.OrdinalIgnoreCase)) return new(containerId, relative, definition.Label, where, definition.Secret);
+                    if (string.Equals(definition.Path, relative, StringComparison.OrdinalIgnoreCase)) return new(containerId, relative, definition.Label, where, definition.Secret, definition, definition.StaysHere);
                 }
-                if (group.List is not { } list || !relative.StartsWith(list.Path + "[", StringComparison.OrdinalIgnoreCase)) continue;
+                if (group.List is not { } list) continue;
+                // a list the project does not have is saved whole
+                if (samePath(relative, list.Path)) return new(containerId, relative, group.Title + wholeOfIt, where, false, null, list.StaysHere);
+                if (!relative.StartsWith(list.Path + "[", StringComparison.OrdinalIgnoreCase)) continue;
                 var close = relative.IndexOf(']', list.Path.Length);
                 if (close < 0) continue;
                 var elementPath = SettingsOverlay.OverridePath(containerId, relative[..(close + 1)]);
                 var item = list.ItemName + " \"" + elementLabel(list, elementJson(elementPath, context), elementPath) + "\"";
-                if (close == relative.Length - 1) return new(containerId, relative, char.ToUpperInvariant(item[0]) + item[1..], where, false);
+                if (close == relative.Length - 1) return new(containerId, relative, char.ToUpperInvariant(item[0]) + item[1..], where, false, null, list.StaysHere);
                 var field = relative[(close + 2)..];
                 var fieldDefinition = list.Fields.FirstOrDefault(f => string.Equals(f.Path, field, StringComparison.OrdinalIgnoreCase));
-                return new(containerId, relative, (fieldDefinition?.Label ?? field) + " of " + item, where, fieldDefinition?.Secret == true);
+                return new(containerId, relative, (fieldDefinition?.Label ?? field) + " of " + item, where, fieldDefinition?.Secret == true, fieldDefinition, fieldDefinition?.StaysHere == true || list.StaysHere);
             }
         }
         // an object set whole - the AI settings of a database that had none - or a setting the pages
@@ -275,7 +283,7 @@ sealed partial class UISettings {
         foreach (var section in catalog) {
             foreach (var group in section.Groups) {
                 if (group.Settings.Any(d => d.Path.StartsWith(relative + ".", StringComparison.OrdinalIgnoreCase))) {
-                    return new(containerId, relative, group.Title + " (all of it)", section.Title, false);
+                    return new(containerId, relative, group.Title + wholeOfIt, section.Title, false);
                 }
             }
         }

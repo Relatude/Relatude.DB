@@ -8,7 +8,7 @@
 // (paint-order is not everywhere), and a white page is put behind it all.
 
 /** What the stylesheet's variables resolve to in the file: the light palette. */
-const printPalette: Record<string, string> = {
+export const printPalette: Record<string, string> = {
   "--bg": "#f5f4f2",
   "--panel": "#ffffff",
   "--border": "#c6c1b9",
@@ -28,7 +28,11 @@ const hostId = "svg-export-host";
 
 /** The svg as it is on screen - its size, its view - saved as `fileName`. */
 export function downloadSvg(svg: SVGSVGElement, fileName: string, title: string): void {
-  const text = svgDocument(svg, title);
+  saveSvg(svgDocument(svg, title), fileName);
+}
+
+/** The text of an SVG document saved as `fileName`. */
+export function saveSvg(text: string, fileName: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml;charset=utf-8" }));
   try {
     const link = document.createElement("a");

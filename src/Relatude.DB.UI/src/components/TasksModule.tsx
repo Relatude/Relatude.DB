@@ -11,8 +11,8 @@ import type { DatabaseInfo } from "../server/serverInfo";
  *
  * Each view keeps its own section id, so the global search finds "Scheduler" and opens the page on
  * it, and the rail's entry opens the view that was open last.
- * The scheduler's schedules are settings saved on THIS SERVER, so that view carries the module's
- * Move to shared button at the top right; the queue saves nothing.
+ * The scheduler's schedules are settings, so that view carries the module's Changed here button at the
+ * top right; the queue saves nothing.
  */
 export type TasksView = "tasks" | "scheduler";
 
@@ -22,7 +22,7 @@ const views: { id: TasksView; label: string; icon: ComponentType<{ size?: number
 ];
 
 export function TasksModule({ db, view, onSelectView }: { db: DatabaseInfo; view: TasksView; onSelectView: (view: TasksView) => void }) {
-  // bumped by every save, here or in the Move to shared dialog: the button reads the overrides file
+  // bumped by every save, here or in the Changed here dialog: the button reads the overrides file
   // again, and the scheduler asks for a fresh picture
   const [version, setVersion] = useState(0);
   return (

@@ -1,11 +1,11 @@
-// The changes dialog: everything THIS SERVER holds that SHARED does not - settings, custom settings,
-// datamodel overrides, log and GraphQL definitions, runtime types - in one tree, to download as the
-// application's own files, move into SHARED or discard. It is the one dialog behind every Move to shared
-// button (ShareButton) and behind Download changes; each opens it on what it is about.
+// The Changed here dialog: everything changed in the admin UI on this installation - settings, custom
+// settings, the model, log and GraphQL definitions, runtime types - in one tree, to save to the project,
+// download as the project's own files, or undo. Every page's button (ShareButton) opens it on what the page
+// is about, and the menu opens the whole list.
 //
 // The dialog is drawn once, by ChangesHost in App, so any page can open it with openChanges. What it
-// changes is told through changesVersion, which the buttons that count what THIS SERVER holds read again
-// on, and through the opener's own onChanged.
+// changes is told through changesVersion, which the buttons that count read again on, and through the
+// opener's own onChanged.
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { ExportEntry, ExportGroup } from "./server/overridesExport";
@@ -14,17 +14,12 @@ import type { OverridePath } from "./server/datamodel";
 export interface ChangesRequest {
   /**
    * The entries the page that opened it is about: their branch is opened and scrolled to, the others
-   * closed. Everything is listed whatever it says.
+   * closed. Everything is listed whatever it says. Left out by the menu, which opens the whole list.
    */
   focus?: (entry: ExportEntry, group: ExportGroup) => boolean;
-  /** what the page is about, said when nothing of it is held here: "Log definitions of Main" */
+  /** what the page is about, said when nothing of it was changed here: "Log definitions of Main" */
   focusTitle?: string;
-  /**
-   * download: Download changes - everything that is not a secret starts chosen, and Download is the main
-   * button. move: a page's Move to shared - nothing starts chosen, and Move is.
-   */
-  intent: "download" | "move";
-  /** after anything was moved or discarded */
+  /** after anything was saved to the project or undone */
   onChanged?: () => void;
 }
 
@@ -38,7 +33,7 @@ let nextId = 1;
 const dialogListeners = new Set<() => void>();
 const emitDialog = () => dialogListeners.forEach((l) => l());
 
-export function openChanges(request: ChangesRequest): void {
+export function openChanges(request: ChangesRequest = {}): void {
   current = { ...request, id: nextId++ };
   emitDialog();
 }
@@ -63,13 +58,13 @@ export function useChangesDialog(): ChangesDialogState | null {
 let version = 0;
 const versionListeners = new Set<() => void>();
 
-/** Said by the dialog after it moved or discarded anything. */
+/** Said after anything changed here was saved to the project or undone. */
 export function notifyChangesMade(): void {
   version++;
   versionListeners.forEach((l) => l());
 }
 
-/** Goes up every time the dialog changed what THIS SERVER holds: a page counting it reads again. */
+/** Goes up every time that is said: a page counting what was changed here reads again. */
 export function useChangesVersion(): number {
   return useSyncExternalStore(
     (l) => {
@@ -80,7 +75,7 @@ export function useChangesVersion(): number {
   );
 }
 
-/** Calls back each time the dialog changes what THIS SERVER holds, from now on: a page reads again. */
+/** Calls back each time that is said, from now on: a page reads again. */
 export function useOnChangesMade(callback: () => void): void {
   const now = useChangesVersion();
   const seen = useRef(now);
@@ -96,16 +91,16 @@ export function useOnChangesMade(callback: () => void): void {
 // ---- the data model editor ----
 
 /**
- * Discarding a datamodel override changes the draft of the model, which only the data model editor of
- * that database holds. While it is open it says so here, and the dialog offers Discard for that
- * database's overrides; otherwise they can be moved and downloaded, not discarded.
+ * Undoing a model change changes the draft of the model, which only the data model editor of that
+ * database holds. While it is open it says so here, and the dialog offers Undo for that database's
+ * model changes; otherwise they can be saved to the project and downloaded, not undone.
  */
 export interface DatamodelEditorLink {
   /** the database's name, for the dialog's words */
   database: string;
-  /** puts back what SHARED, or the source, says in the draft; resolves with how many it found */
+  /** puts back what the project, or the code, says in the draft; resolves with how many it found */
   discard: (paths: OverridePath[]) => Promise<number>;
-  /** what the dialog should warn of: the draft changes overrides that are not activated yet */
+  /** what the dialog should warn of: the draft has model changes that are not activated yet */
   warning?: string | null;
 }
 

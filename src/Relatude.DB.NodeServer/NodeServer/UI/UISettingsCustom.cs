@@ -9,10 +9,10 @@ namespace Relatude.DB.NodeServer.UI;
 /// one per set, beside the server settings for a set of the server's and beside a database's settings for
 /// a set per database. A tab is the same page the server and database settings are - the same sections,
 /// groups, editors and marks - read from the definition's groups and the set's own layers, so a setting
-/// there says where its value comes from the same way: SHARED (<c>{FileKey}.json</c>), THIS SERVER
-/// (<c>{FileKey}.overrides.json</c>), APPSETTINGS or CODE, and is locked when one of the last two decides it.
-/// The set's THIS SERVER file is its own, so the tab has its own list of what it holds, to move into
-/// SHARED or discard.
+/// there says where its value comes from the same way: the project (<c>{FileKey}.json</c>), changed here
+/// (<c>{FileKey}.overrides.json</c>), the configuration or the code, and is locked when one of the last two
+/// decides it. What is changed here is in a file of the set's own, so the tab has its own list of it, to
+/// save to the project or undo.
 /// </summary>
 sealed partial class UISettings {
 
@@ -57,7 +57,7 @@ sealed partial class UISettings {
             definition.Description,
             SettingsFile = set.SettingsFileDisplay,
             ConfigSection = customConfigSection(set),
-            Overrides = set.HasDataFile ? new { File = set.DataFileDisplay, Count = set.Entries.Count, Error = set.DataUnavailable } : null,
+            Overrides = set.HasDataFile ? overridesSummary(set.DataFileDisplay, set.Entries.Count, set.DataUnavailable, set.SettingsFileHasComments) : null,
             SecretsInFile = customSecretsInFile(set),
             Sections = new[] {
                 new {
@@ -88,8 +88,10 @@ sealed partial class UISettings {
         var overridden = set.IsConfigured(path, out var configured);
         var codeSet = !overridden && set.IsSetByCode(path);
         var inOverrides = set.HasDataFile && set.ValueEntryFor(path) != null;
-        var fileValue = inOverrides ? set.FileValue(path) : null;
-        return settingView(definition, type, root, prefix, new SettingMarks(overridden, configured, codeSet, inOverrides, fileValue));
+        var decidedElsewhere = overridden || codeSet;
+        return settingView(definition, type, root, prefix, new SettingMarks(overridden, configured, codeSet, inOverrides,
+            inOverrides || (decidedElsewhere && set.HasDataFile) ? set.FileValue(path) : null,
+            customEntryView(set, path, root), decidedElsewhere && set.HasDataFile ? valueIn(set.EntryHolding(path), path) : null));
     }
 
     object buildCustomList(SettingListDefinition list, CustomSettingsSet set, Type type, object root) {
@@ -114,6 +116,7 @@ sealed partial class UISettings {
                     Blocking = Array.Empty<string>(),
                     RemoveWarning = (string?)null,
                     AddedHere = set.HasDataFile && (set.IsAdded(list.Path + "[" + id + "]") || set.ValueEntryFor(list.Path) != null),
+                    Entry = customEntryView(set, list.Path + "[" + id + "]", root),
                 };
             }),
         };
@@ -130,7 +133,7 @@ sealed partial class UISettings {
         return root + CustomSettingsCatalog.DatabasesConfigurationKey + ":" + (DatabaseShortName.Of(database) ?? database.Id.ToString()) + ":" + set.Definition.FileKey;
     }
 
-    /// <summary>The secrets SHARED holds for this set, the way <see cref="secretsInSettingsFile"/> lists those of relatude.db.json.</summary>
+    /// <summary>The secrets the project's file holds for this set, the way <see cref="secretsInSettingsFile"/> lists those of relatude.db.json.</summary>
     object? customSecretsInFile(CustomSettingsSet set) {
         var file = set.ReadSettingsFileJson();
         if (file == null) return null;
@@ -152,7 +155,7 @@ sealed partial class UISettings {
                 GroupId = f.Group.Id,
                 Where = f.ItemLabel != null ? f.Group.Title + " › " + f.ItemLabel : f.Section.Title + " › " + f.Group.Title,
                 Unused = set.DecidedOutsideTheFiles(f.Path) is { } decidedBy ? "the value in force comes from " + decidedBy
-                    : set.HasDataFile && set.ValueEntryFor(f.Path) != null ? "the value in force comes from this server's overrides" : null,
+                    : set.HasDataFile && set.ValueEntryFor(f.Path) != null ? "the value in force was changed here" : null,
                 ConfigKey = sectionName == null ? null : sectionName + ":" + f.ConfigPath,
                 ConfigIds = sectionName == null ? [] : f.ConfigIds.Select(c => new { Key = sectionName + ":" + c.Path, c.Value }).ToArray(),
             }).ToArray(),
@@ -168,7 +171,8 @@ sealed partial class UISettings {
             var copy = set.Copy();
             var result = applyCustom(set, copy, payload.Values);
             if (result.Changed.Count > 0) set.Save(copy);
-            return new { result.Changed, result.Rejected, Reopened = false, Settings = buildCustom(set) };
+            var entries = customEntriesAfterSave(set, result.Changed, payload.ToProject);
+            return new { result.Changed, result.Rejected, Reopened = false, Entries = entries, Settings = buildCustom(set) };
         }
     }
 
@@ -246,7 +250,7 @@ sealed partial class UISettings {
             var before = owner == null ? [] : existing(owner, property);
             var after = before.Where(item => idOf(item) != payload.Id).ToArray();
             if (after.Length == before.Length) throw new Exception("That " + list.ItemName + " is already gone. ");
-            // the last element gone from a list SHARED does not have at all: back to no list, which is what it says
+            // the last element gone from a list the project does not have at all: back to no list, which is what it says
             var none = after.Length == 0 && set.FileValue(list.Path) == null;
             property.SetValue(owner, none ? null : toArray(property.PropertyType.GetElementType()!, after));
             set.Save(copy);
@@ -262,7 +266,7 @@ sealed partial class UISettings {
         return list;
     }
 
-    // ---- THIS SERVER: the set's overrides file ----
+    // ---- changed here: the set's overrides file ----
 
     object buildCustomOverrides(CustomSettingsSet set) {
         var definition = set.Definition;
@@ -290,7 +294,7 @@ sealed partial class UISettings {
         };
     }
 
-    /// <summary>Why an entry of a set cannot be moved into SHARED, and why it cannot be discarded; null when it can.
+    /// <summary>Why an entry of a set cannot be saved to the project, and why it cannot be undone; null when it can.
     /// The set's own list and the changes dialog (settings.overridesExport) both ask it.</summary>
     static (string? Move, string? Discard) customBlocks(CustomSettingsSet set, string path) {
         var configured = set.IsConfigured(path, out _);
@@ -337,7 +341,7 @@ sealed partial class UISettings {
     }
 
     // a value shown in the list, with every secret inside an object or list set whole blanked out: a nested
-    // settings object SHARED did not have is saved whole, secrets and all
+    // settings object the project did not have is saved whole, secrets and all
     JsonNode? redactCustom(CustomSettingsSet set, JsonNode? value, string path, object? root) {
         switch (value) {
             case JsonObject obj: {
@@ -367,7 +371,9 @@ sealed partial class UISettings {
             foreach (var definition in group.Settings) {
                 if (string.Equals(definition.Path, path, StringComparison.OrdinalIgnoreCase)) return (definition.Label, where, definition.Secret);
             }
-            if (group.List is not { } list || !path.StartsWith(list.Path + "[", StringComparison.OrdinalIgnoreCase)) continue;
+            if (group.List is not { } list) continue;
+            if (samePath(path, list.Path)) return (group.Title + wholeOfIt, where, false);
+            if (!path.StartsWith(list.Path + "[", StringComparison.OrdinalIgnoreCase)) continue;
             var close = path.IndexOf(']', list.Path.Length);
             if (close < 0) continue;
             var elementPath = path[..(close + 1)];
@@ -379,7 +385,7 @@ sealed partial class UISettings {
             return ((fieldDefinition?.Label ?? field) + " of " + item, where, fieldDefinition?.Secret == true);
         }
         foreach (var group in set.Definition.Groups) {
-            if (group.Settings.Any(d => d.Path.StartsWith(path + ".", StringComparison.OrdinalIgnoreCase))) return (group.Title + " (all of it)", title, false);
+            if (group.Settings.Any(d => d.Path.StartsWith(path + ".", StringComparison.OrdinalIgnoreCase))) return (group.Title + wholeOfIt, title, false);
         }
         return (SettingsPatch.Display(path), title, false);
 
@@ -387,7 +393,7 @@ sealed partial class UISettings {
             try {
                 return SettingsAccessor.Read(root, elementPath) as JsonObject;
             } catch {
-                return null; // an element no longer there is named from SHARED
+                return null; // an element no longer there is named from the project's file
             }
         }
     }
@@ -400,7 +406,7 @@ sealed partial class UISettings {
         }
     }
 
-    /// <summary>Takes entries out of THIS SERVER by putting back what SHARED says - a value, a removed
+    /// <summary>Takes back entries changed here by putting back what the project says - a value, a removed
     /// element, an added one taken away - and saving, like the discard of relatude.db.overrides.json.</summary>
     object discardCustomOverrides(CustomOverridesPathsPayload payload) {
         lock (_saveLock) {
@@ -442,7 +448,7 @@ sealed partial class UISettings {
 }
 
 sealed record CustomSettingsPayload(string Key, Guid? StoreId);
-sealed record SaveCustomSettingsPayload(string Key, Guid? StoreId, Dictionary<string, JsonElement>? Values);
+sealed record SaveCustomSettingsPayload(string Key, Guid? StoreId, Dictionary<string, JsonElement>? Values, bool ToProject = false);
 sealed record CustomListAddPayload(string Key, Guid? StoreId, string Path, Dictionary<string, JsonElement>? Values);
 sealed record CustomListItemPayload(string Key, Guid? StoreId, string Path, Guid Id);
 sealed record CustomOverridesPathsPayload(string Key, Guid? StoreId, string[]? Paths);

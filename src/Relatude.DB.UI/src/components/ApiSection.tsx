@@ -28,12 +28,14 @@ import type { Language } from "../code/language";
 import { showConfirm, showError } from "../dialogs";
 import {
   deleteEndpoint,
+  discardEndpointData,
   executeEndpoint,
   fetchEndpoint,
   fetchEndpoints,
   fetchExamples,
   fetchExplorer,
   fetchKeyUsers,
+  moveEndpointData,
   newEndpointDefinition,
   normalizeDefinition,
   previewEndpoint,
@@ -47,15 +49,17 @@ import {
   type EndpointExampleGroup,
   type EndpointPreview,
   type EndpointsInfo,
+  type EndpointSummary,
   type EndpointTypeDef,
   type EndpointViewDef,
   type KeyUser,
 } from "../server/graphql";
 import type { DatabaseInfo } from "../server/serverInfo";
 import { CodeEditor } from "./CodeEditor";
-import { SourceTag } from "./SourceTag";
+import { OriginTag } from "./OriginPanel";
 import { ShareButton } from "./ShareButton";
-import { openChanges, useOnChangesMade } from "../changes";
+import { notifyChangesMade, openChanges, useOnChangesMade } from "../changes";
+import { definitionOrigin, undoQuestion } from "../origin";
 import { GraphQLExplorer, type ExplorerSource } from "./GraphQLExplorer";
 import { CopyText } from "./CopyText";
 import { Loading } from "./Loading";
@@ -91,7 +95,7 @@ export function ApiSection({ db }: { db: DatabaseInfo }) {
   useEffect(() => {
     load();
   }, [load]);
-  // read again after the changes dialog moved or discarded anything, wherever it was opened from
+  // read again after anything was saved to the project or undone, wherever from
   useOnChangesMade(load);
 
   async function reload() {
@@ -156,15 +160,14 @@ export function ApiSection({ db }: { db: DatabaseInfo }) {
           <IconPlus size={15} stroke={1.8} /> New endpoint
           {drafts[newTab] && <span className="clog-draft-dot" title="Unsaved changes" />}
         </button>
-        {/* the top right of every module that saves on this server: what is held there, and the way into SHARED */}
+        {/* the top right of every module that saves on this installation: what was changed in it */}
         {info.dataFolder && (
           <ShareButton
             className="at-end"
             count={info.dataEntries.length}
-            title={`Endpoints defined or changed here are saved on THIS SERVER, ${info.dataFolder} - this installation's - over SHARED, ${info.settingsFolder}.`}
+            title={`Endpoints defined or changed here are kept on this installation, in ${info.dataFolder}. See them, save them to the project or undo them.`}
             onClick={() =>
               openChanges({
-                intent: "move",
                 focus: (_, group) => group.kind === "graphql" && group.storeId === db.id,
                 focusTitle: "GraphQL endpoints of " + db.name,
               })
@@ -175,6 +178,7 @@ export function ApiSection({ db }: { db: DatabaseInfo }) {
       <div className="api-body">
         {!editing ? (
           <Overview
+            storeId={db.id}
             info={info}
             drafts={drafts}
             onOpen={setTab}
@@ -204,13 +208,38 @@ export function ApiSection({ db }: { db: DatabaseInfo }) {
 
 // ---- overview ----
 
+/** Where an endpoint's definition comes from, with the way back and into the project for one changed here. */
+function EndpointOrigin({ endpoint, info, storeId }: { endpoint: EndpointSummary; info: EndpointsInfo; storeId: string }) {
+  const id = endpoint.id;
+  const entry = info.dataEntries.find((e) => e.id === id);
+  const origin = definitionOrigin(
+    { source: endpoint.source, change: entry?.change, dataFile: entry?.dataFile ?? endpoint.file, settingsFile: entry ? entry.settingsFile : endpoint.file, development: info.development },
+    "endpoint",
+  );
+  // a file that could not be read has no id to name it by
+  if (!id) return <OriginTag small origin={{ ...origin, undo: null, toProject: null }} />;
+  async function undo(): Promise<void> {
+    const { ok } = await showConfirm(undoQuestion(origin, endpoint.name || endpoint.file), origin.undo?.note ?? "", { confirmLabel: "Undo", danger: true });
+    if (!ok) return;
+    await discardEndpointData(storeId, [id!]);
+    notifyChangesMade();
+  }
+  async function toProject(): Promise<void> {
+    await moveEndpointData(storeId, [id!]);
+    notifyChangesMade();
+  }
+  return <OriginTag small origin={origin} onUndo={undo} onToProject={toProject} />;
+}
+
 function Overview({
+  storeId,
   info,
   drafts,
   onOpen,
   onNew,
   onReload,
 }: {
+  storeId: string;
   info: EndpointsInfo;
   drafts: Record<string, EndpointDefinition>;
   onOpen: (id: string) => void;
@@ -235,7 +264,7 @@ function Overview({
         {!info.open && <div className="logs-note">The database is {info.state.toLowerCase()}; its endpoints answer with 503 until it is open, and the schema cannot be previewed.</div>}
         {info.endpoints.length === 0 ? (
           <p className="muted api-empty">
-            An endpoint is a json file - in SHARED, <code>{info.settingsFolder ?? "Relatude.Settings/graphql"}</code>, kept in source control, or on THIS SERVER,{" "}
+            An endpoint is a json file, in the project&apos;s <code>{info.settingsFolder ?? "Relatude.Settings/graphql"}</code> or on this installation only, in{" "}
             <code>{info.dataFolder ?? "overrides/graphql"}</code>, where saving here writes: the url it answers on, the node types and properties it exposes and under which
             names, views defined by a query, and whether it takes mutations. Create one here, or drop a file in either folder and reload.
           </p>
@@ -269,15 +298,7 @@ function Overview({
                 <span className="num">{e.error ? "" : e.viewCount}</span>
                 <span>{e.error ? "" : e.allowMutations ? "allowed" : "read only"}</span>
                 <span className="muted mono api-file">
-                  <SourceTag
-                    kind={e.source}
-                    small
-                    title={
-                      e.source === "settings"
-                        ? `Defined in SHARED, ${e.file} - part of the application, on every installation. A change saved here is written to THIS SERVER, ${info.dataFolder}.`
-                        : `Defined or changed on this installation: THIS SERVER, ${e.file}. Move it into SHARED with Move to shared at the top right.`
-                    }
-                  />{" "}
+                  <EndpointOrigin endpoint={e} info={info} storeId={storeId} />{" "}
                   {e.file}
                 </span>
                 <span className="api-row-pages">

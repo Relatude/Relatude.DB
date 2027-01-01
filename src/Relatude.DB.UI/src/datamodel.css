@@ -1245,101 +1245,46 @@ button.dm-source-card {
   cursor: grabbing;
 }
 
+.dm-diagram-svg.grabbing {
+  cursor: grabbing;
+}
+
+/* the datamodel's diagram is drawn on a canvas (components/diagram/picture.ts), with what lies over it */
+.dm-diagram-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dm-diagram-stage > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 /* the dotted square dragged over the drawing to pick boxes up */
 .dm-select-band {
-  fill: var(--accent);
-  fill-opacity: 0.08;
-  stroke: var(--accent);
-  stroke-width: 1;
-  stroke-dasharray: 4 3;
+  position: absolute;
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   pointer-events: none;
 }
 
-.dm-node {
-  cursor: pointer;
-}
-
-.dm-node-body {
-  fill: var(--panel);
-  stroke: var(--border);
-  stroke-width: 1.2;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.12));
-}
-
-.dm-node.selected .dm-node-body {
-  stroke: var(--accent);
-  stroke-width: 2.5;
-}
-
-/* inner node types are never stored on their own; a dashed body says so */
-.dm-node.inner .dm-node-body {
-  stroke-dasharray: 5 3;
-}
-
-.dm-node.ghost {
-  opacity: 0.4;
-}
-
-.dm-node.dim {
-  opacity: 0.25;
-}
-
-.dm-node-kind {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+.dm-diagram-note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
   pointer-events: none;
 }
 
-.dm-node-badge rect {
-  fill: rgba(255, 255, 255, 0.3);
-}
-
-.dm-node-badge text {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  fill: #fff;
-  pointer-events: none;
-}
-
-.dm-node-title {
-  font-size: 13px;
-  font-weight: 700;
-  pointer-events: none;
-}
-
-.dm-node-row-bg {
-  fill: transparent;
-}
-
-.dm-node-row:hover .dm-node-row-bg {
-  fill: var(--hover);
-}
-
-.dm-node-row.selected .dm-node-row-bg {
-  fill: var(--accent-soft);
-}
-
-.dm-node-prop {
-  font-size: 11.5px;
-  fill: var(--text);
-  pointer-events: none;
-}
-
-.dm-node-proptype {
-  font-size: 10.5px;
-  fill: var(--text-muted);
-  pointer-events: none;
-}
-
-.dm-node-mark {
-  pointer-events: none;
-}
-
-.dm-node-more .dm-node-proptype {
-  fill: var(--accent);
+.dm-diagram-working {
+  inset: auto auto 10px 12px;
 }
 
 /* the index marks of a property, wherever one is listed */
@@ -1368,21 +1313,6 @@ button.dm-source-card {
   fill: none;
   stroke: transparent;
   stroke-width: 12;
-}
-
-/* the pieces of a right-angled line, each a handle to push the line sideways by */
-.dm-edge-seg {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 12;
-}
-
-.dm-edge-seg.h {
-  cursor: ns-resize;
-}
-
-.dm-edge-seg.v {
-  cursor: ew-resize;
 }
 
 .dm-edge-line {

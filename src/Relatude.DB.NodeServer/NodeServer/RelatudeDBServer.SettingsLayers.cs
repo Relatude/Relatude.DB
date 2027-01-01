@@ -282,6 +282,9 @@ public partial class RelatudeDBServer {
         }
     }
 
+    /// <summary>Whether relatude.db.json has comments, which a change saved to the project takes away.</summary>
+    internal bool SettingsFileHasComments => _settingsLoader is LocalSettingsLoaderFile loader && SettingsComments.AnyIn(loader.FilePath);
+
     /// <summary>relatude.db.json relative to the application's folder, where a deployment puts it.</summary>
     internal string SettingsFileRelativePath {
         get {

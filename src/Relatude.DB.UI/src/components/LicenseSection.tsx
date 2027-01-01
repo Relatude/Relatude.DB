@@ -321,7 +321,7 @@ function AccountHero({
           )}
           {apiKeyLocked && <span className="license-lock">from appsettings</span>}
           {apiKeyInFile && (
-            <span className="license-lock warn" title="Stored in SHARED, relatude.db.json, which is usually in source control - see the warning above">
+            <span className="license-lock warn" title="Stored in the project's file, relatude.db.json, which is usually in source control - see the warning above">
               in relatude.db.json
             </span>
           )}

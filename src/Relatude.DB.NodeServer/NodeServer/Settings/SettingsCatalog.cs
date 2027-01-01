@@ -90,6 +90,10 @@ public sealed class SettingDefinition {
     /// installation's own file, for a setting every installation should agree on - one the files deployed
     /// with the application are found by, like the short name.</summary>
     public string? InOverridesWarning { get; init; }
+    /// <summary>The setting usually belongs to one computer or installation - a memory budget, a folder - so a
+    /// change made to it in the admin UI is marked as one that stays here: it is not saved to the project along
+    /// with the rest. It still can be, one by one.</summary>
+    public bool StaysHere { get; init; }
     public string? Placeholder { get; init; }
     /// <summary>A page worth reading before choosing, shown as a link under the help text. For a
     /// setting whose choice deserves more than the sentence there is room for here.</summary>
@@ -193,6 +197,9 @@ public sealed class SettingListDefinition {
     /// a choice anyone made.</summary>
     public Dictionary<string, string>? NewItem { get; init; }
     public required SettingDefinition[] Fields { get; init; }
+    /// <summary>Elements added or removed on an installation usually belong to it, as
+    /// <see cref="SettingDefinition.StaysHere"/> says of a setting.</summary>
+    public bool StaysHere { get; init; }
 }
 
 public sealed class SettingGroupDefinition {
@@ -248,7 +255,7 @@ public static class SettingsCatalog {
                 NewItem = new() { ["TypeName"] = newItemType, ["MaxMemoryUsageInMb"] = new IndexEngineSettings().MaxMemoryUsageInMb.ToString() },
                 Fields = [
                     new() { Path = "TypeName", Label = "Engine", Suggestions = types, Help = typeHelp, Link = typeLink },
-                    new() { Path = "MaxMemoryUsageInMb", Label = "Memory budget", Unit = "MB", Help = memoryHelp },
+                    new() { Path = "MaxMemoryUsageInMb", Label = "Memory budget", StaysHere = true, Unit = "MB", Help = memoryHelp },
                     new() {
                         Path = "Id", Label = "Engine id", ReadOnly = true,
                         Help = "What the default above refers to, and the name of the engine's folder below the index folder. Generated when the engine is added, and never reused.",
@@ -507,14 +514,14 @@ public static class SettingsCatalog {
                         },
                         new() {
                             Path = "ShortName", Label = "Short name", Applies = SettingApplies.Reopen, Placeholder = "None",
-                            Help = "Names this database's folder in " + Defaults.SettingsFolderPath + " - its SHARED files, which every installation has: " + DatabaseShortName.SettingsFolder("{short name}")
-                                + "/ holds the definitions of its logs (logs/) and GraphQL endpoints (graphql/) and its datamodel overrides (datamodel.json). "
+                            Help = "Names this database's folder in " + Defaults.SettingsFolderPath + " - the part of the project's files that is this database's: " + DatabaseShortName.SettingsFolder("{short name}")
+                                + "/ holds the definitions of its logs (logs/) and GraphQL endpoints (graphql/) and its model changes (datamodel.json). "
                                 + "Without one they are kept directly in " + Defaults.SettingsFolderPath + ", which only one database can do. "
                                 + "Letters, digits, '-' and '_', and unique among the databases. A change takes the files along when the database is next opened. "
                                 + "Every installation should have the same short name, so give it in " + Defaults.SettingsFileName + ".",
-                            InOverridesWarning = "This short name is only this installation's: it is saved on THIS SERVER (" + SettingsOverridesFile.FileName + "), not in " + Defaults.SettingsFileName + ". "
-                                + "The SHARED files every installation has - the log and endpoint definitions, the datamodel overrides - are found by the short name, "
-                                + "so this installation reads other ones than the rest. Move it into " + Defaults.SettingsFileName + " with Move to shared at the top right of the page, or set it back.",
+                            InOverridesWarning = "This short name is only this installation's: " + Defaults.SettingsFileName + " does not have it. "
+                                + "The project's log and endpoint definitions and model changes are found by the short name, "
+                                + "so this installation reads other ones than the rest. Save it to the project, or undo it.",
                         },
                         new() {
                             Path = "Description", Label = "Description", Applies = SettingApplies.Live,
@@ -644,17 +651,17 @@ public static class SettingsCatalog {
                                 Help = "Local disk keeps files in a folder under the application. Azure Blob Storage keeps them in a container, which is what survives a redeployed container image. Memory keeps nothing: everything written to it is gone when the process stops, which is what makes it right for tests and wrong for anything else.",
                             },
                             new() {
-                                Path = "Path", Label = "Folder", Placeholder = "~/relatude.db",
+                                Path = "Path", Label = "Folder", StaysHere = true, Placeholder = "~/relatude.db",
                                 VisibleWhen = new() { Path = "IOType", Values = ["LocalDisk"] },
                                 Help = "The folder on disk, relative to the application root unless it is rooted. It has to stay under the application root - a path that escapes it is refused when the provider is created, not when it is saved.",
                             },
                             new() {
-                                Path = "BlobConnectionString", Label = "Connection string", Secret = true,
+                                Path = "BlobConnectionString", Label = "Connection string", StaysHere = true, Secret = true,
                                 VisibleWhen = new() { Path = "IOType", Values = ["AzureBlobStorage"] },
                                 Help = "The storage account connection string. Keep it in appsettings, an environment variable or user secrets rather than in the settings file - values that come from configuration are never written to disk.",
                             },
                             new() {
-                                Path = "BlobContainerName", Label = "Container",
+                                Path = "BlobContainerName", Label = "Container", StaysHere = true,
                                 VisibleWhen = new() { Path = "IOType", Values = ["AzureBlobStorage"] },
                                 Help = "The blob container these files live in. It is created if it does not exist.",
                             },
@@ -951,11 +958,11 @@ public static class SettingsCatalog {
                     Help = "How much memory this database may spend on caching, before it starts re-reading from disk.",
                     Settings = [
                         new() {
-                            Path = "LocalSettings.NodeCacheSizeGb", Label = "Node cache", Unit = "GB",
+                            Path = "LocalSettings.NodeCacheSizeGb", Label = "Node cache", StaysHere = true, Unit = "GB",
                             Help = "Holds decoded nodes in memory. Too small and every read hits storage again; too large and the process competes with everything else on the machine. Sized at open, so it takes a reopen to change.",
                         },
                         new() {
-                            Path = "LocalSettings.SetCacheSizeGb", Label = "Result set cache", Unit = "GB",
+                            Path = "LocalSettings.SetCacheSizeGb", Label = "Result set cache", StaysHere = true, Unit = "GB",
                             Help = "Holds the id sets that queries build, so a repeated filter is answered without touching the indexes. This is what makes faceted search fast on a warm database.",
                         },
                         new() {
@@ -967,7 +974,7 @@ public static class SettingsCatalog {
                             Help = "How often the purge runs. Frequent purges keep memory flat at the cost of dropping entries that were about to be used again.",
                         },
                         new() {
-                            Path = "LocalSettings.AutoPurgeCacheLowerSizeLimitInMb", Label = "Purge floor", Unit = "MB", Applies = SettingApplies.Live,
+                            Path = "LocalSettings.AutoPurgeCacheLowerSizeLimitInMb", Label = "Purge floor", StaysHere = true, Unit = "MB", Applies = SettingApplies.Live,
                             Help = "Caches below this size are left alone, so a small working set is not thrown away for nothing.",
                         },
                         new() {
@@ -1080,7 +1087,7 @@ public static class SettingsCatalog {
                             Help = "The engine behind the semantic indexes, which only exist with an AI provider configured. Memory scans every vector - exact, and fine up to tens of thousands; the disk engines are approximate and stay fast into the millions. Add engines to choose from under Vector index engines.",
                         },
                         new() {
-                            Path = "LocalSettings.PersistedValueIndexFolderPath", Label = "Index folder", Placeholder = "next to the database files",
+                            Path = "LocalSettings.PersistedValueIndexFolderPath", Label = "Index folder", StaysHere = true, Placeholder = "next to the database files",
                             Help = "Where the disk engines put their files; each engine gets a folder of its own, named by its id. A relative path is resolved against the server data folder. Empty follows the index storage provider, then the database one. Point it at fast local disk when the database lives on network storage.",
                         },
                         new() {
@@ -1088,11 +1095,11 @@ public static class SettingsCatalog {
                             Help = "Where the node maps live that are otherwise rebuilt into memory at every open: the guid to id map, each node's position in the log, addresses and relations. Memory keeps them in RAM and saves them as one snapshot file. Native keeps them in the built-in disk store next to the index engines, so RAM use is bounded by the budget below and opening no longer grows with the number of nodes. Changing it rebuilds the state from the log at the next open.",
                         },
                         new() {
-                            Path = "LocalSettings.StateStoreMaxMemoryUsageInMb", Label = "State store memory (MB)",
+                            Path = "LocalSettings.StateStoreMaxMemoryUsageInMb", Label = "State store memory (MB)", StaysHere = true,
                             Help = "The cache budget of the Native state store. A budget, not an allocation: a small database never grows into it. Not used by the Memory store.",
                         },
                         new() {
-                            Path = "LocalSettings.MemoryMapIndexFiles", Label = "Memory-map index files",
+                            Path = "LocalSettings.MemoryMapIndexFiles", Label = "Memory-map index files", StaysHere = true,
                             Help = "Whether the Native index engine and state store write large batches through a memory-mapped view of their file, which is faster. Auto maps on a local disk and not on a network share, such as the home folder of an Azure App Service: a file server can keep a mapped file held after the process that mapped it is gone, and the next process then cannot open it. On and Off decide it whatever the disk. Applies at the next open.",
                         },
                         new() {
@@ -1231,7 +1238,7 @@ public static class SettingsCatalog {
                             Help = "Remembers the vector for text already embedded, so a reindex does not pay for it twice. None calls the service every time, which is the expensive option.",
                         },
                         new() {
-                            Path = "AISettings.FilePath", Label = "Embedding cache folder", Placeholder = "next to the index files",
+                            Path = "AISettings.FilePath", Label = "Embedding cache folder", StaysHere = true, Placeholder = "next to the index files",
                             Help = "Where the embedding cache is kept. A relative path is resolved against the server data folder. Deleting the folder only costs the money to embed that text again.",
                         },
                         new() {
@@ -1504,7 +1511,7 @@ public static class SettingsCatalog {
                         },
                         new() {
                             Path = "LocalSettings.History.TypesByDefault", Label = "Types that say nothing", Applies = SettingApplies.Live,
-                            Help = "Whether a type is in history when neither its code, the types it inherits from nor an override says (the Change history switch of a type in the data model editor). A type put in shows its earlier changes once the history index is rebuilt.",
+                            Help = "Whether a type is in history when neither its code, the types it inherits from nor a model change says (the Change history switch of a type in the data model editor). A type put in shows its earlier changes once the history index is rebuilt.",
                         },
                         new() {
                             Path = "LocalSettings.History.BuildSpeed", Label = "First build speed", Applies = SettingApplies.Live,
@@ -1549,7 +1556,7 @@ public static class SettingsCatalog {
                             Help = "Off, tasks pile up unprocessed - text stops becoming searchable and conversions never run. Worth turning off only on a node that should queue work for another to do.",
                         },
                         new() {
-                            Path = "LocalSettings.TaskQueueSpeed", Label = "Speed", Unit = "%", Applies = SettingApplies.Live,
+                            Path = "LocalSettings.TaskQueueSpeed", Label = "Speed", StaysHere = true, Unit = "%", Applies = SettingApplies.Live,
                             Help = "How eagerly background work is started, 0 to 100 - the Speed slider on the Tasks page, which saves here. The queues start batches in rounds: higher means longer rounds (1 s at 0, 9.1 s at 90, 10 s at 100), shorter pauses between them (5.1 s at 0, 0.6 s at 90, 0.1 s at 100), and carrying on while the database is busier - a round is skipped above 4 × speed² writes a second, so at 0 any write at all holds the queues back. A batch that has started always runs to the end, and 0 does not stop the queues: turn off Run queued tasks for that.",
                         },
                         new() {
@@ -1567,6 +1574,7 @@ public static class SettingsCatalog {
                     List = new() {
                         Path = "LocalSettings.TaskConcurrency",
                         ItemName = "task type",
+                        StaysHere = true,
                         LabelField = "TaskType",
                         EmptyHelp = "No kind of task is set here, so each runs as many batches at once as its code asks for.",
                         Fields = [
@@ -1575,7 +1583,7 @@ public static class SettingsCatalog {
                                 Help = "The kind of task the number is for. The list holds the kinds this database runs and can run side by side; a log rewrite is left out, since it never runs beside another.",
                             },
                             new() {
-                                Path = "MaxConcurrency", Label = "Batches at once", Placeholder = "default", Applies = SettingApplies.Live,
+                                Path = "MaxConcurrency", Label = "Batches at once", StaysHere = true, Placeholder = "default", Applies = SettingApplies.Live,
                                 Help = "More runs a backlog down faster where the work waits on something outside the database, like the AI service - which may start refusing requests when asked too often, and is then retried. Empty leaves the number to the task type itself.",
                             },
                             new() {
@@ -1677,7 +1685,7 @@ public static class SettingsCatalog {
                     Help = "How loudly this database complains, and what it does about damaged files.",
                     Settings = [
                         new() {
-                            Path = "LocalSettings.WriteSystemLogConsole", Label = "Write system log to console", Applies = SettingApplies.Live,
+                            Path = "LocalSettings.WriteSystemLogConsole", Label = "Write system log to console", StaysHere = true, Applies = SettingApplies.Live,
                             Help = "Mirrors the database's own log to standard output, where the host's logging picks it up. Useful in containers; noisy in a console application.",
                         },
                         new() {

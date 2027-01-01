@@ -9,5 +9,5 @@
 
 export { borderPoint, routeMargin, simplify, type PreferredAxis, type Pt, type Route, type RouteRect } from "./geometry";
 export { routeAll } from "./route";
-export { blend, cornerRadius, crossingGaps, labelPlace, orthoPath, plainPath, type Gap } from "./draw";
-export { moveSegment, routeTouches, validManual } from "./edit";
+export { cornerRadius, crossingGaps, labelPlace, orthoPath, orthoRuns, plainPath, resample, type Gap } from "./draw";
+export { followBoxes, moveSegment, routeTouches, validManual } from "./edit";

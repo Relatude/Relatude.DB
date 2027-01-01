@@ -6,12 +6,13 @@ import { DialogTools } from "./DialogTools";
 import { ColorField } from "./ColorField";
 import { IconField, ShownIcon } from "./IconPicker";
 import { UserGroupField } from "./NodeFinder";
+import { modelOrigin } from "../origin";
+import { OriginTag } from "./OriginPanel";
 import { RelationRulesList, RulesField } from "./RelationRules";
 import { TypeAdd } from "./TypeAdd";
 import { builtInGroup, emptyGuid } from "../server/nodeNames";
 import { TypeGlyph, modelIcon } from "./TypeIcon";
 import { CodeTab } from "./DatamodelCodeTab";
-import { RemovedTag, SourceTag } from "./SourceTag";
 import { PatternField, type SiblingAccess } from "./PatternDialog";
 import {
   allProperties,
@@ -32,6 +33,7 @@ import {
   type AssemblyScan,
   type FieldDef,
   type ModelJson,
+  type OverridePath,
   type NamespaceScan,
   type NodeTypeJson,
   type PropertyJson,
@@ -81,8 +83,10 @@ export interface EditorContext {
   /** whether the source the item belongs to can be written; false makes the editor read only */
   writableSource: (sourceId: string) => boolean;
   readOnlyReason: (sourceId: string) => string | null;
-  /** where the database keeps its overrides: the file every installation shares, and this installation's */
+  /** where the database keeps its model changes: the project's file, and this installation's */
   overrides: OverridesPlaces;
+  /** saves a model change made here, and activated, to the project */
+  toProject: (path: OverridePath) => Promise<void>;
   update: (mutate: (model: ModelJson) => void) => void;
   select: (selection: Selection | null) => void;
 }
@@ -108,7 +112,7 @@ export type Selection =
  * a badge; the forms themselves say nothing, so a read-only form reads the same as a writable one.
  */
 export function readOnlyNote(selection: Selection, ctx: EditorContext, sourcesLocked: boolean): string | null {
-  const overridable = " What can be overridden still can be: those fields stay open, and what is set in them is saved as overrides of this installation.";
+  const overridable = " Some fields stay open all the same: what is set in them is a model change, used in place of what the code says and kept on this installation.";
   const bySource = (sourceId: string) => (ctx.writableSource(sourceId) ? null : (ctx.readOnlyReason(sourceId) ?? "This source cannot be written from here.") + (selection.kind === "source" ? "" : overridable));
   // an inherited property seen from a type: that type's own attributes are what the form edits
   if (selection.kind === "property" && selection.viaTypeId && selection.viaTypeId !== selection.typeId) return null;
@@ -157,8 +161,8 @@ interface FieldProps {
 }
 
 /**
- * How a field shows once overrides are taken into account (see FieldOverride): chips saying where the
- * value comes from, and the button that takes an override away, in place of the usual back-to-default.
+ * How a field shows once model changes are taken into account (see FieldOverride): chips saying where the
+ * value comes from, and the button that undoes a change, in place of the usual back-to-default.
  */
 interface FrameOverride {
   chips: React.ReactNode;
@@ -511,7 +515,7 @@ function Groups({ fields, target, onChange, disabled, ctx, typeId, viewId, open,
               {isCollapsed ? <IconChevronRight size={13} stroke={2} /> : <IconChevronDown size={13} stroke={2} />}
               <span>{g}</span>
               {changed > 0 && <span className="badge">{changed} set</span>}
-              {overridden > 0 && <span className="badge dm-badge-override">{overridden} overridden</span>}
+              {overridden > 0 && <span className="badge dm-badge-override">{overridden} changed</span>}
             </button>
             {!isCollapsed && (
               <div className="dm-group-body">
@@ -549,48 +553,42 @@ export function showValue(v: unknown, ctx?: Pick<EditorContext, "nameOf">): stri
   return String(v);
 }
 
+/** Who says what the value is without a model change: the code, or a source of its own name. */
+export function sourceSays(ctx: EditorContext, sourceId: string): string {
+  const s = ctx.sources.find((x) => x.id === sourceId);
+  return !s || s.isCode || s.type === "CompiledTypes" ? "The code says" : s.name + " says";
+}
+
 /**
- * The tag and the arrow of one override, by the file it is in. The model holds the overrides in force;
- * comparing with the SHARED file tells which file a value comes from. The arrow takes one file away at a
- * time: a THIS SERVER override over a SHARED one goes back to the SHARED value, one that is the SHARED value
- * is taken away on this installation (what back says then applies), and a SHARED value taken away here
- * comes back.
+ * The tag and the arrow of one model change. The model holds the changes in force; comparing with the
+ * project's file tells which of the two files one is from. The arrow undoes one file at a time: a change made
+ * here over one of the project's goes back to the project's value, a value of the project's is removed
+ * on this installation (what declared says then applies), and one removed here comes back.
  */
-function overrideFrame(ctx: EditorContext, typeId: string, propertyId: string | null, path: string, value: unknown, back: string, forType?: string, ofRelation = false) {
+function overrideFrame(ctx: EditorContext, at: OverridePath, value: unknown, declared: string, says: string) {
   const places = ctx.overrides;
-  const inSettings = settingsOverride(places.settings, typeId, propertyId, path, ofRelation);
+  const in_ = (o: OverridesPlaces["settings"]) => settingsOverride(o, at.typeId, at.propertyId, at.attribute, at.ofRelation);
+  const settingsValue = in_(places.settings);
   const overridden = value !== undefined && value !== null;
-  const forWhom = forType ? " for " + forType : "";
-  const writes = " A change made here is written to THIS SERVER, " + places.dataLocation + ".";
-  const set = (v: unknown) => () => ctx.update((m) => setOverride(m, typeId, propertyId, path, v, ofRelation));
-  if (overridden && inSettings !== undefined && sameValue(inSettings, value)) {
-    return {
-      overridden,
-      chip: <SourceTag kind="settings" small title={"Overridden" + forWhom + " in SHARED, " + places.settingsLocation + " - part of the application, on every installation. Without it: " + back + "." + writes} />,
-      reset: { title: "Take the SHARED override away on this installation: back to " + back, onClick: set(undefined) },
-    };
-  }
-  if (overridden) {
-    return {
-      overridden,
-      chip: (
-        <SourceTag
-          kind="data"
-          small
-          title={"Overridden" + forWhom + " on THIS SERVER, " + places.dataLocation + " - this installation's" + (inSettings !== undefined ? ", over SHARED's " + showValue(inSettings, ctx) : "") + ". Without it: " + back + ". Move it into SHARED from Sources, Overrides."}
-        />
-      ),
-      reset: inSettings !== undefined ? { title: "Back to the SHARED override: " + showValue(inSettings, ctx), onClick: set(inSettings) } : { title: "Remove the override: back to " + back, onClick: set(undefined) },
-    };
-  }
-  if (inSettings !== undefined) {
-    return {
-      overridden,
-      chip: <RemovedTag small title={"SHARED (" + places.settingsLocation + ") overrides it to " + showValue(inSettings, ctx) + forWhom + "; THIS SERVER takes that away on this installation, so " + back + " applies here."} />,
-      reset: { title: "Use the SHARED override again: " + showValue(inSettings, ctx), onClick: set(inSettings) },
-    };
-  }
-  return { overridden, chip: null, reset: null };
+  const origin = modelOrigin({
+    value,
+    settingsValue,
+    declared,
+    says,
+    activated: sameValue(in_(places.active), value),
+    show: (v) => showValue(v, ctx),
+    settingsLocation: places.settingsLocation,
+    dataLocation: places.dataLocation,
+    development: places.development,
+  });
+  if (!origin) return { overridden, chip: null, reset: null };
+  const sameAsProject = origin.kind === "settings";
+  const undo = () => ctx.update((m) => setOverride(m, at.typeId, at.propertyId, at.attribute, sameAsProject ? undefined : settingsValue, at.ofRelation));
+  return {
+    overridden,
+    chip: <OriginTag small origin={origin} onUndo={undo} onToProject={() => ctx.toProject(at)} />,
+    reset: { title: origin.undo?.label ?? "Undo", onClick: undo },
+  };
 }
 /** The base type a value comes from; a click opens it. */
 /** A property named by its id, as Owner.Property, for a propertyRef value. */
@@ -605,7 +603,7 @@ function propertyName(ctx: EditorContext, id: unknown): string {
 function FromChip({ ctx, typeId, value, fromOverride }: { ctx: EditorContext; typeId: string; value: unknown; fromOverride?: boolean }) {
   const t = ctx.model.NodeTypes[typeId];
   return (
-    <button className="dm-ochip inherited" title={showValue(value, ctx) + ", inherited from " + (t ? fullName(t) : typeId) + (fromOverride ? ", where it is overridden" : "") + ". Click to open it."} onClick={() => ctx.select({ kind: "type", id: typeId })}>
+    <button className="dm-ochip inherited" title={showValue(value, ctx) + ", inherited from " + (t ? fullName(t) : typeId) + (fromOverride ? ", where it is a model change" : "") + ". Click to open it."} onClick={() => ctx.select({ kind: "type", id: typeId })}>
       from {t?.CodeName ?? "?"}
     </button>
   );
@@ -647,10 +645,10 @@ function ConflictChip({ ctx, ids, fallback }: { ctx: EditorContext; ids: string[
 }
 
 /**
- * The fields of a node type that can be overridden. On a type whose source can be written an edit goes
+ * The fields of a node type that can have a model change. On a type whose source can be written an edit goes
  * into the source, the way every other field does; on one whose source cannot, it becomes one of the
- * database's overrides. A field that is overridden already edits its override either way, since that is
- * what the database uses.
+ * database's model changes. A field that has one already edits it either way, since that is what the
+ * database uses.
  */
 function typeOverrides(ctx: EditorContext, type: NodeTypeJson, writable: boolean) {
   return (field: FieldDef): FieldOverride | null => {
@@ -661,7 +659,7 @@ function typeOverrides(ctx: EditorContext, type: NodeTypeJson, writable: boolean
     const resolved = resolveTypeSetting(ctx.model, type.Id, field.path, scope);
     const bases = scope === "inherited" ? typeSettingFromBases(ctx.model, type.Id, field.path) : null;
     const toOverride = own.overridden || !writable;
-    const marks = overrideFrame(ctx, type.Id, null, field.path, own.overridden ? own.value : undefined, showValue(declared, ctx) + ", what the source says");
+    const marks = overrideFrame(ctx, { typeId: type.Id, propertyId: null, attribute: field.path }, own.overridden ? own.value : undefined, showValue(declared, ctx), sourceSays(ctx, type.DatamodelSourceId));
     return {
       value: own.value,
       disabled: false,
@@ -691,14 +689,14 @@ function typeOverrides(ctx: EditorContext, type: NodeTypeJson, writable: boolean
   };
 }
 
-/** The fields of a relation that can be overridden, by the rule a type's go by. */
+/** The fields of a relation that can have a model change, by the rule a type's go by. */
 function relationOverrides(ctx: EditorContext, relation: RelationJson, writable: boolean) {
   return (field: FieldDef): FieldOverride | null => {
     if (!field.overridable || field.readOnly) return null;
     const o = relationOverride(ctx.model, relation.Id)?.[field.path];
     const overridden = o !== undefined && o !== null;
     const declared = relation[field.path];
-    const marks = overrideFrame(ctx, relation.Id, null, field.path, o, showValue(declared, ctx) + ", what the source says", undefined, true);
+    const marks = overrideFrame(ctx, { typeId: relation.Id, propertyId: null, attribute: field.path, ofRelation: true }, o, showValue(declared, ctx), sourceSays(ctx, relation.DatamodelSourceId));
     return {
       value: overridden ? o : declared,
       disabled: false,
@@ -713,7 +711,7 @@ function relationOverrides(ctx: EditorContext, relation: RelationJson, writable:
 }
 
 /**
- * The fields of a property that can be overridden, seen from view: the type declaring the property, or
+ * The fields of a property that can have a model change, seen from view: the type declaring the property, or
  * one inheriting it. From the declaring type every overridable field is open, under the same rule as a
  * type's (the source when it can be written, an override when not). From an inheriting type only the
  * attributes that may differ between types are, and the index and facet the type can ask for (askedField):
@@ -734,7 +732,7 @@ function propertyOverrides(ctx: EditorContext, owner: NodeTypeJson, view: NodeTy
       const overridden = o !== undefined && o !== null;
       const declared = (property as Record<string, unknown>)[field.path];
       const toOverride = overridden || !ownerWritable;
-      const marks = overrideFrame(ctx, owner.Id, property.Id, field.path, o, showValue(declared, ctx) + ", what the source says");
+      const marks = overrideFrame(ctx, { typeId: owner.Id, propertyId: property.Id, attribute: field.path }, o, showValue(declared, ctx), sourceSays(ctx, owner.DatamodelSourceId));
       return {
         value: overridden ? o : declared,
         disabled: false,
@@ -771,7 +769,7 @@ function propertyOverrides(ctx: EditorContext, owner: NodeTypeJson, view: NodeTy
     const toOverride = overriddenHere || !viewWritable;
     // an override goes on top of what the type's own definition says, so removing one goes back to that
     const without = (keepOwn: boolean) => showValue(inheritedPropertySetting(ctx.model, view.Id, property, owner.Id, field.path, keepOwn), ctx);
-    const marks = overrideFrame(ctx, view.Id, property.Id, field.path, dbHere, without(true), view.CodeName);
+    const marks = overrideFrame(ctx, { typeId: view.Id, propertyId: property.Id, attribute: field.path }, dbHere, without(true), "Otherwise");
     return {
       value: r.value,
       disabled: false,
@@ -824,7 +822,7 @@ function askedField(ctx: EditorContext, owner: NodeTypeJson, view: NodeTypeJson,
   const others = requestsOf(ctx.model, property, owner.Id, path, want).filter((id) => id !== view.Id);
   const toOverride = here.overridden || !viewWritable;
   const asking = (on: boolean) => (on ? "asking for it" : "not asking for it");
-  const marks = overrideFrame(ctx, view.Id, property.Id, path, here.overridden ? here.value : undefined, asking(ownHere === want) + ", what " + view.CodeName + "'s definition says", view.CodeName);
+  const marks = overrideFrame(ctx, { typeId: view.Id, propertyId: property.Id, attribute: path }, here.overridden ? here.value : undefined, asking(ownHere === want), sourceSays(ctx, view.DatamodelSourceId));
   return {
     value: asks || others.length > 0 ? want : !want,
     // granted because others ask: switching it here would change nothing
@@ -863,13 +861,13 @@ function askedField(ctx: EditorContext, owner: NodeTypeJson, view: NodeTypeJson,
   };
 }
 
-/** The small marks on a property row saying the type sees it overridden. */
+/** The small marks on a property row saying the type sees it changed. */
 export function OverrideMarks({ ctx, typeId, propertyId }: { ctx: EditorContext; typeId: string; propertyId: string }) {
   const marks = propertyHasOverrides(ctx.model, typeId, propertyId);
   return (
     <>
       {marks.database && (
-        <span className="dm-ochip overridden small" title="Overridden, in SHARED or THIS SERVER: the property's form says which">
+        <span className="dm-ochip overridden small" title="It has a model change: open the property to see it">
           <IconAdjustments size={10} stroke={2.2} />
         </span>
       )}

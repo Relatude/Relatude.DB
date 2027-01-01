@@ -7,14 +7,14 @@ namespace Relatude.DB.NodeServer;
 /// Where the custom settings the application registers are kept (see <see cref="ICustomSettingsDefinition"/>),
 /// beside the files of the settings they sit next to in the admin UI:
 /// <list type="bullet">
-/// <item>SHARED: <c>Relatude.Settings/{FileKey}.json</c> for a set of the server's, and in the database's own
+/// <item>The project: <c>Relatude.Settings/{FileKey}.json</c> for a set of the server's, and in the database's own
 /// folder in Relatude.Settings for a set per database - <c>Relatude.Settings/{short name}/{FileKey}.json</c>,
 /// or <c>Relatude.Settings/{FileKey}.json</c> for the database without a short name. File keys are unique
 /// among the sets, so a set of the server's and one of that database never share a file.</item>
-/// <item>THIS SERVER: <c>{FileKey}.overrides.json</c> beside relatude.db.overrides.json for a set of the
+/// <item>Changed here: <c>{FileKey}.overrides.json</c> beside relatude.db.overrides.json for a set of the
 /// server's, and in the overrides folder of the database's own storage for a set per database. Neither
-/// is written when <see cref="ServerOptions.UseSettingsOverridesFile"/> is off: saves go into SHARED.</item>
-/// <item>APPSETTINGS: <c>RelatudeDB:CustomSettings:{FileKey}</c>, which for a set per database applies to
+/// is written when <see cref="ServerOptions.UseSettingsOverridesFile"/> is off: saves go into the project's.</item>
+/// <item>Configuration: <c>RelatudeDB:CustomSettings:{FileKey}</c>, which for a set per database applies to
 /// every database, and <c>RelatudeDB:CustomSettings:Databases:{short name or id}:{FileKey}</c> over it.</item>
 /// </list>
 /// </summary>
@@ -119,13 +119,13 @@ public partial class RelatudeDBServer {
         return [.. overlays];
     }
 
-    /// <summary>The SHARED files of the sets per database, by name, for a database whose short name
+    /// <summary>The project's files of the sets per database, by name, for a database whose short name
     /// changes: they move with its folder.</summary>
     IEnumerable<string> customSettingsFileNamesPerDatabase()
         => (_customSettings?.Definitions ?? []).Where(d => d.Scope == CustomSettingsScope.Database).Select(d => d.FileKey + ".json");
 
-    /// <summary>After relatude.db.overrides.json has moved with the default database, the THIS SERVER
-    /// files of the server's sets go with it.</summary>
+    /// <summary>After relatude.db.overrides.json has moved with the default database, what was
+    /// changed here in the server's sets goes with it.</summary>
     void customSettingsFollowOverridesFile(SettingsOverridesLocation location) {
         if (_customSettings == null) return;
         foreach (var set in _customSettings.LoadedSets().Where(s => s.StoreId == null && s.HasDataFile)) {

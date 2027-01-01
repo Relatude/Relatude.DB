@@ -1,7 +1,8 @@
-// The scheduler of one database: its schedules (LocalSettings.Schedules - settings, saved on THIS SERVER
+// The scheduler of one database: its schedules (LocalSettings.Schedules - settings, saved
 // like any other), the jobs it can run, and how the recent runs went. See UIScheduler.cs.
 
 import { send } from "./channel";
+import type { SettingEntry } from "./settings";
 
 /** Mirrors ScheduleUnit. */
 export type ScheduleUnit = "Seconds" | "Minutes" | "Hours" | "Days" | "Weeks" | "Months";
@@ -65,10 +66,12 @@ export interface ScheduleView extends ScheduleFields {
   /** a run of it is queued or running */
   active: boolean;
   lastRun: JobRun | null;
-  /** THIS SERVER holds it and SHARED does not */
+  /** it is only here: the project does not have it */
   addedHere: boolean;
-  /** fields of a SHARED schedule changed on THIS SERVER */
+  /** fields of one of the project's schedules changed here, by their labels */
   changedHere: string[];
+  /** what of it is in the overrides file, to save to the project or undo */
+  entries: SettingEntry[];
 }
 
 export interface JobView {
@@ -94,11 +97,14 @@ export interface SchedulerInfo {
   serverTimeZone: { id: string; name: string; offsetMinutes: number };
   settingsFile: string;
   dataFile: string | null;
+  development: boolean;
+  /** the project's file has comments, which a change saved there takes away */
+  settingsFileHasComments: boolean;
   configSection: string | null;
   /** the list is decided outside the settings files, and read-only here */
   locked: "appsettings" | "code" | null;
   schedules: ScheduleView[];
-  /** SHARED schedules removed on THIS SERVER */
+  /** the project's schedules removed here */
   removedHere: string[];
   jobs: JobView[];
   /** newest first */

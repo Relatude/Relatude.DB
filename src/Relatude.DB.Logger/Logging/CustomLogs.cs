@@ -283,7 +283,7 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
     // ---- what DATA holds ----
 
     public int MoveToSettings(IEnumerable<string> logKeys) {
-        if (_folders.Settings == null) throw new InvalidOperationException("These logs have no SHARED folder (Relatude.Settings) to move definitions into.");
+        if (_folders.Settings == null) throw new InvalidOperationException("These logs have no folder in the project (Relatude.Settings) to save definitions to.");
         lock (_lock) {
             ensureOpen();
             var moved = 0;

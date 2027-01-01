@@ -1,7 +1,7 @@
 /**
- * The lines as SVG. Bends are drawn a little rounded; where two lines cross, the horizontal one is
- * broken with a small gap so the crossing reads. Also where a line's name goes, and how one line is
- * blended into another while the boxes travel from one arrangement to the next.
+ * The lines as they are drawn, as SVG paths and as runs of points. Bends are a little rounded; where
+ * two lines cross, the horizontal one is broken with a small gap so the crossing reads. Also where a
+ * line's name goes, and a line as evenly spaced points, which is how one is blended into another.
  */
 
 import { firstAbove, type Pt, type Route } from "./geometry";
@@ -11,7 +11,6 @@ export interface Gap {
   seg: number;
   at: number;
 }
-
 
 /**
  * Every place a horizontal piece of one line crosses a vertical piece of another (or of itself),
@@ -51,30 +50,37 @@ export function crossingGaps(routes: Iterable<Route>, clearance: number): Map<st
   return gaps;
 }
 
-
 /** How far before and after a bend the line starts to turn: the bends are a little rounded. */
 export const cornerRadius = 6;
 
+/** What draws a line as it is walked: to a point, straight to one, or round a corner to one. */
+interface Pen {
+  move(to: Pt): void;
+  line(to: Pt): void;
+  curve(corner: Pt, to: Pt): void;
+}
+
 /**
- * The SVG path of a line: its bends rounded, and its horizontal pieces broken where other lines
- * cross them. A bend is drawn as a curve from a little before the corner to a little after it, with
- * the corner itself as the control point; a piece too short for that gets as much rounding as it has
- * room for.
+ * Walks a line with its bends rounded and its horizontal pieces broken where other lines cross them.
+ * A bend is a curve from a little before the corner to a little after it, with the corner itself as
+ * the control point; a piece too short for that gets as much rounding as it has room for.
  */
-export function orthoPath(points: Pt[], gaps: Gap[] | undefined, gapRadius: number): string {
+function walk(points: Pt[], gaps: Gap[] | undefined, gapRadius: number, pen: Pen): void {
   const n = points.length;
-  if (n === 0) return "";
-  if (n === 1) return `M${fmt(points[0].x)} ${fmt(points[0].y)}`;
+  if (n === 0) return;
+  pen.move(points[0]);
+  if (n === 1) return;
   const len = (i: number) => Math.abs(points[i + 1].x - points[i].x) + Math.abs(points[i + 1].y - points[i].y);
   // how far each bend reaches into the pieces either side of it; the ends of the line do not bend
   const reach: number[] = points.map((_, i) => (i === 0 || i === n - 1 ? 0 : Math.min(cornerRadius, len(i - 1) / 2, len(i) / 2)));
-  let d = `M${fmt(points[0].x)} ${fmt(points[0].y)}`;
-  // where the pen is: a piece that does not start there is a new subpath
-  let pen = points[0];
-  const lineTo = (from: Pt, to: Pt) => {
-    if (Math.abs(from.x - pen.x) > 0.01 || Math.abs(from.y - pen.y) > 0.01) d += ` M${fmt(from.x)} ${fmt(from.y)}`;
-    d += ` L${fmt(to.x)} ${fmt(to.y)}`;
-    pen = to;
+  let at = points[0];
+  const from = (p: Pt) => {
+    if (Math.abs(p.x - at.x) > 0.01 || Math.abs(p.y - at.y) > 0.01) pen.move(p);
+  };
+  const lineTo = (a: Pt, b: Pt) => {
+    from(a);
+    pen.line(b);
+    at = b;
   };
   for (let i = 0; i + 1 < n; i++) {
     const a = points[i];
@@ -91,33 +97,63 @@ export function orthoPath(points: Pt[], gaps: Gap[] | undefined, gapRadius: numb
       // the pieces between the gaps, walked in the direction of the segment; gaps that run into each
       // other make one wider gap
       here.sort((u, v) => (u.at - v.at) * ux);
-      let from = start.x;
+      let x = start.x;
       for (const g of here) {
         const before = g.at - gapRadius * ux;
         const after = g.at + gapRadius * ux;
-        if ((before - from) * ux > 0) lineTo({ x: from, y: a.y }, { x: before, y: a.y });
-        if ((after - from) * ux > 0) from = after;
+        if ((before - x) * ux > 0) lineTo({ x, y: a.y }, { x: before, y: a.y });
+        if ((after - x) * ux > 0) x = after;
       }
-      if ((end.x - from) * ux > 0) lineTo({ x: from, y: a.y }, end);
+      if ((end.x - x) * ux > 0) lineTo({ x, y: a.y }, end);
     }
     // the bend into the next piece
     if (i + 1 < n - 1 && reach[i + 1] > 0) {
       const c = points[i + 2];
       const next = { x: b.x + Math.sign(c.x - b.x) * reach[i + 1], y: b.y + Math.sign(c.y - b.y) * reach[i + 1] };
-      if (Math.abs(end.x - pen.x) > 0.01 || Math.abs(end.y - pen.y) > 0.01) d += ` M${fmt(end.x)} ${fmt(end.y)}`;
-      d += ` Q${fmt(b.x)} ${fmt(b.y)} ${fmt(next.x)} ${fmt(next.y)}`;
-      pen = next;
+      from(end);
+      pen.curve(b, next);
+      at = next;
     }
   }
+}
+
+/** The SVG path of a line, rounded and with its gaps. */
+export function orthoPath(points: Pt[], gaps: Gap[] | undefined, gapRadius: number): string {
+  let d = "";
+  walk(points, gaps, gapRadius, {
+    move: (p) => (d += `${d ? " " : ""}M${fmt(p.x)} ${fmt(p.y)}`),
+    line: (p) => (d += ` L${fmt(p.x)} ${fmt(p.y)}`),
+    curve: (c, p) => (d += ` Q${fmt(c.x)} ${fmt(c.y)} ${fmt(p.x)} ${fmt(p.y)}`),
+  });
   return d;
 }
 
+/** Straight pieces a rounded corner is drawn with. */
+const cornerSteps = 5;
+
+/** The same line as unbroken runs of points, for a renderer that draws straight pieces alone. */
+export function orthoRuns(points: Pt[], gaps: Gap[] | undefined, gapRadius: number): Pt[][] {
+  const runs: Pt[][] = [];
+  let run: Pt[] = [];
+  walk(points, gaps, gapRadius, {
+    move: (p) => runs.push((run = [p])),
+    line: (p) => run.push(p),
+    curve: (c, p) => {
+      const a = run[run.length - 1];
+      for (let i = 1; i <= cornerSteps; i++) {
+        const t = i / cornerSteps;
+        const u = 1 - t;
+        run.push({ x: u * u * a.x + 2 * u * t * c.x + t * t * p.x, y: u * u * a.y + 2 * u * t * c.y + t * t * p.y });
+      }
+    },
+  });
+  return runs.filter((r) => r.length > 1);
+}
 
 /** The SVG path straight through the points, gaps or not. */
 export function plainPath(points: Pt[]): string {
   return points.map((p, i) => `${i === 0 ? "M" : "L"}${fmt(p.x)} ${fmt(p.y)}`).join(" ");
 }
-
 
 const fmt = (v: number) => (Math.round(v * 10) / 10).toString();
 
@@ -139,7 +175,7 @@ export function labelPlace(points: Pt[]): { x: number; y: number; anchor: "middl
 }
 
 /** The line as n points evenly spaced along its length, so two lines can be blended point by point. */
-function resample(points: Pt[], n: number): Pt[] {
+export function resample(points: Pt[], n: number): Pt[] {
   if (points.length === 0) return [];
   if (points.length === 1) return Array.from({ length: n }, () => ({ ...points[0] }));
   const lengths: number[] = [];
@@ -159,13 +195,4 @@ function resample(points: Pt[], n: number): Pt[] {
     out.push({ x: points[seg].x + (points[seg + 1].x - points[seg].x) * t, y: points[seg].y + (points[seg + 1].y - points[seg].y) * t });
   }
   return out;
-}
-
-
-/** Part of the way from one line to another: both resampled to the same points, then blended. */
-export function blend(from: Pt[], to: Pt[], t: number): Pt[] {
-  const n = 16;
-  const a = resample(from, n);
-  const b = resample(to, n);
-  return a.map((p, i) => ({ x: p.x + (b[i].x - p.x) * t, y: p.y + (b[i].y - p.y) * t }));
 }

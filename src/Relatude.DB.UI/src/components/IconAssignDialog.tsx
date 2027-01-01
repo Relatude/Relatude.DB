@@ -152,7 +152,7 @@ export function IconAssignDialog({ ctx, hiddenSources, onClose }: { ctx: EditorC
     await showInfo(
       "Icons set in the draft",
       `${plural(taken.length, "type")} got ${taken.length === 1 ? "its icon" : "their icons"} in the draft.` +
-        (asOverrides > 0 ? ` ${asOverrides} of them ${asOverrides === 1 ? "is in a source" : "are in sources"} that cannot be written from here, so ${asOverrides === 1 ? "its icon is an override" : "their icons are overrides"} on this server.` : "") +
+        (asOverrides > 0 ? ` ${asOverrides} of them ${asOverrides === 1 ? "is in a source" : "are in sources"} that cannot be written from here, so ${asOverrides === 1 ? "its icon is a model change" : "their icons are model changes"}, kept on this installation.` : "") +
         " Save or activate the draft to keep them.",
     );
   }
@@ -232,7 +232,7 @@ export function IconAssignDialog({ ctx, hiddenSources, onClose }: { ctx: EditorC
                     <SourceDot color={ctx.colors.get(r.source.Id) ?? "#888"} />
                     <span>
                       {r.source.Name || r.source.Id}
-                      {r.overrides && <span className="muted" title={(ctx.readOnlyReason(r.source.Id) ?? "The source cannot be written from here.") + " Its icons are saved as overrides on this server."}> - as overrides</span>}
+                      {r.overrides && <span className="muted" title={(ctx.readOnlyReason(r.source.Id) ?? "The source cannot be written from here.") + " Its icons are saved as model changes, kept on this installation."}> - as model changes</span>}
                     </span>
                     <span className="badge" title={`${r.inScope} of the source's ${r.total} types`}>
                       {r.inScope}
@@ -328,7 +328,7 @@ export function IconAssignDialog({ ctx, hiddenSources, onClose }: { ctx: EditorC
             </div>
             <div className="icon-picker-foot">
               <span className="muted">
-                {plural(taken.length, "icon")} to set{asOverrides > 0 ? `, ${asOverrides} as overrides` : ""}.
+                {plural(taken.length, "icon")} to set{asOverrides > 0 ? `, ${asOverrides} as model changes` : ""}.
               </span>
               <span className="icon-picker-actions">
                 <button type="button" className="action-button dm-button" onClick={() => setAnswer(null)}>

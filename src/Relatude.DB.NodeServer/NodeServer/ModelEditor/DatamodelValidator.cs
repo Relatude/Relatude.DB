@@ -469,7 +469,7 @@ public sealed class DatamodelValidator {
         if (planned != null && !file.CanWrite) {
             // nothing to write for a draft that says what the SETTINGS file says, and nothing to delete
             if (planned.Action == PlannedFileAction.Write) {
-                issues.Add(DatamodelIssue.Error("overrides-nowhere", "The overrides on THIS SERVER change, but the database has no primary storage provider (IoDatabase) to keep them in. "
+                issues.Add(DatamodelIssue.Error("overrides-nowhere", "The draft has model changes of this installation, but the database has no primary storage provider (IoDatabase) to keep them in. "
                     + "Set one in the database's settings. "));
             }
         } else if (planned != null) {
@@ -482,7 +482,7 @@ public sealed class DatamodelValidator {
         try {
             effectiveDraft = effective(draftJson, out ownTextIndex);
         } catch (Exception error) {
-            issues.Add(DatamodelIssue.Error("overrides", "The draft does not initialize with its overrides applied: " + error.Message));
+            issues.Add(DatamodelIssue.Error("overrides", "The draft does not initialize with its model changes applied: " + error.Message));
             return;
         }
         try {

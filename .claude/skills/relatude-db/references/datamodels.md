@@ -832,7 +832,7 @@ ArticleCategories.Category Category { get; }
 - `LegalValues` / `RegularExpression` / min/max / length bounds (empty string always passes `LegalValues`; enums are exempt).
 - `MinNoInstances` / `MaxNoInstances` per type, descendants included.
 - `UniqueValues = true` uniqueness across the type.
-- `DisallowCircularReferences = true` acyclicity on self-referential relations. With `MaxCountTo` (the most targets of one source) and `MaxCountFrom` (the most sources of one target), which are set per database as overrides or in a JSON model and not on `[Relation]`, it holds for new links alone: links that are there stay, and setting one rebuilds nothing when it is an override. The datamodel editor refuses to activate one that existing links break. A new link too many is an `ExceptionWithoutIntegrityLoss`.
+- `DisallowCircularReferences = true` acyclicity on self-referential relations. With `MaxCountTo` (the most targets of one source) and `MaxCountFrom` (the most sources of one target), which are set per database as model changes or in a JSON model and not on `[Relation]`, it holds for new links alone: links that are there stay, and setting one rebuilds nothing when it is an override. The datamodel editor refuses to activate one that existing links break. A new link too many is an `ExceptionWithoutIntegrityLoss`.
 
 ## Native types you must not redefine
 

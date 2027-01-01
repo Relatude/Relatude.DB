@@ -34,7 +34,9 @@ import { defaultRange, fromLocalInput, presetOf, rangeLabel, rangePresets, toLoc
 import {
   definitionFromFileJson,
   deleteBrokenDefinition,
+  discardCustomLogData,
   enableCustomLog,
+  moveCustomLogData,
   readBrokenDefinition,
   reloadCustomLogs,
   repairBrokenDefinition,
@@ -48,9 +50,10 @@ import type { DatabaseInfo } from "../server/serverInfo";
 import { lint } from "../code/lint";
 import { logIcon, type LogIconType } from "../logIcons";
 import { Loading } from "./Loading";
-import { SourceTag } from "./SourceTag";
+import { OriginTag } from "./OriginPanel";
 import { ShareButton } from "./ShareButton";
-import { openChanges, useOnChangesMade } from "../changes";
+import { notifyChangesMade, openChanges, useOnChangesMade } from "../changes";
+import { definitionOrigin, undoQuestion } from "../origin";
 
 /**
  * The Logs page: logs someone defines for a database, rather than the logs the database keeps about
@@ -132,7 +135,7 @@ export function CustomLogsSection({ db }: { db: DatabaseInfo }) {
   // faster than every few seconds: it reads the sizes and the first and last entry of every log
   useLive<CustomLogsInfo>("customLogs.info", { storeId: db.id, includeBuiltIn: showBuiltIn }, apply, { minMs: 5000, restartOn: tick, onError: setError });
   const refresh = useCallback(() => setTick((t) => t + 1), []);
-  // read again after the changes dialog moved or discarded anything, wherever it was opened from
+  // read again after anything was saved to the project or undone, wherever from
   useOnChangesMade(refresh);
 
   function setShowBuiltIn(next: boolean) {
@@ -257,13 +260,12 @@ export function CustomLogsSection({ db }: { db: DatabaseInfo }) {
               onChange={setShowBuiltIn}
             />
           </span>
-          {/* the top right of every module that saves on this server: what is held there, and the way into SHARED */}
+          {/* the top right of every module that saves on this installation: what was changed in it */}
           <ShareButton
             count={info.dataEntries.length}
-            title={`Logs defined or changed here are saved on THIS SERVER, ${info.dataFolder} - this installation's - over SHARED, ${info.settingsFolder ?? "Relatude.Settings"}.`}
+            title={`Logs defined or changed here are kept on this installation, in ${info.dataFolder}. See them, save them to the project or undo them.`}
             onClick={() =>
               openChanges({
-                intent: "move",
                 focus: (_, group) => group.kind === "logs" && group.storeId === db.id,
                 focusTitle: "Log definitions of " + db.name,
               })
@@ -726,7 +728,7 @@ function Overview({
           <div className="log-table">
             <OverviewHead />
             {info.logs.map((log) => (
-              <OverviewRow key={log.key} log={log} source={info.sources[log.key]} info={info} onOpen={onOpen} onToggle={(change) => toggle(log.key, change)} />
+              <OverviewRow key={log.key} log={log} source={info.sources[log.key]} info={info} storeId={db.id} onOpen={onOpen} onToggle={(change) => toggle(log.key, change)} />
             ))}
           </div>
         )}
@@ -811,6 +813,26 @@ function OverviewHead() {
   );
 }
 
+/** Where a log's definition comes from, with the way back and into the project for one changed here. */
+function LogOrigin({ log, source, info, storeId }: { log: CustomLogSummary; source: "settings" | "data"; info: CustomLogsInfo; storeId: string }) {
+  const entry = info.dataEntries.find((e) => e.key === log.key);
+  const origin = definitionOrigin(
+    { source, change: entry?.change, dataFile: entry?.dataFile ?? info.dataFolder, settingsFile: entry ? entry.settingsFile : (info.settingsFolder ?? "Relatude.Settings"), development: info.development },
+    "log",
+  );
+  async function undo(): Promise<void> {
+    const { ok } = await showConfirm(undoQuestion(origin, log.name || log.key), `${origin.undo?.note ?? ""} Entries are moved as a change of definition would move them.`, { confirmLabel: "Undo", danger: true });
+    if (!ok) return;
+    await discardCustomLogData(storeId, [log.key]);
+    notifyChangesMade();
+  }
+  async function toProject(): Promise<void> {
+    await moveCustomLogData(storeId, [log.key]);
+    notifyChangesMade();
+  }
+  return <OriginTag small origin={origin} onUndo={undo} onToProject={toProject} />;
+}
+
 /**
  * One log in an overview table. Without onToggle the switches only show the state - the database's
  * own logs are switched on the Activity page, where saving the choice is part of switching.
@@ -820,14 +842,16 @@ function OverviewRow({
   icon: Icon = IconFileAnalytics,
   source,
   info,
+  storeId,
   onOpen,
   onToggle,
 }: {
   log: CustomLogSummary;
   icon?: LogIconType;
-  /** where the log's definition comes from: SHARED or THIS SERVER; a built-in log has none */
+  /** where the log's definition comes from: the project, or changed here; a built-in log has none */
   source?: "settings" | "data";
   info?: CustomLogsInfo;
+  storeId?: string;
   onOpen: (key: string) => void;
   onToggle?: (change: { log?: boolean; statistics?: boolean }) => void;
 }) {
@@ -840,17 +864,7 @@ function OverviewRow({
           <span className="clog-name-key">{log.key}</span>
         </span>
         <LogConditionMark condition={log.condition} stale={log.stale} />
-        {source && info && (
-          <SourceTag
-            kind={source}
-            small
-            title={
-              source === "settings"
-                ? `Defined in SHARED, ${info.settingsFolder}/ - part of the application, on every installation. A change saved here is written to THIS SERVER, ${info.dataFolder}/.`
-                : `Defined or changed on this installation: THIS SERVER, ${info.dataFolder}/. Move it into SHARED with Move to shared at the top right.`
-            }
-          />
-        )}
+        {source && info && storeId && <LogOrigin log={log} source={source} info={info} storeId={storeId} />}
       </span>
       <span>
         {log.activity ? (

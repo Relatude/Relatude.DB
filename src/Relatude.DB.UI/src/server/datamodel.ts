@@ -112,8 +112,8 @@ export interface ModelJson {
   NodeTypes: Record<string, NodeTypeJson>;
   Relations: Record<string, RelationJson>;
   Sources: SourceJson[];
-  /** the overrides in force - SHARED, with THIS SERVER merged over it; they ride with the model, and activating
-      writes what differs from SHARED into the THIS SERVER file */
+  /** the model changes in force - the project's, with this installation's merged over them; they ride with the
+      model, and activating writes what differs from the project's file into this installation's */
   Overrides?: OverridesJson | null;
   [key: string]: unknown;
 }
@@ -194,42 +194,44 @@ export interface DatamodelPage {
   /** the source list is set by the configuration overlay and cannot be changed from here */
   sourcesLocked: boolean;
   ioProviders: { id: string; name: string | null }[];
-  /** the SHARED and THIS SERVER files the database keeps its overrides in (what is in force is in the model) */
+  /** the two files the database keeps its model changes in (what is in force is in the model) */
   overrides: OverridesFileInfo;
 }
 
 /**
- * Where a database's overrides are kept. SHARED, Relatude.Settings/[short name]/datamodel.json, is part of
- * the application: in source control and deployed to every installation. THIS SERVER, overrides/datamodel.overrides.json
- * in the database's data folder, holds what the editor changed on this installation, merged over SHARED - a
- * value replaces the SHARED one, null takes it away. Activating writes only THIS SERVER; overrides get into SHARED
- * by being moved.
+ * Where a database's model changes are kept. The project's file, Relatude.Settings/[short name]/datamodel.json,
+ * is in source control and deployed to every installation. overrides/datamodel.overrides.json in the
+ * database's data folder holds what the editor changed on this installation, merged over it - a value
+ * replaces the project's, null takes it away. Activating writes only this one; a change gets into the
+ * project's file by being saved to the project.
  */
 export interface OverridesFileInfo {
-  /** the source id the write plan files the THIS SERVER file under */
+  /** the source id the write plan files this installation's file under */
   planId: string;
-  /** where the THIS SERVER file is, for people: Relatude.Data/overrides/datamodel.overrides.json */
+  /** where this installation's file is, for people: Relatude.Data/overrides/datamodel.overrides.json */
   dataLocation: string;
-  /** false when the database has no storage provider to keep the THIS SERVER file in */
+  /** false when the database has no storage provider to keep it in */
   writable: boolean;
   exists: boolean;
-  /** the entries the THIS SERVER file holds: the status of the page's Move to shared button */
+  /** the entries it holds: what the page's Changed here button counts */
   dataCount: number;
-  /** the THIS SERVER file could not be read */
+  /** it could not be read */
   dataError: string | null;
-  /** the SHARED file, relative to the application's folder: Relatude.Settings/[short name]/datamodel.json */
+  /** the project's file, relative to the application's folder: Relatude.Settings/[short name]/datamodel.json */
   settingsLocation: string;
   settingsExists: boolean;
-  /** what the SHARED file overrides, as the model writes overrides; null when nothing */
+  /** what the project's file changes, as the model writes changes; null when nothing */
   settings: OverridesJson | null;
-  /** the SHARED file could not be read */
+  /** the project's file could not be read */
   settingsError: string | null;
   /** the application runs in the Development environment, where Relatude.Settings is usually the one in source control */
   development: boolean;
   environment: string;
+  /** the project's file has comments, which a change saved there takes away */
+  settingsHasComments?: boolean;
 }
 
-/** One entry of the THIS SERVER file, beside what the SHARED file says. */
+/** One entry of this installation's file, beside what the project's says. */
 export interface DataOverride {
   /** the type, or with ofRelation the relation */
   typeId: string;
@@ -239,12 +241,12 @@ export interface DataOverride {
   attribute: string;
   typeName: string | null;
   propertyName: string | null;
-  /** the SHARED value is taken away here, and what the source says applies */
+  /** the project's value is removed here, and what the source says applies */
   reset: boolean;
   value: unknown;
   inSettings: boolean;
   settingsValue: unknown;
-  /** says what the SHARED file says: it comes from there anyway */
+  /** says what the project's file says: it comes from there anyway */
   sameAsSettings: boolean;
 }
 
@@ -505,18 +507,18 @@ export function deleteHistory(storeId: string, key: string): Promise<boolean> {
   return send<{ deleted: boolean }>("datamodel.historyDelete", { storeId, key }).then((r) => r.deleted);
 }
 
-// ---- the overrides on THIS SERVER, and moving them into SHARED ----
+// ---- this installation's model changes, and saving them to the project ----
 
 export type OverridePath = { typeId: string; propertyId: string | null; attribute: string; ofRelation?: boolean };
 
 export function fetchDataOverrides(storeId: string): Promise<DataOverrides> {
   return send<DataOverrides>("datamodel.overrides", { storeId });
 }
-/** Moves entries of the THIS SERVER file into SHARED. Nothing in force changes. */
+/** Moves entries of this installation's file into the project's. Nothing in force changes. */
 export function moveOverridesToSettings(storeId: string, entries: OverridePath[]): Promise<{ moved: number; view: DataOverrides }> {
   return send<{ moved: number; view: DataOverrides }>("datamodel.overridesMove", { storeId, entries });
 }
-/** The SHARED file as moving these entries would make it, without writing anything. */
+/** The project's file as moving these entries would make it, without writing anything. */
 export function settingsOverridesText(storeId: string, entries: OverridePath[]): Promise<{ content: string; fileName: string; settingsLocation: string }> {
   return send<{ content: string; fileName: string; settingsLocation: string }>("datamodel.overridesSettingsText", { storeId, entries });
 }

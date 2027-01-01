@@ -30,7 +30,7 @@ namespace Relatude.DB.NodeServer.UI;
 /// Saving writes to relatude.db.overrides.json, not relatude.db.json (see
 /// <see cref="SettingsOverridesFile"/>), so every setting also says whether that file holds it and
 /// what relatude.db.json has. Moving entries from one file to the other, or dropping them, is in
-/// UISettingsOverrides.cs. The warning about secrets kept in relatude.db.json is in UISettingsSecrets.cs.
+/// UISettingsOverrides.cs, and a save that goes straight to relatude.db.json in UISettingsProject.cs. The warning about secrets kept in relatude.db.json is in UISettingsSecrets.cs.
 /// </summary>
 sealed partial class UISettings {
     readonly RelatudeDBServer _server;
@@ -189,6 +189,7 @@ sealed partial class UISettings {
 
     object[] buildSections(SettingSectionDefinition[] catalog, object root, Guid? containerId) {
         var rootType = root.GetType();
+        var context = new LookupContext(SettingsOverridesFile.ToJson(_server.Settings), _server.OverridesFile);
         return [.. catalog.Select(section => (object)new {
             section.Id,
             section.Title,
@@ -197,13 +198,13 @@ sealed partial class UISettings {
                 group.Id,
                 group.Title,
                 group.Help,
-                Settings = group.Settings.Select(definition => buildSetting(definition, rootType, root, containerId, "")),
-                List = group.List == null ? null : buildList(group.List, rootType, root, containerId),
-            }),
+                Settings = group.Settings.Select(definition => buildSetting(definition, rootType, root, containerId, "", context)).ToArray(),
+                List = group.List == null ? null : buildList(group.List, rootType, root, containerId, context),
+            }).ToArray(),
         })];
     }
 
-    object buildList(SettingListDefinition list, Type rootType, object root, Guid? containerId) {
+    object buildList(SettingListDefinition list, Type rootType, object root, Guid? containerId, LookupContext context) {
         // configuration can append to an array but never remove from one, so a list the overlay has
         // touched is not one this page can be trusted to edit - nor one the application's code sets
         var listPath = SettingsOverlay.OverridePath(containerId, list.Path);
@@ -225,7 +226,7 @@ sealed partial class UISettings {
                 var usage = describeUsage(list.Path, id, containerId);
                 return new {
                     Id = id,
-                    Settings = list.Fields.Select(field => buildSetting(field, rootType, root, containerId, prefix)),
+                    Settings = list.Fields.Select(field => buildSetting(field, rootType, root, containerId, prefix, context)).ToArray(),
                     usage.UsedBy,
                     Removable = !locked && usage.Blocking.Length == 0,
                     usage.Blocking,
@@ -233,12 +234,13 @@ sealed partial class UISettings {
                     // a list relatude.db.json does not have at all is saved whole, not element by element: every
                     // element of it is then one added here
                     AddedHere = file != null && (file.IsAdded(SettingsOverlay.OverridePath(containerId, list.Path + "[" + id + "]")) || file.ValueEntryFor(listPath) != null),
+                    Entry = entryView(SettingsOverlay.OverridePath(containerId, list.Path + "[" + id + "]"), context),
                 };
-            }),
+            }).ToArray(),
         };
     }
 
-    object buildSetting(SettingDefinition definition, Type rootType, object root, Guid? containerId, string prefix) {
+    object buildSetting(SettingDefinition definition, Type rootType, object root, Guid? containerId, string prefix, LookupContext context) {
         var path = prefix + definition.Path;
         JsonNode? configured = null;
         var overlay = _server.ConfigurationOverlay;
@@ -247,14 +249,16 @@ sealed partial class UISettings {
         var codeSet = !overridden && _server.IsSetByCode(fullPath);
         var file = _server.OverridesFile;
         var inOverrides = file?.ValueEntryFor(fullPath) != null;
-        var fileValue = inOverrides ? file!.FileValue(fullPath) : null;
-        return settingView(definition, rootType, root, prefix, new SettingMarks(overridden, configured, codeSet, inOverrides, fileValue));
+        var decidedElsewhere = overridden || codeSet;
+        return settingView(definition, rootType, root, prefix, new SettingMarks(overridden, configured, codeSet, inOverrides,
+            inOverrides || decidedElsewhere ? file?.FileValue(fullPath) : null,
+            entryView(fullPath, context), decidedElsewhere ? valueIn(file?.EntryHolding(fullPath), fullPath) : null));
     }
 
     /// <summary>Where a setting's value comes from, beside the value itself: whether configuration decides
-    /// it and to what, whether the application's code does, and whether THIS SERVER holds it and what
-    /// SHARED has instead.</summary>
-    sealed record SettingMarks(bool Overridden, JsonNode? Configured, bool CodeSet, bool InOverrides, JsonNode? FileValue);
+    /// it and to what, whether the application's code does, whether it was changed here and what the
+    /// project's file has under it, the entry it is in, and what was saved here under a value decided elsewhere.</summary>
+    sealed record SettingMarks(bool Overridden, JsonNode? Configured, bool CodeSet, bool InOverrides, JsonNode? FileValue, EntryView? Entry, JsonNode? SavedHere);
 
     /// <summary>One setting as the page shows it, for any settings object: the server's, a database's or a
     /// set of custom settings, whose layers say what <paramref name="marks"/> holds.</summary>
@@ -262,7 +266,7 @@ sealed partial class UISettings {
         var path = prefix + definition.Path;
         var description = SettingsAccessor.Describe(rootType, path);
         var value = SettingsAccessor.Read(root, path);
-        var (overridden, configured, codeSet, inOverrides, fileValue) = marks;
+        var (overridden, configured, codeSet, inOverrides, fileValue, entry, savedHere) = marks;
         var isSecret = definition.Secret;
         return new {
             Path = path,
@@ -301,8 +305,10 @@ sealed partial class UISettings {
             // saved in relatude.db.overrides.json rather than coming from relatude.db.json, and what
             // relatude.db.json has instead - the value a reset to the file puts back
             InOverrides = inOverrides,
-            FileValue = inOverrides && !isSecret ? fileValue : null,
-            FileHasValue = inOverrides && hasValue(fileValue),
+            FileValue = isSecret ? null : fileValue,
+            FileHasValue = hasValue(fileValue),
+            Entry = entry,
+            SavedHere = isSecret ? null : savedHere,
             // a setting every installation should agree on, saved as this installation's own
             Warning = inOverrides ? definition.InOverridesWarning : null,
         };
@@ -458,7 +464,8 @@ sealed partial class UISettings {
             var settings = _server.Settings;
             var result = apply(SettingsCatalog.Server, settings, payload.Values, containerId: null);
             if (result.Changed.Count > 0) _server.UpdateWAFServerSettingsFile();
-            return new { result.Changed, result.Rejected, Reopened = false, Settings = buildServer() };
+            var entries = entriesAfterSave(result.Changed, null, payload.ToProject);
+            return new { result.Changed, result.Rejected, Reopened = false, Entries = entries, Settings = buildServer() };
         }
     }
 
@@ -472,9 +479,11 @@ sealed partial class UISettings {
             // a model source renamed here keeps reading from the folder named after its old name
             ModelEditor.DatamodelSourceWriter.KeepDefaultPaths(defaultPaths, settings.DatamodelSources);
             var reopened = false;
+            SavedEntries? entries = null;
             if (result.Changed.Count > 0) {
                 forgetChangedIOProviders(result.Changed);
                 _server.UpdateWAFServerSettingsFile();
+                entries = entriesAfterSave(result.Changed, payload.StoreId, payload.ToProject);
                 // the settings object the container already holds is the one that was just edited, so
                 // re-applying it is only a close and open - which is what makes open-time settings take
                 if (payload.Reopen && container.IsOpenOrOpening()) {
@@ -484,7 +493,7 @@ sealed partial class UISettings {
                 // a closed database's logger is rebuilt on the new short name, which moves its log definitions
                 if (!reopened && !string.Equals(DatabaseShortName.Of(settings), shortNameBefore, StringComparison.Ordinal)) container.ForgetStandaloneLogger();
             }
-            return new { result.Changed, result.Rejected, Reopened = reopened, Settings = buildDatabase(payload.StoreId) };
+            return new { result.Changed, result.Rejected, Reopened = reopened, Entries = entries, Settings = buildDatabase(payload.StoreId) };
         }
     }
 
@@ -739,7 +748,8 @@ sealed record VisibilityView(string Path, string[] Values, VisibilityView? And) 
 }
 sealed record AiModelsPayload(string? TypeName, string? ServiceUrl);
 sealed record DatabaseSettingsPayload(Guid StoreId);
-sealed record SaveServerSettingsPayload(Dictionary<string, JsonElement>? Values);
-sealed record SaveDatabaseSettingsPayload(Guid StoreId, Dictionary<string, JsonElement>? Values, bool Reopen);
+/// <summary>ToProject: what was saved is then moved into the project's file, but for what stays on the installation.</summary>
+sealed record SaveServerSettingsPayload(Dictionary<string, JsonElement>? Values, bool ToProject = false);
+sealed record SaveDatabaseSettingsPayload(Guid StoreId, Dictionary<string, JsonElement>? Values, bool Reopen, bool ToProject = false);
 sealed record ListAddPayload(Guid StoreId, string Path, Dictionary<string, JsonElement>? Values);
 sealed record ListItemPayload(Guid StoreId, string Path, Guid Id);

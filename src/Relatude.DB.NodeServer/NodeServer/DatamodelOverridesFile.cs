@@ -34,14 +34,17 @@ public sealed class DatamodelOverridesFile {
     public required string SettingsLocation { get; init; }
 
     const string dataHeader =
-        "// The datamodel overrides of this installation, written by the data model editor of the Relatude.DB admin UI.\n"
-        + "// They are merged over the ones in {0}, which every installation has:\n"
-        + "// a value here replaces the one there, and null takes it away. Move them there from the editor\n"
-        + "// (Models, Sources, Overrides) to have them in source control and on every installation.\n";
+        "// The model changes of this installation, written by the data model editor of the Relatude.DB admin UI.\n"
+        + "// They are merged over the ones in {0}, the project's file:\n"
+        + "// a value here replaces the one there, and null takes it away. \"Changed here\" in the editor saves them to\n"
+        + "// the project, so they are in source control and on every installation.\n";
+    const string settingsHeaderStart = "// The model changes every installation of the application has";
+    // as the server wrote it until 2027
+    const string settingsHeaderStartBefore = "// The datamodel overrides every installation of the application has";
     const string settingsHeader =
-        "// The datamodel overrides every installation of the application has: kept in source control and deployed\n"
+        settingsHeaderStart + ": kept in source control and deployed\n"
         + "// with it. Each installation merges its own, made in the data model editor, over these. The admin UI writes\n"
-        + "// this file only when overrides are moved here (Models, Sources, Overrides).\n";
+        + "// this file only when a change is saved to the project.\n";
 
     public static DatamodelOverridesFile For(RelatudeDBServer server, NodeStoreContainerSettings settings) {
         var ioId = settings.IoDatabase.HasValue && settings.IoDatabase.Value != Guid.Empty ? settings.IoDatabase : null;
@@ -64,6 +67,8 @@ public sealed class DatamodelOverridesFile {
     public bool Exists(RelatudeDBServer server) => IoId != null && server.TryGetIO(IoId.Value, out var io) && io.ExistsAndIsNotEmpty(IoKey);
     /// <summary>Whether the SETTINGS file is there.</summary>
     public bool SettingsExists => File.Exists(SettingsPath);
+    /// <summary>Whether the SETTINGS file has comments of its own, which a change saved there takes away.</summary>
+    internal bool SettingsHasComments => SettingsComments.AnyIn(SettingsPath, settingsHeaderStart, settingsHeaderStartBefore);
 
     // ---- reading ----
 
