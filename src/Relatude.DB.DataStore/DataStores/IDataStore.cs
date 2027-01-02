@@ -89,6 +89,11 @@ public interface IDataStore : IDisposable {
     NodeKeyWithCulture[] GetNodeIdsFromAddress(string address);
     /// <summary>True when giving this node this address produces a complete URL that collides with no other node's URL. Decided by the url manager; without one, addresses must be globally unique.</summary>
     bool WillAddressResultInUniqueUrl(NodeKey node, Guid cultureId, string address);
+    /// <summary>Whether URLs are built along this relation, and whether the parent is its source (see <see cref="IUrlManager.IsParentRelation"/>).</summary>
+    bool IsUrlParentRelation(Guid relationId, out bool parentIsSource) {
+        parentIsSource = false;
+        return false;
+    }
     /// <summary>Rewrites the internal rdb: link tokens in an HTML or Markdown value to public URLs.</summary>
     string ExternalizeContentLinks(string content, QueryContext? ctx = null);
     /// <summary>Rewrites resolvable public URLs in an HTML or Markdown value to internal id-based rdb: link tokens that survive renames. External links are left untouched.</summary>

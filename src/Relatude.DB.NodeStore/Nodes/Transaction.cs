@@ -449,6 +449,16 @@ public partial class Transaction {
     public Transaction UpdateProperties<T>(Guid nodeId, IEnumerable<Tuple<Expression<Func<T, object?>>, object>> propertyValuePairs) => UpdateIfDifferentProperties(nodeId, propertyValuePairs);
     /// <summary>Writes several properties of one node, given as parallel arrays of property lambdas and values.</summary>
     public Transaction UpdateProperties<T>(Guid nodeId, Expression<Func<T, object?>>[] expressions, object[] values) => UpdateIfDifferentProperties(nodeId, expressions, values);
+    /// <summary>Writes several properties of one node in one action, given as parallel arrays of raw property ids and values.</summary>
+    public Transaction UpdateProperties(Guid nodeId, Guid[] propertyIds, object[] values) {
+        _transactionData.UpdateIfDifferentProperties(nodeId, propertyIds, values);
+        return this;
+    }
+    /// <summary>Writes the same property values on a whole set of nodes, addressed by internal id, in one action.</summary>
+    public Transaction UpdateProperties(int[] nodeIds, Guid[] propertyIds, object[] values) {
+        _transactionData.UpdateIfDifferentProperties(nodeIds, propertyIds, values);
+        return this;
+    }
 
     /// <summary>Sets the address (URL path) of the node with this public id. The store adjusts it if it is taken.</summary>
     public Transaction UpdateAddress(Guid nodeId, string value) => UpdateIfDifferentAddress(nodeId, value);
@@ -464,6 +474,11 @@ public partial class Transaction {
     public Transaction UpdateAutoAddress(Guid nodeId, bool value) => UpdateIfDifferentAutoAddress(nodeId, value);
     /// <summary>Turns automatic address generation on or off for the node with this internal id.</summary>
     public Transaction UpdateAutoAddress(int nodeId, bool value) => UpdateIfDifferentAutoAddress(nodeId, value);
+    /// <summary>Checks the nodes' addresses again where they now are: after a move, which changes only a relation. See <see cref="TransactionData.CheckAddresses"/>.</summary>
+    public Transaction CheckAddresses(IEnumerable<Guid> nodeIds) {
+        _transactionData.CheckAddresses(nodeIds);
+        return this;
+    }
 
     /// <summary>Writes one property of a node object without comparing to the stored value first.</summary>
     public Transaction ForceUpdateProperty<T, V>(T node, Expression<Func<T, V>> expression, V value) {

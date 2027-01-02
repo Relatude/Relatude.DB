@@ -282,10 +282,26 @@ chains until the next rewrite (primary) or reset (secondary) upgrades them.
 Cross-cutting concerns — audit trails, derived properties, computed timestamps — belong in a transaction plugin rather than scattered through your call sites:
 
 ```csharp
-db.RegisterTransactionPlugin(myPlugin);   // INodeTransactionPlugin: BeforeExecute / AfterExecute
+using Relatude.DB.Common;          // NodeKey
+using Relatude.DB.Nodes;
+using Relatude.DB.Transactions;    // NodeOperation, ResultingOperation
+
+public class EventRules : NodeTransactionPlugin<IEvent> {      // IEvent and the types that inherit from it
+    public override void OnBeforeNodeAction(NodeKey id, NodeOperation operation, Transaction transaction, NodeHelper<IEvent> helper) {
+        if (operation is NodeOperation.DeleteOrFail or NodeOperation.DeleteIfExists) return;
+        if (helper.GetNode().StartsUtc == default) throw new InvalidOperationException("An event has a start time.");
+        helper.SetProperty(e => e.Title, helper.GetNode().Title.Trim());
+    }
+    public override void OnAfterNodeAction(NodeKey id, NodeOperation operation, ResultingOperation result) {
+        if (result == ResultingOperation.CreateNode) Console.WriteLine($"Event {id.Guid} created");
+    }
+}
+builder.AddRelatudeDB(o => o.OnStoreInit = db => db.RegisterTransactionPlugin(new EventRules()));   // before the store opens
 ```
 
-`BeforeExecute` can inspect, veto or augment the transaction before it commits.
+- `OnBefore…` can throw to cancel the whole transaction, change what is written, or add to `transaction`. `OnAfter…` runs after the commit, `OnError…` when it failed.
+- Writes of single properties (`UpdateProperty`, `UpdateAddress`) reach `OnBeforePropertyAction` and `OnAfterPropertyAction` instead, so a rule about a value needs both.
+- **Every write through `NodeStore` runs plugins**, `…Async` or not, the admin UI's too. Relation writes and file uploads reach none.
 
 ## Uploading files
 

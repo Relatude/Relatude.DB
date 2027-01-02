@@ -514,7 +514,10 @@ public class NodeStoreContainer(NodeStoreContainerSettings settings, RelatudeDBS
                     createStateStore: createStateStore,
                     customLogDefinitions: server?.LogDefinitionsFor(settings)
                     );
-            if (server != null) localStore.CriticalErrorWhileOpen += (description, error) => server.OnCriticalErrorWhileOpen(this, description, error);
+            if (server != null) {
+                localStore.CriticalErrorWhileOpen += (description, error) => server.OnCriticalErrorWhileOpen(this, description, error);
+                localStore.LogWarned += message => server.Log("\"" + settings.Name + "\": " + message);
+            }
             datastore = localStore;
             _datastoreBeingBuilt = datastore;
             Interlocked.Increment(ref _initializationCounter);

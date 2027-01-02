@@ -274,6 +274,7 @@ public class DataStoreSession : IDataStore {
     public bool TryGetNodeDataFromAddress(string address, [MaybeNullWhen(false)] out INodeDataExternal nodeData) => _datastore.TryGetNodeDataFromAddress(address, out nodeData);
     public NodeKeyWithCulture[] GetNodeIdsFromAddress(string address) => _datastore.GetNodeIdsFromAddress(address);
     public bool WillAddressResultInUniqueUrl(NodeKey node, Guid cultureId, string address) => _datastore.WillAddressResultInUniqueUrl(node, cultureId, address);
+    public bool IsUrlParentRelation(Guid relationId, out bool parentIsSource) => _datastore.IsUrlParentRelation(relationId, out parentIsSource);
     public string ExternalizeContentLinks(string content, QueryContext? ctx = null) => _datastore.ExternalizeContentLinks(content, ctx ?? QueryContext);
     public string InternalizeContentLinks(string content, QueryContext? ctx = null) => _datastore.InternalizeContentLinks(content, ctx ?? QueryContext);
     public string GetContentLink(NodePath node) => _datastore.GetContentLink(node);

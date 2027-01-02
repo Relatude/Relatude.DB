@@ -174,6 +174,8 @@ IQueryOfNodes<T, T> WhereSearch(
     int? maxWordsEvaluated = null);
 ```
 
+**Nothing found at all? The type may have no text index.** Searches read each node's text index, and a node is in it only when its type has `TextIndex = BoolValue.True` (its own or inherited) or the database's `EnableTextIndexByDefault` is on. A search of a type without one is no error: it answers nothing, and the database's log says why, once a type (`A text search of Trip finds nothing. …`). The file of a new database has the setting on; a file that does not name it has it off. Turned on, in the file or on the type, the nodes stored before are indexed in the background from the next open. A site's home page needs `TextIndex = BoolValue.True` of its own, as `ISite` inherits the collections' `False`. The agents' `query` tool names the types an empty search passed by, and `model_describe` says "no text index".
+
 ### `Search` — search as ranking
 
 Returns a `QueryOfSearch` with ranked hits and scores, which is what you want on a search results page:

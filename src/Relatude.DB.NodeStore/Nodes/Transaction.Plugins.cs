@@ -35,6 +35,7 @@ public partial class Transaction {
     }
     List<PluginWithActions>? _relevantPlugins;
     internal void PrepareRelevantPlugins() {
+        _relevantPlugins = null; // those of an earlier run, as a transaction can be filled and run again
         if (Store.TransactionPlugins.Count == 0) return; // no plugins, nothing to do
 
         Dictionary<NodeKey, Guid>? typeByNodeId = null; // we need type info to determine relevant plugins

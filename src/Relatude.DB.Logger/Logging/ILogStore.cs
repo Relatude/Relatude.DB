@@ -85,6 +85,8 @@ namespace Relatude.DB.Logging {
         bool HasLog(string logKey);
         bool IsEnabled(string logKey);
         void RebuildStatistics(string logKey);
+        /// <summary>Records one entry. False when there is no log with the key, or when the log had been busy for so long that the
+        /// entry was let go of (see <see cref="LogCondition.DroppedEntries"/>); one flushed to disk waits for the log instead.</summary>
         bool Record(string logKey, LogEntry entry, bool flushToDisk = false, bool? forceLogging = null, bool? forceStatistics = null);
         /// <summary>Records an entry and has it written to disk as soon as the log is free, without waiting for it.</summary>
         bool RecordAndFlushWhenFree(string logKey, LogEntry entry);

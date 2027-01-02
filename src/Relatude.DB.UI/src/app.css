@@ -1652,6 +1652,10 @@ a {
   color: var(--text-faint);
 }
 
+.node-meta-hint a {
+  color: var(--accent);
+}
+
 .node-meta-hint strong {
   font-weight: 600;
   color: var(--text-muted);
@@ -10045,6 +10049,16 @@ body.pg-resizing {
   padding: 8px 0;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.not-searched {
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.not-searched .link-button {
+  margin-left: 0;
+  font-size: inherit;
 }
 
 .query-results {

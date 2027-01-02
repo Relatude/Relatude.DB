@@ -109,7 +109,7 @@ public static class WriteCommands {
             throw new CliException("More than one type is named \"" + name + "\": "
                 + string.Join(", ", byShortName.Select(t => t.FullName)) + ". Use the full name.");
         }
-        var known = dm.NodeTypes.Values.Where(t => !ModelSource.IsNative(t)).Select(t => t.CodeName).Order();
+        var known = dm.NodeTypes.Values.Where(t => !ModelDescription.IsNative(t)).Select(t => t.CodeName).Order();
         throw new CliException("No node type named \"" + name + "\". Known types: "
             + (known.Any() ? string.Join(", ", known) : "(none)"));
     }

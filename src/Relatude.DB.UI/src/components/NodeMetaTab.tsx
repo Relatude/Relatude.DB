@@ -12,8 +12,8 @@ const aCollection: Wanted = { typeIds: [collectionType], one: "collection", many
 type Edits = Partial<Record<MetaKey, string | boolean | null>>;
 
 /**
- * The meta of one node, or of the revision the form has open: not what it says, but who may see it,
- * when it is live, and which revision and culture it is. Same form as the properties, same rule -
+ * The meta of one node, or of the revision the form has open: not what it says, but where it is found,
+ * who may see it, when it is live, and which revision and culture it is. Same form as the properties, same rule -
  * only what was touched is written.
  *
  * The access values are groups. Most nodes leave them unspecified and inherit: from the type's
@@ -43,7 +43,7 @@ export function NodeMetaTab({ storeId, nodeId, revisionId, onSaved }: { storeId:
   }, [storeId, nodeId, revisionId]);
   useEffect(load, [load]);
 
-  const dirty = Object.keys(edits).length;
+  const dirty = Object.keys(edits).filter((key) => key !== "AutoAddress" || !("Address" in edits)).length;
   function set(key: MetaKey, value: string | boolean | null) {
     setSaved(null);
     setEdits((prev) => ({ ...prev, [key]: value }));
@@ -62,7 +62,8 @@ export function NodeMetaTab({ storeId, nodeId, revisionId, onSaved }: { storeId:
     setSaving(true);
     try {
       const result = await saveNodeMeta(storeId, nodeId, edits, revisionId);
-      setSaved(result.changed === 0 ? "Nothing changed." : `Saved ${formatCount(result.changed)} ${result.changed === 1 ? "value" : "values"}.`);
+      const count = result.changed === 0 ? "Nothing changed." : `Saved ${formatCount(result.changed)} ${result.changed === 1 ? "value" : "values"}.`;
+      setSaved(result.address ? `${count} The address became "${result.address}", as the one given was taken.` : count);
       load();
       onSaved?.();
     } catch (e) {
@@ -77,6 +78,21 @@ export function NodeMetaTab({ storeId, nodeId, revisionId, onSaved }: { storeId:
 
   const guid = (key: MetaKey, stored: IdView) => (key in edits ? ((edits[key] as string | null) ?? "") : (stored.value ?? ""));
   const date = (key: MetaKey, stored: string | null) => (key in edits ? ((edits[key] as string | null) ?? "") : (stored ?? ""));
+  const addressEdited = "Address" in edits || "AutoAddress" in edits;
+  const follows = "AutoAddress" in edits ? edits.AutoAddress === true : meta.autoAddress;
+  // the two are one setting: an address is either typed or made from the name
+  function setAddress(change: { Address: string } | { AutoAddress: boolean }) {
+    setSaved(null);
+    setEdits((prev) => {
+      const { Address: _address, AutoAddress: _auto, ...rest } = prev;
+      if ("AutoAddress" in change) return change.AutoAddress === meta?.autoAddress ? rest : { ...rest, ...change };
+      return meta?.autoAddress ? { ...rest, ...change, AutoAddress: false } : { ...rest, ...change };
+    });
+  }
+  function revertAddress() {
+    setSaved(null);
+    setEdits(({ Address: _address, AutoAddress: _auto, ...rest }) => rest);
+  }
 
   return (
     <div className="node-meta">
@@ -95,6 +111,40 @@ export function NodeMetaTab({ storeId, nodeId, revisionId, onSaved }: { storeId:
           {dirty === 0 ? "Save" : `Save ${dirty} ${dirty === 1 ? "value" : "values"}`}
         </button>
       </div>
+
+      <section className="node-meta-group">
+        <h4>URL</h4>
+        <MetaField name="Address" label="Address" hint="the node's own part of its URL" edited={addressEdited} onRevert={revertAddress}>
+          <input
+            className="text-input"
+            value={"Address" in edits ? ((edits.Address as string | null) ?? "") : (meta.address ?? "")}
+            placeholder={follows ? "made from the name" : "none"}
+            spellCheck={false}
+            disabled={follows}
+            aria-label="Address"
+            onChange={(e) => setAddress({ Address: e.target.value })}
+          />
+          <label className="setting-toggle">
+            <input type="checkbox" checked={follows} onChange={(e) => setAddress({ AutoAddress: e.target.checked })} />
+            <span>Follow the name</span>
+          </label>
+          {!addressEdited && (
+            <span className="node-meta-hint">
+              {meta.url ? (
+                <a href={meta.url} target="_blank" rel="noreferrer">
+                  {meta.url}
+                </a>
+              ) : follows && !meta.address ? (
+                "no URL of its own until the node has a name"
+              ) : meta.address ? (
+                "no URL yet: the node is not placed below a site"
+              ) : (
+                "no URL of its own: it is linked by its id"
+              )}
+            </span>
+          )}
+        </MetaField>
+      </section>
 
       <section className="node-meta-group">
         <h4>Access</h4>
@@ -153,7 +203,6 @@ export function NodeMetaTab({ storeId, nodeId, revisionId, onSaved }: { storeId:
         <ReadOnly name="Changed by" value={meta.changedBy.value ? describeId(meta.changedBy) : "not recorded"} />
         <ReadOnly name="Id" value={meta.id} mono />
         <ReadOnly name="Internal id" value={String(meta.intId)} />
-        <ReadOnly name="Address" value={meta.address ? meta.address + (meta.autoAddress ? " (automatic)" : "") : "none"} />
       </section>
     </div>
   );

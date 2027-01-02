@@ -8,6 +8,8 @@ public static class OperationDomains {
     public const string Db = "db";
     /// <summary>The CMS's: its API's commands.</summary>
     public const string Cms = "cms";
+    /// <summary>The tools an application gives AI agents while it is developed (Relatude.DB.Agents).</summary>
+    public const string App = "app";
 }
 
 /// <summary>Who may call an operation.</summary>

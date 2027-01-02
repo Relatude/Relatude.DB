@@ -44,6 +44,7 @@ internal sealed class PageTemplatePlugin(ContentRenderingOptions options) : Node
 /// <summary>Lets the template cache know a template was written.</summary>
 internal sealed class TemplatePlugin : NodeTransactionPlugin<ITemplate> {
     public override void OnAfterNodeAction(NodeKey nodeId, NodeOperation operation, ResultingOperation resultingOperation) => TemplateRules.Changed();
+    public override void OnAfterPropertyAction(NodeKey nodeId, Guid[] propertyIds, NodePropertyOperation operation) => TemplateRules.Changed();
 }
 
 /// <summary>Runs <see cref="TemplateCheck"/> when the store opens and again after templates change, and logs what it finds.</summary>

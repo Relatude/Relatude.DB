@@ -52,7 +52,7 @@ namespace Relatude.DB.Common {
         public static DateTime ReadDateTime(this Stream s) {
             byte[] b = new byte[8];
             s.ReadExactly(b, 0, 8);
-            return new DateTime(BitConverter.ToInt64(b, 0));
+            return new DateTime(BitConverter.ToInt64(b, 0), DateTimeKind.Utc); // without it a browser reads the time as its own
         }
         public static DateTime? ReadDateTimeOrNull(this Stream s) {
             if (s.ReadBool()) {

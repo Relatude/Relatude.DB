@@ -11,7 +11,7 @@ namespace Relatude.DB.NodeServer.UI;
 /// Three kinds of thing answer, and they are searched in three different ways because they are three
 /// different kinds of thing: the data model is a handful of names held in memory (matched here),
 /// the settings are a static catalog of paths and explanations (matched here too), and the nodes are
-/// the database itself, which has an index for exactly this and is asked through
+/// the database itself, which is asked for names and for text through
 /// <see cref="UIQuery.QuickNodeSearch"/>. The pages of the UI are matched by the client, which is
 /// where their names live.
 ///
@@ -41,12 +41,14 @@ sealed class UISearch {
         if (text.Length < minTextLength) return new { Text = text, Types = Array.Empty<object>(), Properties = Array.Empty<object>(), Settings = Array.Empty<object>(), Nodes = Array.Empty<object>() };
         var max = p.Max is > 0 and <= maxPerGroup ? p.Max.Value : maxPerGroup;
         var dm = datamodel(p.StoreId);
+        var (nodes, notSearched) = p.StoreId is Guid storeId ? _query.QuickNodeSearch(storeId, text, maxNodes) : ([], null);
         return new {
             Text = text,
             Types = dm == null ? [] : types(dm, text, max),
             Properties = dm == null ? [] : properties(dm, text, max),
             Settings = settings(p.StoreId, text, max),
-            Nodes = p.StoreId is Guid storeId ? _query.QuickNodeSearch(storeId, text, maxNodes) : [],
+            Nodes = nodes,
+            NotSearched = notSearched,
         };
     }
 

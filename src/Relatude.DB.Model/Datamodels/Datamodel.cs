@@ -72,6 +72,7 @@ public partial class Datamodel {
         var semantic = inheritedSwitches(t => t.SemanticIndex, nameof(NodeTypeModel.SemanticIndex));
         var instant = inheritedSwitches(t => t.InstantTextIndexing, nameof(NodeTypeModel.InstantTextIndexing));
         foreach (var n in NodeTypes.Values) {
+            if (!n.TextIndex.HasValue) n.TextIndexOrigin = text[n.Id].HasValue ? SwitchOrigin.Inherited : SwitchOrigin.Default;
             n.TextIndex = text[n.Id];
             n.SemanticIndex = semantic[n.Id];
             n.InstantTextIndexing = instant[n.Id];

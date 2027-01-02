@@ -5,7 +5,8 @@ using Relatude.DB.Web.Models;
 namespace WebAppMvc.Relatude.Models;
 
 /// <summary>The home page: the site itself, at the top of the page tree, answering at "/".</summary>
-[Node(Title = "Site", Description = "The home page, with the site's pages below it.")]
+[Node(Title = "Site", Description = "The home page, with the site's pages below it.",
+    TextIndex = BoolValue.True)] // a site is a collection too, and the text of those is not searched by default
 public interface IHomePage : ISite {
     string Headline { get; set; }
     [StringProperty(StringType = StringValueType.MultiLineText)]

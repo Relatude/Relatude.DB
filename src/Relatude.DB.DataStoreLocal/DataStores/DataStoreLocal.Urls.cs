@@ -241,6 +241,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             _lock.ExitReadLock();
         }
     }
+    public bool IsUrlParentRelation(Guid relationId, out bool parentIsSource) => _urls.IsParentRelation(relationId, out parentIsSource);
     public bool WillAddressResultInUniqueUrl(NodeKey node, Guid cultureId, string address) {
         _lock.EnterReadLock();
         try {

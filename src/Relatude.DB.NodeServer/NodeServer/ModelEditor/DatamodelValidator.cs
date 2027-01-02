@@ -517,7 +517,7 @@ public sealed class DatamodelValidator {
         dm.SetIndexDefaults(local.EnableTextIndexByDefault, local.EnableSemanticIndexByDefault, local.EnableInstantTextIndexingByDefault);
         return dm;
     }
-    // Nothing indexes the text of stored nodes again by itself, so a change of what goes into a type's
+    // The store indexes stored nodes by itself only when their type was not text indexed before, so a change of what goes into a type's
     // text has to be followed by indexing the type's nodes again, and a type that stops being text
     // indexed has its text taken out while the index still counts it as indexed.
     static void checkTextIndexing(Datamodel active, Datamodel draft, DatamodelValidation result) {

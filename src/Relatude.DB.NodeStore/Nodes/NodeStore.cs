@@ -897,8 +897,20 @@ public class NodeStore : IDisposable {
 
     /// <summary>Awaitable single node lookup by public id. Throws if the node does not exist or is another type, see TryGet for a softer version.</summary>
     public async Task<T> GetAsync<T>(Guid id) => Mapper.CreateObjectFromNodeData<T>(await Datastore.GetAsync(id), null, this);
-    /// <summary>Runs a transaction you have built yourself. Everything in it is applied atomically.</summary>
-    public Task<TransactionResult> ExecuteAsync(Transaction transaction, bool flushToDisk = false) => Datastore.ExecuteAsync(transaction._transactionData, FlushOrDefault(flushToDisk));
+    /// <summary>Runs a transaction you have built yourself. Everything in it is applied atomically, and transaction plugins run as they do for <see cref="Execute(Transaction, bool)"/>.</summary>
+    public async Task<TransactionResult> ExecuteAsync(Transaction transaction, bool flushToDisk = false) {
+        if (transaction.Count == 0) return TransactionResult.Empty;
+        try {
+            transaction.PrepareRelevantPlugins();
+            transaction.OnBeforeExecute();
+            var result = await Datastore.ExecuteAsync(transaction._transactionData, FlushOrDefault(flushToDisk));
+            transaction.OnAfterExecute(result);
+            return result;
+        } catch (Exception error) {
+            transaction.OnErrorExecute(error);
+            throw;
+        }
+    }
     // false is "not asked for", so the store's FlushDiskOnEveryTransactionByDefault decides: passed on as false it would overrule the setting
     static bool? FlushOrDefault(bool flushToDisk) => flushToDisk ? true : null;
 

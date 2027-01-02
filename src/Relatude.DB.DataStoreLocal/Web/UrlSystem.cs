@@ -202,6 +202,7 @@ internal sealed class UrlSystem {
         var normalized = _db._addresses.NormalizeAddress(address, out _) ?? string.Empty;
         return _manager.WillAddressResultInUniqueUrl(node, cultureId, normalized);
     }
+    public bool IsParentRelation(Guid relationId, out bool parentIsSource) => _manager.IsParentRelation(relationId, out parentIsSource);
 
     /// <summary>
     /// The commit-time address step: normalizes the address of the node being written, probes

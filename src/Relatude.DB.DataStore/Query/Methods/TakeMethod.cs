@@ -9,6 +9,7 @@ public class TakeMethod : IExpression {
     }
     readonly int _take;
     public object Evaluate(IVariables vars) {
+        if (_input is SelectMethod select) return select.EvaluatePart(vars, rows => rows.Take(_take));
         var result = _input.Evaluate(vars);
         if (result is not ICollectionData collection) throw new Exception("Take is not supported for " + _input + ". ");
         return collection.Take(_take);

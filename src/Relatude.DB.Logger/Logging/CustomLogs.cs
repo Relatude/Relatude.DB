@@ -52,7 +52,7 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
     /// <param name="definitions">Where the definitions are kept. Null keeps them in the log folder of
     /// <paramref name="io"/>, as logs/{key}.json, with no SETTINGS folder.</param>
     /// <param name="log">Told what a log moved out of the log folder of an older build when it was created,
-    /// and what it could not move (see <see cref="LegacyLogFiles"/>).</param>
+    /// and what it could not move (see <see cref="LegacyLogFiles"/>), and when one lets go of entries or cannot write them.</param>
     public CustomLogs(IIOProvider io, IEnumerable<string>? reservedKeys = null, LayeredDefinitionFolders? definitions = null, Action<string>? log = null) {
         _io = io;
         _report = log;
@@ -513,7 +513,7 @@ public sealed class CustomLogs : ICustomLogs, IDisposable {
                 }
                 var until = files[j - 1].AddInterval(old.FileInterval);
                 foreach (var entry in reader.ExtractLog(key, from, until, 0, int.MaxValue, false, out _)) {
-                    _store.Record(key, entry, false, forceLogging: true, forceStatistics: false);
+                    _store.RecordWaiting(key, entry, forceLogging: true, forceStatistics: false); // the old files are deleted after this
                     moved++;
                 }
                 i = j;

@@ -313,7 +313,7 @@ public class VenueTree : OneToMany<IVenue, IVenue> {
 
 **This is the shape to reach for in a real project.** Notice how much duplication disappears — and what it buys at query time.
 
-One deliberate change along the way: `Event.Title`, `Attendee.FullName` and `MediaAsset.FileName` all become the node's name, `IName.Name`, which `INamedNode` inherits (organizers and venues have it already). Unifying the name is the price of the shared facet, and it is usually worth paying — it is what makes a single search box and a single "recently changed" feed possible. Flag this trade-off explicitly when proposing a composed model to a user, because it is a real modelling concession, not a free win. `IName.Name` has a value index only (no `IndexedByWords`, no `PrefixSearch`), so `MatchesSearch` on the name is out; `WhereSearch` still finds names through the node's text index.
+One deliberate change along the way: `Event.Title`, `Attendee.FullName` and `MediaAsset.FileName` all become the node's name, `IName.Name`, which `INamedNode` inherits (organizers and venues have it already). Unifying the name is the price of the shared facet, and it is usually worth paying — it is what makes a single search box and a single "recently changed" feed possible. Flag this trade-off explicitly when proposing a composed model to a user, because it is a real modelling concession, not a free win. `IName.Name` has a value index only (no `IndexedByWords`, no `PrefixSearch`), so `MatchesSearch` on the name is out; `WhereSearch` still finds names through the node's text index, where the type has one (`TextIndex`, or `EnableTextIndexByDefault`).
 
 ```csharp
 // ── Facets ──────────────────────────────────────────────────────────────────

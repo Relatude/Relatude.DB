@@ -131,6 +131,15 @@ export interface Column {
   choices?: string[] | null;
 }
 
+/** The types a text search passes by, as they have no text index. */
+export interface NotSearched {
+  types: { id: string; name: string }[];
+  /** how many there are besides those named */
+  more: number;
+  /** some are left out by the database's setting alone, which turns them on */
+  offByDefault: boolean;
+}
+
 export interface SearchResult {
   typeId: string;
   typeName: string;
@@ -149,6 +158,8 @@ export interface SearchResult {
    * a sort cannot both hold - the selection wins and the table says the order is not in force.
    */
   sortApplied: boolean;
+  /** why a text search found nothing, where the types searched have something to do with it */
+  notSearched?: NotSearched | null;
 }
 
 /** A facet selection as it is posted back: the tokens of the buckets that are on. */
@@ -464,7 +475,10 @@ export interface NodeMetaView {
   typeName: string | null;
   name: string;
   address: string | null;
+  /** The address is made from the node's name, and changes with it. */
   autoAddress: boolean;
+  /** Null when the node has no URL of its own and is only linked by its id. */
+  url: string | null;
   createdUtc: string;
   changedUtc: string;
   /** False when the node carries no meta at all (every value at its default), which is the common case. */
@@ -487,15 +501,23 @@ export interface NodeMetaView {
 }
 
 /** The meta values that can be written here; the names are the store's own. */
-export type MetaKey = "CollectionId" | "ReadAccess" | "EditAccess" | "EditViewAccess" | "PublishAccess" | "Deleted" | "ReleaseUtc" | "ExpireUtc";
+export type MetaKey = "Address" | "AutoAddress" | "CollectionId" | "ReadAccess" | "EditAccess" | "EditViewAccess" | "PublishAccess" | "Deleted" | "ReleaseUtc" | "ExpireUtc";
 
 export function fetchNodeMeta(storeId: string, id: string, revisionId?: string | null): Promise<NodeMetaView> {
   return send<NodeMetaView>("query.nodeMeta", { storeId, id, revisionId });
 }
 
-/** Writes the meta values that changed: guids as text (empty or null = unspecified), dates as ISO text in UTC (null = none). */
-export function saveNodeMeta(storeId: string, id: string, values: Partial<Record<MetaKey, string | boolean | null>>, revisionId?: string | null): Promise<{ changed: number }> {
-  return send<{ changed: number }>("query.saveMeta", { storeId, id, values, revisionId });
+/**
+ * Writes the meta values that changed: guids as text (empty or null = unspecified), dates as ISO text in UTC (null = none).
+ * The address answered is the one the node got, when that is not the one given: one that is taken gets a number.
+ */
+export function saveNodeMeta(
+  storeId: string,
+  id: string,
+  values: Partial<Record<MetaKey, string | boolean | null>>,
+  revisionId?: string | null,
+): Promise<{ changed: number; address?: string | null }> {
+  return send<{ changed: number; address?: string | null }>("query.saveMeta", { storeId, id, values, revisionId });
 }
 
 export interface VersionValue {

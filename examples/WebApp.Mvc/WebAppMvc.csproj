@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Relatude.DB.Web\Relatude.DB.Web.csproj" />
+    <ProjectReference Include="..\..\src\Relatude.DB.Agents\Relatude.DB.Agents.csproj" />
   </ItemGroup>
 
 </Project>

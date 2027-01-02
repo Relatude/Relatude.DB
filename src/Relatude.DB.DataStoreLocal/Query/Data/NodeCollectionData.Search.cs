@@ -23,6 +23,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         if (maxHitsEvaluated < int.MaxValue) maxHitsEvaluated++; // we want to know if there are more hits than requested, so we need to evaluate one more
         var hits = p.SearchForRankedHitData(_ids, search, settings.RatioSemantic, settings.MinimumVectorSimilarity, settings.OrSearch, pageIndex, pageSize, maxHitsEvaluated.Value, settings.MaxWordsEvaluated, _db, _ctx
             , out var totalHits, out var innerSearchTimeMs);
+        if (totalHits == 0 && _ids.Count > 0) _db.WarnWhenNeverSearched(_nodeType.Model);
         var capped = false;
         if (maxHitsEvaluated < int.MaxValue && totalHits >= maxHitsEvaluated) { // if we have more hits than requested, we know the result is capped
             totalHits = maxHitsEvaluated.Value - 1; // adjust total hits to the maximum hits evaluated
@@ -36,6 +37,7 @@ internal partial class NodeCollectionData : IStoreNodeDataCollection, IFacetSour
         var settings = ResolveSearchSettings(_db, ratioSemantic, minimumVectorSimilarity, orSearch, maxWordVariations);
         var searchIds = p.SearchForIdSet(search, settings.RatioSemantic, settings.MinimumVectorSimilarity, settings.OrSearch, settings.MaxWordsEvaluated, _db, _ctx);
         var newSet = _def.Sets.Intersection(searchIds, _ids);
+        if (newSet.Count == 0 && _ids.Count > 0) _db.WarnWhenNeverSearched(_nodeType.Model);
         return narrowedTo(newSet);
     }
 }

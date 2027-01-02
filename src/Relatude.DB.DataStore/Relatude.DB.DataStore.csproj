@@ -6,7 +6,7 @@
 		<Nullable>enable</Nullable>
 		<RootNamespace>Relatude.DB</RootNamespace>
 		<AllowUnsafeBlocks>True</AllowUnsafeBlocks>
-		<Version>2.0.26.78</Version>
+		<Version>2.0.26.81</Version>
 	</PropertyGroup>
 	<ItemGroup>
 	  <InternalsVisibleTo Include="Relatude.DB.Tests" />

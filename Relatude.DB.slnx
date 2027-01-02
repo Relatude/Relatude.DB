@@ -19,6 +19,7 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/Core/">
+    <Project Path="src/Relatude.DB.Agents/Relatude.DB.Agents.csproj" />
     <Project Path="src/Relatude.DB.Common/Relatude.DB.Common.csproj" />
     <Project Path="src/Relatude.DB.DataStore/Relatude.DB.DataStore.csproj" />
     <Project Path="src/Relatude.DB.DataStoreLocal/Relatude.DB.DataStoreLocal.csproj" />

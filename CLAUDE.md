@@ -7,7 +7,8 @@ Guidance for Claude Code (claude.ai/code) in this repository.
 Relatude.DB, an in-process object-oriented graph database for .NET 11, and the packages around it. The engine is in
 `src/` (`Relatude.DB.NodeStore`, `DataStore*`, `Model`, `TextIndex`, `VectorIndex`, …); `Relatude.DB.NodeServer` hosts it
 in ASP.NET Core with the admin UI (`src/Relatude.DB.UI`, built into `NodeServer/ClientUI`); `Relatude.DB.Console` is the
-`relatude` command line tool and its project templates; `Relatude.DB.Web` is the layer sites are built on.
+`relatude` command line tool and its project templates; `Relatude.DB.Web` is the layer sites are built on;
+`Relatude.DB.Agents` has the tools AI agents get.
 
 ```bash
 dotnet build Relatude.DB.slnx
@@ -61,6 +62,20 @@ site's own models go in `Relatude.Models/` (namespace `<Site>.Relatude.Models`).
 
 Tests for the server's convention, folder names and generated classes are in the CMS repository:
 `Relatude.DB.Tests/Server/ModelsByConventionTests.cs`.
+
+## Writes and transaction plugins (`Transaction.Plugins.cs`, `UIQuery.cs`)
+
+- **Every write through `NodeStore` runs the plugins**, `…Async` ones too (1 Jan 2027, as the owner asked; tests: `TransactionPluginTests`,
+  `UIQueryPluginTests` in the CMS repository's `Relatude.DB.Tests`). Until then async writes skipped them, and with them all the admin UI wrote: a
+  redirect made there had no key and answered 404.
+- **The admin UI writes a node's values in one action** (`UpdateProperties` by ids), a restored version's too, as a plugin that works out one value from
+  two sees an action at a time.
+- **The address is on the Meta tab** (`saveMeta`, `addressOf`): one given by hand turns `AutoAddress` off, and the answer says the address when the store
+  kept another, as one that is taken gets a number.
+- **A new page's address follows its name, and a moved page's is checked where it came**, in the admin UI and in the agents' `node_write` (`PageAddresses`;
+  1 Jan 2027, as the owner asked). The store does neither by itself: a move is a link, so whoever writes one adds `CheckAddresses` to the same
+  transaction. Which links move a page is the URL manager's to say (`IUrlManager.IsParentRelation`), so a manager that wraps another forwards it.
+  Of two moved at once to the same place, either may get the number.
 
 ## A type that replaces another (`NodeTypeModel.ReplaceType`)
 
@@ -325,7 +340,7 @@ package and changing a few calls. Facts that shape the code:
   site up as the `csharp_web_mvc` scaffold does and then runs the CMS on the same database.
 - **Scaffolds.** `relatude new --projecttype csharp_web_mvc` (`src/Relatude.DB.Console/Templates/csharp_web_mvc`) is a
   site of pages on Web; `csharp_web_react_ts` serves files and its API through Web. `examples/WebApp.Mvc` and
-  `examples/WebApp.Empty` are the templates generated, referencing `src/Relatude.DB.Web` by project: keep them in step.
+  `examples/WebApp.Empty` are the templates generated, referencing `src/Relatude.DB.Web` and `src/Relatude.DB.Agents` by project: keep them in step.
 - **Docs.** `src/Relatude.DB.Web/README.md` and its skill (`.claude/skills/relatude-web/SKILL.md`, the README under
   front matter) say the same; edit one, edit the other. The manual's Part VII, Websites (chapters 37–49), is the full
   guide. Manuals describe the current state only.
@@ -484,6 +499,31 @@ package and changing a few calls. Facts that shape the code:
   bytes version 3, and in `getFileVersionId`), so a transcript made again has its translations made again at new URLs. A converter's failure without output is kept with its own message (`FileConversionEngine.doConvertWork`),
   where throwing kept "Conversion failed".
 
+## Relatude.DB.Agents (`src/Relatude.DB.Agents/`)
+
+Tools for AI agents (1 Jan 2027): an MCP server for an application while it is developed, and the base Relatude.CMS's own
+agent tools and MCP server are built on. MIT, shipped inside `Relatude.DB.Server` as Web is (tests: `AppToolsTests` in the CMS
+repository's `Relatude.DB.Tests`; the CMS's side in `Relatude.MCP.Tests`). Facts that shape the code:
+
+- **The shared part** is `ToolSet` (an operation domain as tools), `ToolCaller`, `ToolJson`, `LogReader` and `Mcp/` (`McpToolServer`, which
+  a host derives from, and `McpToolEndpoint`). It knows nothing of the CMS. Each endpoint has only its own tools, as the SDK's options are made
+  for each request (stateless), so both may be in one application. A handler refuses with `OperationRefusedException` (NodeServer).
+- **The application's tools** are operations of the domain `app`, in `App/`. `AddRelatudeAgents()` does nothing outside Development, and there
+  is deliberately no option for that, nor a key: the caller is the database's administrator. A request must be from this computer, name a loopback
+  host, and pass `Authentication.Describe(http).ViaLocalhost`.
+- **Before the application's pipeline** (`AppMcpStartupFilter`), so it needs no second call, and answers while the database opens and when it did not.
+- **No tool changes the model**, as an application's model is its C# code.
+- **`node_write`** is one transaction. Links, and references to a node made further down, are written after every insert (`NodeWriter._after`), addresses
+  last. It is flushed to disk at once, as an agent stops the application by killing it, and what was written in the last second or two was gone.
+- **A page written with no address** gets one that follows its name, and `urls` in the answer says where a page that was moved came to. Without an address its URL is an `/assets/…` one, and the first agent tried spent more time on that than on its feature.
+- **Answers are kept short**: an empty file or id is null (`ValueJson`), a library's types are named and not described (`ModelView.IsLibrary`), and a
+  result past `MaxResultChars` is refused with how to ask for less.
+- **The guides** are the skills `relatude-db` and `relatude-web`, embedded as the project is built.
+- `ModelDescription` (Relatude.DB.Model) is the one wording of a type, property and relation, for the tools and for `relatude schema`; `PropertyJson`
+  (NodeServer) the one reading of a property's value from JSON, for the tools and the admin UI.
+- The version of `ModelContextProtocol.AspNetCore` is in three places that must agree: this project, `Bundled.props` and
+  `Nuget/Relatude.DB.Server.nuspec` in the CMS repository.
+
 ## relatude ui and relatude deploy (`src/Relatude.DB.Console/Ui/`, `Commands/UiCommand.cs`, `Commands/DeployCommand.cs`)
 
 The tool as a page in the browser; for now it publishes a project to Relatude hosting. Facts that shape the code:
@@ -627,6 +667,26 @@ Facts that shape the code:
 - **Measure in Release**, as a Debug build works out every cached set again to check it (`SetRegister.createOrLookup`), and
   with `DOTNET_TieredCompilation=0` when a run is some seconds: code not yet optimized once hid which of two versions was
   the quicker.
+
+## A text search that passes types by (`TextSearchReach`, Relatude.DB.Model)
+
+A search of a type with no text index answers nothing and throws nothing, so an agent and its developer took a working search for a broken one
+(1 Jan 2027, as the owner asked; tests: `TextSearchReachTests`, `UIQueryLookupTests`, `AppToolsTests` in the CMS repository's `Relatude.DB.Tests`).
+Facts that shape the code:
+
+- **A new database indexes text by default**, set in `SettingsLocal.CreateWithNativeEngines` and in the start wizard's `StartKit`. The default of the
+  setting itself stays off: turning it on changes the state checksum, so an existing database would read its log from the beginning.
+- **Nodes stored before their type was text indexed are indexed from the next open** (`indexTypesNowTextIndexed`, `DataStoreLocal.TextIndexing.cs`), as a
+  search would otherwise stay empty and now with no reason given. The index record keeps which types were (`TextIndexedTypes`). In a record from before
+  that, a type whose 20 oldest nodes have no text is taken as new. The model editor queues a type it turns on as well, so those are done twice.
+- **A site is an `ISystemCollection`**, which says `TextIndex = False`, so a home page has to say True itself: the templates and starters do. Saying
+  it on `ISite` would rebuild every site there is.
+- **`NodeTypeModel.TextIndexOrigin`** keeps who said it, as the store then fills `TextIndex` in for every type. A type that says False itself was meant to
+  be left out, and is named only where nothing searched is indexed.
+- **Who says it**: the store's log, once a type (`WarnWhenNeverSearched`, only as a search came back empty), the agents' `query` and `model_describe`, and the
+  admin UI (`notSearched`, `NotSearchedNote.tsx`). Never an exception, as searches that answer nothing today would start to fail.
+- **The admin UI's top search finds names first** (`QuickNodeSearch`, `named`), on every keystroke: read up to 1,000 nodes, looked for within names up to
+  20,000, and past that only names that begin with the text. `Contains` on the disk index took 0.1 to 0.5 s a form at 300,000 names, `StartsWith` under 30 ms.
 
 ## Opening while another process holds the files
 
@@ -866,6 +926,18 @@ Two statistics for number columns, `Median` and `Histogram` (31 Dec 2026, as the
 - **`CustomLogs.Update(…, rebuildStatistics: true)` builds only the statistics that start empty** (`newStatistics`, by key). It built
   all of them again before, from the entries alone, which are kept for a shorter time than the statistics are.
   `LogStore.RebuildStatistics` still starts all of them over.
+
+## Entries a log lets go of (`Logging/Log.cs`)
+
+A log held for long (a page read off storage that does not answer) must not hold up what records into it, so past a backlog of 20,000 an entry waits
+a second (`BacklogWait`) and is let go of (2 Jan 2027, as the owner asked: it was counted before, and said nowhere but on the Logs page; tests:
+`LogStuckTests`, `LogWarningTests` in the CMS repository's `Relatude.DB.Tests`). Facts that shape the code:
+
+- **`Record` answers false for it**, and true for one in the backlog, which is taken but not on disk. `flushToDisk` waits instead, and so does
+  `LogStore.RecordWaiting`, for code that deletes the source afterwards, as a log moved to another file interval does.
+- **Said once as it starts and once as it is over** (`DropsOverAfter`, 10 s without one), not for each entry. `warn` goes to `FileOpenRetry.DefaultLog`
+  and, on a task of its own, to the log's `Report`: it is said holding the log or by a query, and ends up as an entry in the system log.
+- **A message that begins with `WARNING: `** is a warning in the database's messages, and `DataStoreLocal.LogWarned` hands it to the server's log.
 
 ## The link index (`DataStoreLocal.Links.cs`, `LinkExtractor`)
 

@@ -54,6 +54,10 @@ app.Run();
 The calls are in the global namespace. `AddRelatudeDB` may be called before or after `AddRelatudeWeb()`, as often as you
 like: every call configures the same options.
 
+For an AI agent working on the site, `builder.AddRelatudeAgents();` adds tools for the running site at
+`/relatude.db/mcp`, in Development and from the same computer only: the model in force, queries, nodes, logs and
+recent errors. Projects made by `relatude new` have it, with an `.mcp.json` that connects Claude Code.
+
 ## Where content types go
 
 A site's content types go in a folder named `Relatude.Models`, whose namespace is `MySite.Relatude.Models`. At every
@@ -109,7 +113,8 @@ public interface IArticle : IPage {
   pages made below the page. Web only keeps them: whatever makes a page gives it those groups, as Relatude.CMS does.
 - `ISite` is a page that is also a site, a collection of the database that can name its cultures. It has a
   `StartPage` (a `Reference<IPage>`), a `PrimaryDomain` and `SecondaryDomains` (`IDomain` nodes, each with a `Host`),
-  which decide what "/" shows. `HtmlEditorStylesheet` names a design file (a path from the top of a CMS's design
+  which decide what "/" shows. A search does not look in a collection's text, so a home page to be found by its text
+  says so itself: `[Node(TextIndex = BoolValue.True)]` on the type. `HtmlEditorStylesheet` names a design file (a path from the top of a CMS's design
   library) an HTML editor shows the site's content with, and `SubtitleLanguages` the language codes ("de", "fr") the
   video player offers subtitles in besides the site's own languages. `Administrators` and `Editors` each name a user
   group (a `Guid`): a system with roles by site, Relatude.CMS, keeps its two groups there. `DesignFolder` is a folder of
@@ -196,8 +201,10 @@ db.AddRelation<IPage>(newsId, p => p.Children, page.Id);
 db.UpdateAddress(page.Id, UrlUtil.ToSlug(page.Name));   // "spring-trips"
 ```
 
-`db.UpdateAutoAddress(page, true)` keeps the address in step with the name from then on. `db.GetUrl(node)` and
-`db.GetUrl(file)` make URLs; `db.TryParseUrl(url, out var keys)` reads one, both through the store's URL manager.
+`db.UpdateAutoAddress(page, true)` makes the address from the name and keeps it in step from then on. A page with no
+address has no URL in the tree: `GetUrl` answers with an `/assets/…` one. A page made in the admin UI has one that follows
+its name, until another is typed on its *Meta* tab. After moving a page in code, check its address where it came
+(`TransactionData.CheckAddresses`), as the store does not. `db.GetUrl(node)` and `db.GetUrl(file)` make URLs; `db.TryParseUrl(url, out var keys)` reads one, both through the store's URL manager.
 
 ## The start page and domains
 

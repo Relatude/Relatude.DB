@@ -81,6 +81,15 @@ public interface IUrlManager {
     /// </summary>
     bool IsOwnUrl(string url) => UrlUtil.IsRootRelative(url);
 
+    /// <summary>
+    /// Whether nodes' URLs are built below the node they have in this relation, and at which end that is. A link of such
+    /// a relation moves a page, so its address is to be checked again (TransactionData.CheckAddresses).
+    /// </summary>
+    bool IsParentRelation(Guid relationId, out bool parentIsSource) {
+        parentIsSource = false;
+        return false;
+    }
+
 }
 
 /// <summary>

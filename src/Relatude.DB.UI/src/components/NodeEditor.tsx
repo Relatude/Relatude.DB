@@ -703,7 +703,7 @@ export function NodeEditor({
         </button>
         {!multi && (
           <>
-            <button className={"tab" + (tab === "meta" ? " active" : "")} role="tab" onClick={() => setTab("meta")} title="Access, publishing window, revision and culture">
+            <button className={"tab" + (tab === "meta" ? " active" : "")} role="tab" onClick={() => setTab("meta")} title="Address, access, publishing window, revision and culture">
               Meta
             </button>
             <button className={"tab" + (tab === "history" ? " active" : "")} role="tab" onClick={() => setTab("history")} title="Older versions of the node, from the transaction log">

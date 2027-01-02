@@ -15,7 +15,8 @@ public class LogStore : IDisposable, ILogStore {
     /// <param name="io">The provider the log folder is in.</param>
     /// <param name="logSettings">The logs of the store.</param>
     /// <param name="report">Told what a log moved out of the log folder of an older build when it was created,
-    /// and what it could not move (see <see cref="LegacyLogFiles"/>); null tells FileOpenRetry.DefaultLog.</param>
+    /// and what it could not move (see <see cref="LegacyLogFiles"/>); null tells FileOpenRetry.DefaultLog. Also told, with
+    /// "WARNING: " first, when a log lets go of entries or cannot write them.</param>
     public LogStore(IIOProvider io, IEnumerable<LogSettings> logSettings, Action<string>? report) {
         _io = io;
         _options.Report = report;
@@ -25,19 +26,22 @@ public class LogStore : IDisposable, ILogStore {
     public TimeSpan ReadWait { get => _options.ReadWait; set => _options.ReadWait = value; }
     /// <summary>How long an entry that finds a busy log's backlog full waits for it, before it is let go of and counted.</summary>
     public TimeSpan BacklogWait { get => _options.BacklogWait; set => _options.BacklogWait = value; }
+    internal TimeSpan DropsOverAfter { get => _options.DropsOverAfter; set => _options.DropsOverAfter = value; }
     /// <summary>How long closing a log waits for whoever holds it, before it is let go of without its last statistics.</summary>
     public TimeSpan DisposeWait { get => _options.DisposeWait; set => _options.DisposeWait = value; }
     Log? get(string logKey) => _logs.TryGetValue(logKey, out var log) ? log : null;
     public bool Record(string logKey, LogEntry entry, bool flushToDisk = false, bool? forceLogging = null, bool? forceStatistics = null) {
-        if (get(logKey) is not { } log) return false;
-        log.Record(entry, flushToDisk, forceLogging, forceStatistics);
-        return true;
+        return get(logKey) is { } log && log.Record(entry, flushToDisk, forceLogging, forceStatistics);
+    }
+    /// <summary>Records an entry that may not be lost, waiting for the log for as long as it is busy.</summary>
+    internal bool RecordWaiting(string logKey, LogEntry entry, bool? forceLogging = null, bool? forceStatistics = null) {
+        return get(logKey) is { } log && log.Record(entry, false, forceLogging, forceStatistics, wait: true);
     }
     public bool RecordAndFlushWhenFree(string logKey, LogEntry entry) {
         if (get(logKey) is not { } log) return false;
-        log.Record(entry, false);
+        var recorded = log.Record(entry, false);
         log.FlushWhenFree();
-        return true;
+        return recorded;
     }
     public void FlushToDiskWhenFree() {
         foreach (var log in _logs.Values) log.FlushWhenFree();

@@ -3,6 +3,7 @@ using Relatude.DB.Hash.xxHash;
 using Relatude.DB.IO;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using Relatude.DB.Logging.Statistics;
 
 namespace Relatude.DB.Logging;
@@ -17,8 +18,11 @@ internal sealed class LogOptions {
     // a log being closed waits this long for whoever holds it, then is abandoned (see Log.Abandon)
     public TimeSpan DisposeWait = TimeSpan.FromSeconds(10);
     // told what a log moved out of the old log folder when it was created, and what it could not (see LegacyLogFiles);
-    // null reports it to FileOpenRetry.DefaultLog
+    // null reports it to FileOpenRetry.DefaultLog. Also told, with "WARNING: " first, that a log lets go of entries or
+    // cannot write them
     public Action<string>? Report;
+    // a log that lets go of entries says so once, and that it is over when it has let go of none for this long
+    public TimeSpan DropsOverAfter = TimeSpan.FromSeconds(10);
 }
 // threadsafe
 internal class Log : IDisposable {
@@ -66,8 +70,8 @@ internal class Log : IDisposable {
         // the files an older build kept in log/ are moved into the folder of this log before anything reads them;
         // with no logger of the store's, what is moved or left behind still goes where file waits are reported
         LegacyLogFiles.MoveIntoFolderOfLog(_io, _setting.Key, _options.Report ?? FileOpenRetry.DefaultLog);
-        _logStream = new(_io, _setting.Key, _setting.Compressed, _setting.FileInterval);
-        _logTextStream = new(io, _setting.Key, _setting.FileInterval);
+        _logStream = new(_io, _setting.Key, _setting.Compressed, _setting.FileInterval, warn);
+        _logTextStream = new(io, _setting.Key, _setting.FileInterval, warn);
         _statFileKey = FileKeyUtility.Logger_GetStatistics(_setting.Key);
         _backupStatFile = FileKeyUtility.Logger_GetStatisticsBackUp(_setting.Key);
         _declaredKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -164,33 +168,63 @@ internal class Log : IDisposable {
     /// (<see cref="LogOptions.BacklogWait"/>) and is then let go of and counted: a log held up for
     /// longer - a request to blob storage that does not come back - must not hold up the queries and
     /// transactions it is recording.
+    ///
+    /// False when the entry was let go of, or the log is closed. With <paramref name="wait"/> it is never let go of.
     /// </summary>
-    public void Record(LogEntry entry, bool flushToDisk, bool? forceLogging = null, bool? forceStatistics = null) {
-        if (_disposed) return;
+    public bool Record(LogEntry entry, bool flushToDisk, bool? forceLogging = null, bool? forceStatistics = null, bool wait = false) {
+        if (_disposed) return false;
         var logging = forceLogging ?? _setting.EnableLog;
         var statistics = forceStatistics ?? _setting.EnableStatistics;
-        if (!logging && !statistics) return;
+        if (!logging && !statistics) return true;
         // The entry as the log declares it, once, so the file and the statistics see the same values.
         // Both are worked out from the entry and the log's settings alone, so neither needs the lock.
         entry = normalize(entry);
         var pending = new Pending(entry, logging ? getRecord(entry) : null, statistics);
-        if (flushToDisk) {
-            using (hold("recording")) recordNow(pending, true);
-        } else if (tryHold(out var held, "recording")) {
-            using (held) recordNow(pending, false);
-        } else if (Volatile.Read(ref _backlogCount) < MaxBacklog) {
-            leave(pending);
-        } else if (tryHold(out held, "recording", _options.BacklogWait)) {
-            using (held) recordNow(pending, false);
-        } else {
-            Interlocked.Increment(ref _droppedEntries);
+        if (flushToDisk || wait) {
+            using (hold("recording")) return recordNow(pending, flushToDisk);
         }
+        if (tryHold(out var held, "recording")) {
+            using (held) return recordNow(pending, false);
+        }
+        if (Volatile.Read(ref _backlogCount) < MaxBacklog) {
+            leave(pending);
+            return true;
+        }
+        if (tryHold(out held, "recording", _options.BacklogWait)) {
+            using (held) return recordNow(pending, false);
+        }
+        letGoOfOne();
+        return false;
     }
     long _droppedEntries;
-    void recordNow(Pending pending, bool flushToDisk) {
+    long _droppedTold; // only touched holding the lock
+    long _droppedAt;
+    int _dropping;
+    void letGoOfOne() {
+        Interlocked.Increment(ref _droppedEntries);
+        Volatile.Write(ref _droppedAt, Environment.TickCount64);
+        if (Interlocked.Exchange(ref _dropping, 1) == 1) return;
+        var busy = _busyWith;
+        warn("The log \"" + _setting.Key + "\" is busy" + (busy == null ? "" : " " + busy) + " and has " + MaxBacklog.ToString("N0", CultureInfo.InvariantCulture)
+            + " entries waiting: new entries are let go of until it can take them.");
+    }
+    void sayIfDropsAreOver() {
+        if (Environment.TickCount64 - Volatile.Read(ref _droppedAt) < _options.DropsOverAfter.TotalMilliseconds) return;
+        Volatile.Write(ref _dropping, 0);
+        var total = Interlocked.Read(ref _droppedEntries);
+        var dropped = total - _droppedTold;
+        _droppedTold = total;
+        warn("The log \"" + _setting.Key + "\" takes entries again: " + dropped + (dropped == 1 ? " entry was" : " entries were") + " let go of while it was busy.");
+    }
+    void warn(string message) {
+        FileOpenRetry.DefaultLog?.Invoke(message);
+        // elsewhere, as it is said by a query or holding the log, and the report may be an entry in another log
+        if (_options.Report is { } report) _ = Task.Run(() => report("WARNING: " + message));
+    }
+    bool recordNow(Pending pending, bool flushToDisk) {
         // a log replaced or removed while a caller still held it: its files belong to the log
         // that took its place, and writing here would reopen them behind that one's back
-        if (_disposed) return;
+        if (_disposed) return false;
         var entry = pending.Entry;
         if (pending.Record != null) {
             _noFiles = false;
@@ -208,6 +242,7 @@ internal class Log : IDisposable {
                 }
             }
         }
+        return true;
     }
     static readonly object _true = true; // boxed once, rather than once per entry the row statistic counts
 
@@ -257,6 +292,7 @@ internal class Log : IDisposable {
         }
         try {
             recordBacklog();
+            if (Volatile.Read(ref _dropping) == 1) sayIfDropsAreOver();
         } catch {
             exit();
             throw;
@@ -1002,8 +1038,10 @@ internal class Log : IDisposable {
         if (_disposed) return;
         _disposed = true;
         var busy = _busyWith;
+        var waiting = Volatile.Read(ref _backlogCount);
         FileOpenRetry.DefaultLog?.Invoke("The log \"" + _setting.Key + "\" was let go of while busy" + (busy == null ? "" : " " + busy)
-            + ": its files are closed once that is done, and its statistics since they were last saved are not kept.");
+            + ": its files are closed once that is done, and its statistics since they were last saved are not kept"
+            + (waiting == 0 ? "." : ", nor are the " + waiting + " entries waiting for it."));
         _ = Task.Run(async () => {
             for (var attempt = 0; attempt < 3600; attempt++) {
                 if (Monitor.TryEnter(_lock)) {

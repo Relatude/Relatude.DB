@@ -27,6 +27,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { NodeEditor } from "./NodeEditor";
+import { NotSearchedNote } from "./NotSearchedNote";
 import { PivotView, emptyPivot, type PivotBase } from "./PivotView";
 import { GroupByView, emptyGroupBy } from "./GroupByView";
 import { VisualPivotView, emptyVisual } from "./VisualPivotView";
@@ -1022,6 +1023,13 @@ function QueryTab({
     </button>
   );
 
+  const nothingMatched = (
+    <div className="query-empty">
+      Nothing matched.
+      {result?.notSearched && <NotSearchedNote storeId={db.id} notSearched={result.notSearched} />}
+    </div>
+  );
+
   // Every node the query matches, however many pages that is. Beside the drag switch, since the two
   // are the same job asked at two scales: a rectangle round some of them, or the lot.
   const selectAllButton = selectable && result !== null && result.total > 1 && (
@@ -1570,11 +1578,11 @@ function QueryTab({
                   ))}
                 </tbody>
               </table>
-              {hits.length === 0 && <div className="query-empty">Nothing matched.</div>}
+              {hits.length === 0 && nothingMatched}
             </div>
           ) : (
             <div className={"query-hits" + (loading ? " loading" : "")} tabIndex={-1} title={hitsHint} onScroll={rowWindow.onScroll} onKeyDown={onHitsKeyDown}>
-              {result && hits.length === 0 && <div className="query-empty">Nothing matched.</div>}
+              {result && hits.length === 0 && nothingMatched}
               {hits.slice(0, rowWindow.count).map((hit) => (
                 <button
                   className={"query-hit" + (isSelected(hit) ? " selected" : "") + (hit.idMatch ? " id-match" : "")}

@@ -135,7 +135,7 @@ For `AzureBlobStorage`, the entry carries `BlobConnectionString`, `BlobContainer
 
 | Field | Default | Effect |
 |---|---|---|
-| `EnableTextIndexByDefault` | `false` | BM25 keyword indexing for types that do not opt in |
+| `EnableTextIndexByDefault` | `false`; `true` in the file `relatude new`/`init`, the admin UI and a first start write | BM25 keyword indexing for types that say nothing. Off, `WhereSearch` and `Search` find nothing in them. Changing it makes the indexes again from the log at the next open, and nodes stored before their type was text indexed are then indexed in the background |
 | `EnableSemanticIndexByDefault` | `false` | Vector indexing likewise |
 | `EnableInstantTextIndexingByDefault` | `false` | Text index written in the transaction instead of by the background queue |
 | `DefaultCultureCode` | `null` | Culture for the empty culture id |

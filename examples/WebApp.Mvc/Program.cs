@@ -22,6 +22,9 @@ builder.AddRelatudeWeb()
         .RenderRazorView<IHomePage>("Home")
         .RenderRazorView<IPage>("Page"));
 
+// Tools for an AI agent working on this project (.mcp.json), at /relatude.db/mcp: in Development, from this computer only.
+builder.AddRelatudeAgents();
+
 // Sign-in with a cookie (Controllers/SiteController.cs). Each request reads the database as the signed-in user,
 // so a page whose read access names a group the user is not in is not there for anyone else.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

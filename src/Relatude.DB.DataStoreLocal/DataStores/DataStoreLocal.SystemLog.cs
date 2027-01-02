@@ -1,8 +1,10 @@
 using Relatude.DB.Common;
+using Relatude.DB.Datamodels;
 using Relatude.DB.DataStores.Tracer;
 using Relatude.DB.IO;
 using Relatude.DB.Tasks;
 using Relatude.DB.Transactions;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -68,6 +70,12 @@ public sealed partial class DataStoreLocal : IDataStore {
         Log(SystemLogEntryType.Error, description, sb.ToString());
     }
     public event Action<string, Exception>? CriticalErrorWhileOpen;
+    /// <summary>Raised when one of the database's activity logs lets go of entries or cannot write them, and when that is over.</summary>
+    public event Action<string>? LogWarned;
+    void sayOfLogs(string message) {
+        LogInfo(message);
+        if (message.StartsWith("WARNING: ")) LogWarned?.Invoke(message["WARNING: ".Length..]);
+    }
     Exception createCriticalErrorAndSetDbToErrorState(string description, Exception error, TransactionData? transaction = null) {
         var wasOpen = _state == Common.DataStoreState.Open;
         try {
@@ -135,6 +143,13 @@ public sealed partial class DataStoreLocal : IDataStore {
             sb.AppendLine("exception:");
             buildErrorLog(sb, error.InnerException, level + 1);
         }
+    }
+
+    readonly ConcurrentDictionary<Guid, bool> _neverSearched = new(); // warned of since the store was opened
+    /// <summary>Says once why every search of a type comes back empty, when neither it nor a type below it has a text index.</summary>
+    internal void WarnWhenNeverSearched(NodeTypeModel searched) {
+        if (TextSearchReach.FindsAny(searched) || !_neverSearched.TryAdd(searched.Id, true)) return;
+        LogWarning("A text search of " + searched.CodeName + " finds nothing. " + TextSearchReach.Why([searched]));
     }
 
     public TraceEntry[] GetSystemTrace(int skip, int take) => _tracer.GetEntries(skip, take);

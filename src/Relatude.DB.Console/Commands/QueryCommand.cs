@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Relatude.DB.Datamodels;
 using Relatude.DB.Query;
 
 namespace Relatude.DB.Cli.Commands;
@@ -63,7 +64,7 @@ public static class QueryCommand {
         if (firstWord.Length > 0 && !host.Datamodel.NodeTypesByShortName.ContainsKey(firstWord)
             && !host.Datamodel.NodeTypesByFullName.ContainsKey(firstWord)) {
             var known = host.Datamodel.NodeTypes.Values
-                .Where(t => !ModelSource.IsNative(t)).Select(t => t.CodeName).Order().Take(30);
+                .Where(t => !ModelDescription.IsNative(t)).Select(t => t.CodeName).Order().Take(30);
             message += Environment.NewLine + "\"" + firstWord + "\" is not a node type in this datamodel. Known types: "
                 + (known.Any() ? string.Join(", ", known) : "(none)");
         }

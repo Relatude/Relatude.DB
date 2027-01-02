@@ -1,6 +1,7 @@
 // The global search of the top bar: one word, everything the UI can open (see UISearch.cs).
 
 import { send } from "./channel";
+import type { NotSearched } from "./query";
 
 /** A node type whose name matches. */
 export interface TypeHit {
@@ -39,7 +40,7 @@ export interface SettingHit {
   help: string;
 }
 
-/** A node the text index found. */
+/** A node with the word in its name or its text. */
 export interface NodeHit {
   id: string;
   name: string;
@@ -56,6 +57,8 @@ export interface SearchResults {
   properties: PropertyHit[];
   settings: SettingHit[];
   nodes: NodeHit[];
+  /** the types whose names alone were searched, when no node was found */
+  notSearched?: NotSearched | null;
 }
 
 /** Below this the server answers nothing: a one-letter prefix matches most of a database. */

@@ -16,12 +16,11 @@ public class FloatPropertyModel : PropertyModel, IScalarProperty {
         }
         changed = true;
         if (value is null) return default;
-        if (value is byte) return (float)value;
-        if (value is int i) return (float)i;
-        if (value is long) return (float)value;
-        if (value is byte) return (float)value;
-        if (value is decimal) return (float)value;
-        if (value is float) return (float)value;
+        if (value is byte bt) return bt;
+        if (value is int i) return i;
+        if (value is long l) return l;
+        if (value is decimal dec) return (float)dec;
+        if (value is double d) return (float)d;
         if (value is string && float.TryParse((string)value, CultureInfo.InvariantCulture, out var v)) return v;
         return default;
     }

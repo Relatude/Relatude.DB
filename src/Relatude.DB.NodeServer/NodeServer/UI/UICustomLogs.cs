@@ -648,6 +648,7 @@ sealed class UICustomLogs {
         // only keeps statistics has nothing to rebuild from, so there they are counted as they come.
         var rebuild = setting.EnableStatistics && setting.EnableLog;
         bool? countNow = rebuild ? false : null;
+        var recorded = 0;
         foreach (var t in times) {
             var entry = new LogEntry { Timestamp = t };
             foreach (var (key, make) in makers) {
@@ -659,12 +660,12 @@ sealed class UICustomLogs {
                 entry.Values[moverKey!] = mover;
                 entry.Values[placeKey!] = position;
             }
-            store.Record(p.LogKey, entry, false, null, countNow);
+            if (store.Record(p.LogKey, entry, false, null, countNow)) recorded++;
         }
         store.FlushToDiskNow(p.LogKey);
         if (rebuild) store.RebuildStatistics(p.LogKey);
         var rebuilt = rebuild;
-        return new { Recorded = count, Rebuilt = rebuilt, Written = setting.EnableLog };
+        return new { Recorded = recorded, Rebuilt = rebuilt, Written = setting.EnableLog };
     }
     static readonly string[] sampleWords = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima"];
     // what columns with these names usually hold, most common first: a trial log reads like a real one

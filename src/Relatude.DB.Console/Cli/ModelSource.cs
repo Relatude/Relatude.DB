@@ -43,7 +43,7 @@ public static class ModelSource {
     /// <summary>
     /// The datamodel of the application, built from the model code alone. The native model is included
     /// (as the server includes it) so ids, inheritance and marker properties are the same as they are at
-    /// runtime; use <see cref="IsNative"/> to leave it out of the output.
+    /// runtime; use <see cref="ModelDescription.IsNative(NodeTypeModel)"/> to leave it out of the output.
     /// </summary>
     public static Datamodel Build(CommandArgs args, Target target) {
         var dm = new Datamodel();
@@ -258,14 +258,4 @@ public static class ModelSource {
         return files.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists)
             .Select(f => (MetadataReference)MetadataReference.CreateFromFile(f));
     }
-
-    /// <summary>
-    /// The engine's own model (users, groups, collections, cultures) and the synthetic base type. Part of
-    /// every database, but rarely what the user asked about.
-    /// </summary>
-    public static bool IsNative(NodeTypeModel nodeType)
-        => nodeType.Id == NodeConstants.BaseNodeTypeId || isNativeNamespace(nodeType.Namespace);
-    public static bool IsNative(RelationModel relation) => isNativeNamespace(relation.Namespace);
-    static bool isNativeNamespace(string? ns)
-        => ns != null && (ns == NativeNamespace || ns.StartsWith(NativeNamespace + ".", StringComparison.Ordinal));
 }

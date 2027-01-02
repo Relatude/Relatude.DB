@@ -43,7 +43,9 @@ internal class LogStream : IDisposable {
     long _retryAt;
     long _dropped;
     volatile LogWriteProblem? _problem;
-    public LogStream(IIOProvider io, string logName, bool compressed, FileInterval fileInterval) {
+    readonly Action<string> _warn;
+    public LogStream(IIOProvider io, string logName, bool compressed, FileInterval fileInterval, Action<string> warn) {
+        _warn = warn;
         _io = io;
         _logName = logName;
         _compressed = compressed;
@@ -164,7 +166,7 @@ internal class LogStream : IDisposable {
         _retryAt = Environment.TickCount64 + Math.Min(_maxRetryMs, _firstRetryMs << Math.Min(_failures - 1, 5));
         var problem = _problem;
         if (problem == null) {
-            FileOpenRetry.DefaultLog?.Invoke("The log \"" + _logName + "\" could not write to its file and keeps what it records in memory until it can: " + err.Message);
+            _warn("The log \"" + _logName + "\" could not write to its file and keeps what it records in memory until it can: " + err.Message);
         }
         _problem = new(err.Message, problem?.SinceUtc ?? DateTime.UtcNow, DroppedRecords);
     }
@@ -173,7 +175,7 @@ internal class LogStream : IDisposable {
         if (_problem is not { } problem) return;
         _problem = null;
         var dropped = DroppedRecords - problem.DroppedRecords;
-        FileOpenRetry.DefaultLog?.Invoke("The log \"" + _logName + "\" writes to its file again, after "
+        _warn("The log \"" + _logName + "\" writes to its file again, after "
             + (DateTime.UtcNow - problem.SinceUtc).TotalSeconds.ToString("0") + " s" + (dropped > 0 ? "; " + dropped + " entries were let go of meanwhile." : "."));
     }
     // the oldest go first: the newest are what a page about now wants to show

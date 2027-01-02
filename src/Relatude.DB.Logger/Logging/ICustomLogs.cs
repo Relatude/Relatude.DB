@@ -86,7 +86,8 @@ public interface ICustomLogs {
     /// <summary>Reads every settings file again, for settings changed on disk while the database runs.</summary>
     void Reload();
 
-    /// <summary>Records one entry. False when there is no log with the key.</summary>
+    /// <summary>Records one entry. False when there is no log with the key, or when the log had been busy for so long that the
+    /// entry was let go of; one flushed to disk waits for the log instead.</summary>
     bool Record(string logKey, LogEntry entry, bool flushToDisk = false);
     /// <summary>Records one entry, timestamped now, from property-value pairs. Null values are left out.</summary>
     bool Record(string logKey, params (string Property, object? Value)[] values);

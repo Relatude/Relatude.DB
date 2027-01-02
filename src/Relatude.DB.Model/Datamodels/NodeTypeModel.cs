@@ -159,6 +159,8 @@ public partial class NodeTypeModel { // with default values
     /// </summary>
     public bool? History { get; set; }
     public bool? TextIndex { get; set; }
+    /// <summary>Where <see cref="TextIndex"/> is from, once a store has settled it. A field, as get-set properties are serialized.</summary>
+    public SwitchOrigin TextIndexOrigin;
     public double TextIndexBoost { get; set; } = 0;
     public bool? SemanticIndex { get; set; }
     // get-only: System.Text.Json must populate the existing dictionary on deserialization

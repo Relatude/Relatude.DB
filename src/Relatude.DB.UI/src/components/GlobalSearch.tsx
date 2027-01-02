@@ -7,6 +7,7 @@ import { useIdMatches, type IdMatch } from "../server/idLookup";
 import { globalSearch, minSearchLength, type SearchResults } from "../server/search";
 import type { DatabaseInfo } from "../server/serverInfo";
 import { PropertyIcon } from "./DatamodelIcons";
+import { NotSearchedNote } from "./NotSearchedNote";
 import { TypeGlyph } from "./TypeIcon";
 import type { ModelKind } from "../server/datamodel";
 
@@ -27,8 +28,8 @@ interface Hit {
  * It stands where the page title used to, because a title says what you are already looking at and
  * this is how you get somewhere else. Four kinds of thing answer, and each is looked for where it
  * lives: the pages by their own names, which are in the client (navigation.ts); the data model and
- * the settings catalog on the server, which holds both; and the nodes through the database's text
- * index. The first group is matched as it is typed and needs no round trip at all, so the panel is
+ * the settings catalog on the server, which holds both; and the nodes by their names and through the
+ * database's text index. The first group is matched as it is typed and needs no round trip at all, so the panel is
  * never empty while the rest arrive. A text that is nothing but node ids - an internal id or a guid -
  * also looks those nodes up directly (idLookup.ts), and they head the panel.
  *
@@ -240,6 +241,21 @@ export function GlobalSearch({
                   : trimmed.length < minSearchLength
                     ? `No node has the id “${trimmed}”.` // too short for a text search, so the id was all that was asked
                     : `Nothing matches “${trimmed}”.`}
+            </div>
+          )}
+          {/* with other hits above it as well: a node looked for and not there is what has to be explained */}
+          {activeDb && !searching && answer?.notSearched && ids.matches.length === 0 && (
+            <div className="global-search-empty">
+              {hits.length > 0 && "No node matches. "}
+              <NotSearchedNote
+                byName
+                storeId={activeDb.id}
+                notSearched={answer.notSearched}
+                onOpen={() => {
+                  setOpen(false);
+                  setText("");
+                }}
+              />
             </div>
           )}
           {hits.length > 0 && searching && <div className="global-search-empty">Searching the database…</div>}

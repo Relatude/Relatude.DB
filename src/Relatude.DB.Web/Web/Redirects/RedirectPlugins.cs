@@ -24,7 +24,7 @@ internal sealed class RedirectKeyPlugin : NodeTransactionPlugin<IRedirect> {
     }
 
     public override void OnBeforePropertyAction(NodeKey nodeKey, Guid[] propertyIds, NodePropertyOperation operation, object[]? values, Transaction transaction, PropertyHelper<IRedirect> helper) {
-        if (values == null || !nodeKey.HasGuid) return;
+        if (values == null && operation != NodePropertyOperation.Reset) return;
         var keyId = helper.GetPropertyId(nameof(IRedirect.Key));
         var matchId = helper.GetPropertyId(nameof(IRedirect.Match));
         var siteId = helper.GetPropertyId(nameof(IRedirect.Site));
@@ -32,15 +32,17 @@ internal sealed class RedirectKeyPlugin : NodeTransactionPlugin<IRedirect> {
         RedirectMatch? match = null;
         Guid? site = null;
         var any = false;
-        for (var i = 0; i < propertyIds.Length && i < values.Length; i++) {
-            if (propertyIds[i] == NodeConstants.NamePropertyId) { name = values[i] as string ?? ""; any = true; }
-            else if (propertyIds[i] == matchId) { match = matchOf(values[i]); any = true; }
-            else if (propertyIds[i] == siteId) { site = guidOf(values[i]); any = true; }
+        for (var i = 0; i < propertyIds.Length; i++) {
+            var value = operation != NodePropertyOperation.Reset && i < values!.Length ? values[i] : null;
+            if (propertyIds[i] == NodeConstants.NamePropertyId) { name = value as string ?? ""; any = true; }
+            else if (propertyIds[i] == matchId) { match = matchOf(value); any = true; }
+            else if (propertyIds[i] == siteId) { site = guidOf(value); any = true; }
         }
         if (!any) return;
-        var stored = helper.GetNodes([nodeKey.Guid]).FirstOrDefault();
+        var id = nodeKey.HasGuid ? nodeKey.Guid : Database.Datastore.GetGuid(nodeKey.Int);
+        var stored = helper.GetNodes([id]).FirstOrDefault();
         var key = keyOf(name ?? stored?.Name, match ?? stored?.Match ?? RedirectMatch.Exact, site ?? stored?.Site ?? Guid.Empty);
-        if (key != (stored?.Key ?? "")) transaction.UpdateIfDifferentProperty(nodeKey.Guid, keyId, key);
+        if (key != (stored?.Key ?? "")) transaction.UpdateIfDifferentProperty(id, keyId, key);
     }
 
     static RedirectMatch matchOf(object? value) => value switch {

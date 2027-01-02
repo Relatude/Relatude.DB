@@ -61,7 +61,6 @@ using Relatude.DB.Nodes;
 
 namespace __NAMESPACE__.Relatude.Models;
 
-[Node(TextIndex = BoolValue.True)]                       // the whole node is free-text searchable
 public class Product {
     [PublicIdProperty] public Guid Id { get; set; }
     [StringProperty(Indexed = true)] public string Name { get; set; } = "";
@@ -71,6 +70,9 @@ public class Product {
     [StringArrayProperty(Indexed = true)] public string[] Tags { get; set; } = [];
 }
 ```
+
+`WhereSearch("…")` searches a node's whole text, name included: the project's settings have
+`EnableTextIndexByDefault` on. `[Node(TextIndex = BoolValue.False)]` leaves a type out.
 
 `Indexed = true` makes a property filterable, sortable and facetable. Adding properties later is
 fine. Renaming a type or a property loses the data stored under the old name unless its id is
@@ -115,6 +117,18 @@ npm run build --prefix Client
 writes the client into `Backend/wwwroot`, and the Backend then serves the whole application on one
 origin. `dotnet publish Backend -c Release -o publish` runs the client build automatically.
 
+## Working with an AI agent
+
+While the app runs in Development, an agent on this computer can look into it over MCP, at
+<http://localhost:5074/relatude.db/mcp>: the datamodel as the database has it, queries, nodes to read and
+write, the logs, and the errors behind a failed request. `builder.AddRelatudeAgents()` in `Backend/Program.cs` adds
+it, and `.mcp.json` connects Claude Code. Start the site before the agent, which looks for its tools as it
+starts. Other agents take the same address. It is not there in any other
+environment.
+
+`relatude skills`, from the folder of the project file after a `dotnet restore`, copies the Relatude skills
+into it, which teach an agent the API.
+
 ## Inspect it from the command line
 
 With the Relatude.DB tool installed, from the `Backend` folder:
@@ -128,7 +142,7 @@ relatude help all                   # the whole reference
 ```
 
 `info`, `query`, `insert` and `delete` open the database, so the Backend must not be running at the
-same time.
+same time. While it runs, ask an agent, or use the admin UI.
 
 ## Data and settings
 

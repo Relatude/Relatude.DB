@@ -1104,7 +1104,7 @@ public static class SettingsCatalog {
                         },
                         new() {
                             Path = "LocalSettings.EnableTextIndexByDefault", Label = "Index text by default",
-                            Help = "Whether string properties are full-text indexed unless they say otherwise. Indexing everything makes WhereSearch work everywhere, at the cost of index size and write throughput.",
+                            Help = "Whether string properties are full-text indexed unless they say otherwise. Indexing everything makes WhereSearch work everywhere, at the cost of index size and write throughput. Turned on, the nodes already stored are indexed in the background from the next open.",
                         },
                         new() {
                             Path = "LocalSettings.EnableInstantTextIndexingByDefault", Label = "Index text immediately",

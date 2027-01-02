@@ -32,6 +32,8 @@ public sealed partial class DataStoreLocal {
         public bool WordIndexesBeingMade { get; set; }
         /// <summary>What the link index was made of (DataStoreLocal.Links.cs); null before links were indexed.</summary>
         public LinkIndexRecord? LinkIndex { get; set; }
+        /// <summary>The types that were text indexed (DataStoreLocal.TextIndexing.cs); null before this was kept.</summary>
+        public Guid[]? TextIndexedTypes { get; set; }
     }
     // set up with the store, before Definition.Initialize makes the indexes (initialize)
     bool _indexesFromOlderVersion;
@@ -52,6 +54,7 @@ public sealed partial class DataStoreLocal {
         _searchWords = record?.SearchWords;
         _wordIndexesBeingMade = record?.WordIndexesBeingMade ?? false;
         _linkIndexRecord = record?.LinkIndex;
+        _textIndexedTypes = record?.TextIndexedTypes;
     }
     bool hasHtmlWordIndexes() => _definition.Datamodel.Properties.Values.Any(p => p is StringPropertyModel { StringType: StringValueType.HTML, IndexedByWords: true });
     // the combined text index is there for every model, and empty where no type is text indexed
@@ -59,7 +62,7 @@ public sealed partial class DataStoreLocal {
         || _definition.Datamodel.Properties.Values.Any(p => p is StringPropertyModel { IndexedByWords: true, Internal: false });
     void writeIndexRecord() {
         var record = new IndexRecord { Version = _indexRecordVersion, Cultures = _definition.IndexedCultures, EmbeddingModel = _embeddingModelOfVectors,
-            SearchWords = _searchWords, WordIndexesBeingMade = _wordIndexesBeingMade, LinkIndex = _linkIndexRecord };
+            SearchWords = _searchWords, WordIndexesBeingMade = _wordIndexesBeingMade, LinkIndex = _linkIndexRecord, TextIndexedTypes = _textIndexedTypes };
         IOIndex.WriteAllBytes(FileKeyUtility.State_IndexRecordFileKey, JsonSerializer.SerializeToUtf8Bytes(record));
         _indexesFromOlderVersion = false;
         _wordIndexesFromOlderVersion = false;

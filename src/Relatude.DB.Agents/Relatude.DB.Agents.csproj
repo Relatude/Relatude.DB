@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<!-- No package of its own: the dll ships in Relatude.DB.Server (Nuget\Relatude.DB.Server.nuspec in the CMS repository) -->
+		<IsPackable>false</IsPackable>
+		<RootNamespace>Relatude.DB.Agents</RootNamespace>
+		<Version>2.0.26.81</Version>
+		<Authors>Ole Gulbrandsen</Authors>
+		<Description>Tools for AI agents on Relatude.DB: an MCP server for an application while it is developed, and the base Relatude.CMS's agent tools are built on.</Description>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<NoWarn>$(NoWarn);CS1591</NoWarn>
+	</PropertyGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<!-- the same version as McpPackageVersion in the CMS's Bundled.props, and the dependency in Relatude.DB.Server.nuspec -->
+		<PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+	</ItemGroup>
+	<ItemGroup>
+		<!-- what the guide tool reads out -->
+		<EmbeddedResource Include="..\..\.claude\skills\relatude-db\**\*.md" LogicalName="guide/relatude-db/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+		<EmbeddedResource Include="..\..\.claude\skills\relatude-web\**\*.md" LogicalName="guide/relatude-web/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Microsoft.AspNetCore.Http" />
+		<Using Include="Microsoft.Extensions.DependencyInjection" />
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\Relatude.DB.NodeServer\Relatude.DB.NodeServer.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Relatude.DB.Tests" />
+	</ItemGroup>
+</Project>

@@ -8,7 +8,9 @@ internal class LogTextStream : IDisposable {
     readonly FileInterval _fileInterval;
     readonly string _logName;
     readonly IIOProvider _io;
-    public LogTextStream(IIOProvider io, string logName, FileInterval fileInterval) {
+    readonly Action<string> _warn;
+    public LogTextStream(IIOProvider io, string logName, FileInterval fileInterval, Action<string> warn) {
+        _warn = warn;
         _io = io;
         _logName = logName;
         _fileInterval = fileInterval;
@@ -41,7 +43,7 @@ internal class LogTextStream : IDisposable {
         _failures++;
         _retryAt = Environment.TickCount64 + Math.Min(30_000, 1000 << Math.Min(_failures - 1, 5));
         Interlocked.Increment(ref _dropped);
-        if (_problem == null) FileOpenRetry.DefaultLog?.Invoke("The text file of the log \"" + _logName + "\" could not be written, and lines are left out of it until it can: " + err.Message);
+        if (_problem == null) _warn("The text file of the log \"" + _logName + "\" could not be written, and lines are left out of it until it can: " + err.Message);
         _problem = new(err.Message, _problem?.SinceUtc ?? DateTime.UtcNow, Interlocked.Read(ref _dropped));
     }
     void write(LogEntry entry, bool flushToDisk) {

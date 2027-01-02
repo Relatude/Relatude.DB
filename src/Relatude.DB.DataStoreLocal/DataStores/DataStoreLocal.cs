@@ -150,7 +150,7 @@ public sealed partial class DataStoreLocal : IDataStore {
         try {
             // what the logger moves into a folder per log is said once it can be logged, and what the custom
             // logs say later (a reload) is logged straight away
-            _logger = new(_ioLog, datamodel, customLogDefinitions, msg => { if (_logger == null) migrationLog.Add(msg); else LogInfo(msg); });
+            _logger = new(_ioLog, datamodel, customLogDefinitions, msg => { if (_logger == null) migrationLog.Add(msg); else sayOfLogs(msg); });
             // a fresh logger records nothing: the settings are what a log turned on in the admin UI and
             // saved there is restored from
             if (_settings.LogRecording != null) _logger.ApplyRecordingSettings(_settings.LogRecording);
@@ -552,6 +552,7 @@ public sealed partial class DataStoreLocal : IDataStore {
             _fileConversionEngine.ClearTempFolder();
             _scheduler.Start();
             FollowLinkIndexSetting(atOpen: true); // queues what the link index lacks, the first time and after a change of the model
+            indexTypesNowTextIndexed();
             warmIndexesInBackground();
             History.Start(); // the change history's reader, which does nothing while history is off
         }

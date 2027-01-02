@@ -59,6 +59,8 @@ relatude new MyApp                                 # API + React client
 relatude new MySite --projecttype csharp_web_mvc   # MVC website
 ```
 
+Both are ready for an AI agent: while the application runs in Development, `.mcp.json` connects Claude Code to tools inside it for the model, queries, data, logs and errors (`builder.AddRelatudeAgents()`, [in the manual](docs/manual.md#the-running-application-as-an-ai-agents-tools)).
+
 The same tool inspects a project afterwards: `relatude schema`, `relatude validate`, `relatude query "Product.Count()"`, and `relatude help all` for the whole reference (see [the manual](docs/manual.md#31-the-command-line-tool)).
 
 To add Relatude.DB to an existing project instead, install the all-in-one package via NuGet:

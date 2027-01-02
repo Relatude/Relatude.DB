@@ -3096,8 +3096,8 @@ Every key has a working default. The groups start with the ones you change most 
 
 **Indexing.** What is indexed, and by which engine. Without engines, every index is kept in memory and
 loaded again at each open, which suits small databases only. A new `relatude.db.json` has a `Native`
-value engine and a `Native` text engine, with the defaults pointing at them. This example also keeps
-the vectors on disk:
+value engine and a `Native` text engine, with the defaults pointing at them, and every type's text
+indexed. This example also keeps the vectors on disk:
 
 ```jsonc
 "LocalSettings": {
@@ -3113,7 +3113,7 @@ the vectors on disk:
 
 | Key | Default | What it does |
 |---|---|---|
-| `EnableTextIndexByDefault` | `false` | Put every node type in the BM25 text index unless it opts out. When off, only types with `[Node(TextIndex = BoolValue.True)]` and properties with `IndexedByWords = true` are searchable. Usually the first thing you change. |
+| `EnableTextIndexByDefault` | `false`, and `true` in a new `relatude.db.json` | Put every node type in the BM25 text index unless it opts out. When off, only types with `[Node(TextIndex = BoolValue.True)]` and properties with `IndexedByWords = true` are searchable. A change makes the indexes again from the log at the next open, and the nodes stored before their type was text indexed are then indexed in the background. |
 | `EnableSemanticIndexByDefault` | `false` | The same for the vector index. Every node costs an embedding call, so prefer opting in per property. |
 | `EnableInstantTextIndexingByDefault` | `false` | Index text inside the transaction instead of in the background, so a node is searchable as soon as the write returns. Writes get slower. |
 | `CultureSensitiveTextIndex` | `false` | Keep a text index per culture, so a search in a culture finds the words of the version its readers see ([§29](#29-cultures-visibility-and-scoped-stores)). A change rebuilds the text indexes at the next open. |
@@ -4578,7 +4578,7 @@ Which to use:
 
 Each call is a transaction of its own ([chapter 15](#15-transactions)). By default it returns once the
 change is in the log buffer. Pass `flushToDisk: true` to wait until it is on disk. Insert, update and delete
-have an `…Async` form (`InsertAsync`, `UpdateAsync`, `DeleteAsync` …), and any transaction runs with `ExecuteAsync`; these skip
+have an `…Async` form (`InsertAsync`, `UpdateAsync`, `DeleteAsync` …), and any transaction runs with `ExecuteAsync`. Every one of them runs the
 [transaction plugins](#transaction-plugins).
 
 A write is checked against the user of the store it is made through: a store from
@@ -4745,11 +4745,10 @@ commit with what each action did (`ResultingOperation`), and the `OnError…` ho
 - **One node can be in several actions.** `CreateAndInsert` inserts the empty node and then updates it
   in the same transaction, so a check on insert sees default values and the update carries the real
   ones. Make checks hold for each action on its own.
-- **Only the synchronous `Execute` runs plugins**: `Transaction.Execute`, `NodeStore.Execute` and every
-  write method of `NodeStore` that is not `…Async`. `Transaction.ExecuteAsync`,
-  `NodeStore.ExecuteAsync` and the `…Async` write methods skip them. Writing through an async method is how code bypasses a
-  plugin, so a rule that must always hold cannot rely on a plugin alone if any code writes
-  asynchronously.
+- **Every write made through `NodeStore` runs plugins**: `Execute`, `ExecuteAsync` and each write
+  method, `…Async` or not, and so the admin UI's own writes too. The hooks are synchronous; an async
+  write calls them before and after the write it awaits. Only transaction data given to
+  `db.Datastore` itself passes them by.
 - **Relation writes reach no plugin.** `AddRelation`, `SetRelation` and the other relation methods are
   relation actions, which `NodeTransactionPlugin<T>` does not receive. File uploads are not
   transactions and reach none either.
@@ -5494,6 +5493,10 @@ td.CheckAddresses([page.Id]);
 db.Execute(td);
 ```
 
+It can go in the transaction that moves the node, after the links:
+`db.CreateTransaction()` has `CheckAddresses` too. `db.Datastore.IsUrlParentRelation(relationId, out var
+parentIsSource)` says whether a link of a relation moves a page at all.
+
 An address may hold slashes (`2026/story`), and is then several segments of the URL. Such a node is
 found by its URL, but the check compares addresses a level at a time, so it does not see a clash
 between `2026/story` under one node and `story` under a child `2026` of it. Keep to one segment per
@@ -5708,6 +5711,9 @@ Optional overrides:
   you read nodes to match a URL, so a page released by that time (`QueryContext.Now`) is found.
 - `IsOwnUrl(url)`, which says which URLs in HTML are the site's
   ([§18.2](#182-links-inside-html-and-markdown)).
+- `IsParentRelation(relationId, out parentIsSource)`, which says whether URLs are built along a
+  relation. The admin UI checks a page's address again when such a link is changed
+  ([Address uniqueness](#address-uniqueness)). A manager that wraps another passes it on.
 - `IUrlManagerBatch`, which lets `SetAddresses` compare a node with its siblings only.
 
 ### The middleware that serves it
@@ -6139,6 +6145,8 @@ Relatude.DB.Web keeps the two texts on its installation node
   `EnableTextIndexByDefault` is on ([§12.1](#121-every-setting-in-relatudedbjson)). `SemanticIndex`
   does the same for the vector index, and a type in the vector index is in the word index too.
   Subtypes inherit both. A node of a type in neither is never found by a search.
+- A site's home page inherits the collections' `TextIndex = BoolValue.False`, so it is searched only
+  with `[Node(TextIndex = BoolValue.True)]` of its own, as the one in the `csharp_web_mvc` template has.
 - Every property goes in except those with `ExcludeFromTextIndex = true`. Dates, booleans, guids,
   coordinates and float or byte arrays are out by default; numbers and the text extracted from files
   are in. `TextIndexBoost` adds a property's text that many extra times.
@@ -6149,6 +6157,15 @@ Relatude.DB.Web keeps the two texts on its installation node
   on ([§29](#29-cultures-visibility-and-scoped-stores)).
 - Text is indexed in the background after a write, so a node is found shortly after it is saved,
   not at once, unless the type has `InstantTextIndexing` (or `EnableInstantTextIndexingByDefault`).
+
+**A search that finds nothing.** A search of types without a text index is no error: it answers
+nothing. The database's log then says why, once a type: *A text search of Trip finds nothing. Trip has no
+text index…* The admin UI names the types a search passed by under an empty result, each a link to the
+type in the data model. Its search box at the top finds nodes by their names as well, which needs no text
+index. The agents' `query` tool
+([The running application as an AI agent's tools](#the-running-application-as-an-ai-agents-tools)) names them too.
+Turn a type's text index on, by the setting or in code, and the nodes it has already are indexed in the
+background from the next open.
 
 `IndexedByWords` and `IndexedBySemantic` give one string property an index of its own. Search that
 property alone with `MatchesSearch`. It is an ordinary predicate, so it combines with `||` and `!`:
@@ -7411,9 +7428,8 @@ while no collection names a group.
 
 **Writing**
 
-30. **Only the synchronous write path runs transaction plugins.** `Execute`, `Insert`, `Update` and
-    the rest call them; `ExecuteAsync` and every `…Async` write skip them
-    ([Transaction plugins](#transaction-plugins)).
+30. **Relation writes and file uploads reach no `NodeTransactionPlugin<T>`.** A rule about what may be
+    linked cannot be one ([Transaction plugins](#transaction-plugins)).
 31. **A file value cannot be assigned from one node to another.** `b.Photo = a.Photo` stores nothing:
     a property keeps its own file. Copy it with `FileCopyAsync` or `CopyFile`
     ([Copying files](#copying-files)).
@@ -7656,6 +7672,62 @@ which no package carries, is left alone.
 
 `--references` also copies the reference files some skills come with. `--check` suits a pipeline that
 should fail while the skills are behind.
+
+### The running application as an AI agent's tools
+
+An agent that writes an application needs to see what came of its code: whether the database opened, what
+it made of the types, what a query answers, and why a request failed. `AddRelatudeAgents()` gives it that,
+as tools over the Model Context Protocol (MCP), from inside the running application:
+
+```csharp
+builder.AddRelatudeDB();
+builder.AddRelatudeAgents();   // tools for an AI agent, at /relatude.db/mcp, in Development only
+```
+
+It is in the package `Relatude.DB.Server`, needs no `using`, and no call after `Build()`. The projects
+`relatude new` makes have the line, and an `.mcp.json` that connects Claude Code:
+
+```json
+{
+  "mcpServers": {
+    "relatude-app": { "type": "http", "url": "http://localhost:5074/relatude.db/mcp" }
+  }
+}
+```
+
+Give the `http://` address, as Claude Code refuses the ASP.NET development certificate. For Codex it is
+`codex mcp add relatude-app --url http://localhost:5074/relatude.db/mcp`.
+
+| Tool | What it does |
+|---|---|
+| `app_overview` | The application as it runs: addresses, whether the database is open and if not why, node types with their counts, the last errors |
+| `model_describe` | The datamodel the database is running with: properties, indexes, rules and relations |
+| `query` | Runs a query written as text, as an administrator, as anonymous or as a user. A text search that finds nothing says which types have no text index |
+| `node_get` | One node: its values, its access and what it is related to |
+| `node_write` | Inserts, updates, deletes and links nodes in one transaction. A page made with no address gets one that follows its name, and a moved page's is checked where it came |
+| `logs` | The database's logs and the application's: entries, or statistics |
+| `errors_recent` | The exceptions logged since the application started, with where they were thrown and the address asked for; with `warnings`, those of the application and of the database too |
+| `guide` | The Relatude skills' text, by topic or by search |
+
+**Who it answers.** The endpoint is there only where the environment is `Development`. It answers only
+requests from the same computer that name a loopback host (`localhost`, `127.0.0.1`), and needs the server setting
+`NoLoginRequiredForLocalhost`, which is on by default. A page in a browser on another site is refused, and so is a request a proxy
+passed on. There is no key, and nothing that turns it on anywhere else: on a server, call it or not, it
+does nothing. Within that, the agent is the database's administrator, as you are in the admin UI on
+localhost.
+
+**When the database does not open.** The endpoint answers all the same. `app_overview`, `errors_recent` and `logs` say
+what went wrong, and the other tools refuse with the reason.
+
+**The model is code.** No tool changes the datamodel: the agent changes the C# types and starts the
+application again. `relatude query` and `relatude info` open the database themselves, so they
+cannot be used while the application runs. These tools can.
+
+`AddRelatudeAgents(o => …)` takes `Path` (another address), `WaitForDatabase` (how long a tool waits for a
+database that is opening, 10 seconds) and `QueryTimeout` (30 seconds).
+
+A site on Relatude.CMS has an MCP server of its own, for its content as well, with keys for agents
+elsewhere ([Agent tools and the MCP server](https://cms.relatude.com/manual.html#agent-tools-and-the-mcp-server)).
 
 ### Finding the database and the model
 
@@ -7971,6 +8043,14 @@ Recording is cheap. A log that does not exist or is switched off costs a diction
 `Record` returns `false` when no log has the key. Entries are buffered and written to disk about once
 a minute, or sooner when a megabyte is waiting. `Record(key, entry, flushToDisk: true)` writes one
 entry at once, and `db.CustomLogs.FlushToDiskNow()` writes everything waiting.
+
+**A log that is stuck does not hold up your code, and can lose entries.** While something else holds
+the log, such as a long read from slow storage, entries wait in memory, up to 20,000 of them. After
+that, `Record` waits for a second and then lets go of the entry: it returns `false`, and the entry is
+in neither the log nor its statistics. The database's messages and the server log on the **Overview**
+page say when a log starts letting go of entries and how many it lost, and the **Logs** page shows
+the number beside the log. For an entry that must not be lost, pass `flushToDisk: true`, which waits
+for as long as the log is held.
 
 **Values are converted to their column's type** when you record them:
 
@@ -11119,7 +11199,8 @@ nothing configured:
 - every page answers at `/{address}`;
 - an address is unique across the site, so a second `spring-service` is saved as `spring-service-2`;
 - a page without an address has no readable URL, and `GetUrl` gives it an id-based one under
-  `/assets/`;
+  `/assets/`. A page made in the admin UI has one that follows its name, until you type another on its
+  *Meta* tab;
 - `/` addresses nothing until the site has a home page ([below](#the-home-page)).
 
 ### The page tree as the site's URLs
@@ -11260,6 +11341,8 @@ var td = new TransactionData();
 td.CheckAddresses([page.Id]);     // of a branch moved whole, its top is enough
 db.Execute(td);
 ```
+
+The admin UI and the agents' `node_write` do this for the pages they move.
 
 Changing a page's address changes its URL, and links to the old URL of a published page stop
 working. In code, use `db.UpdateAddress`. To read the address as a property, declare a getter-only

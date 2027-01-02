@@ -93,6 +93,45 @@ public sealed partial class DataStoreLocal : IDataStore {
         QueueMissingFileAnalyses(wanted);
         return count;
     }
+    Guid[]? _textIndexedTypes; // read with the index record (readIndexRecord)
+    const int oldestLookedAt = 20;
+    /// <summary>
+    /// Queues the stored nodes of the types that were not text indexed when the database was last open and are now, by
+    /// the setting or in code: a node is otherwise indexed as it is written, so a search would go on finding none of them.
+    /// </summary>
+    void indexTypesNowTextIndexed() {
+        try {
+            var now = _definition.Datamodel.NodeTypes.Values.Where(t => t.TextIndex == true).Select(t => t.Id).ToHashSet();
+            if (_textIndexedTypes != null && now.SetEquals(_textIndexedTypes)) return;
+            List<int[]> added = [];
+            _lock.EnterReadLock();
+            try {
+                validateDatabaseState();
+                foreach (var type in now.Except(_textIndexedTypes ?? [])) {
+                    var ids = _definition.GetAllIdsForTypeNoAccessControl(type, false).ToArray();
+                    if (ids.Length > 0 && (_textIndexedTypes != null || !isTextMade(ids))) added.Add(ids);
+                }
+            } finally {
+                _lock.ExitReadLock();
+            }
+            foreach (var id in added.SelectMany(ids => ids)) EnqueueTask(new TextIndexTask(id));
+            _lock.EnterWriteLock();
+            try {
+                if (_state != DataStoreState.Open) return;
+                _textIndexedTypes = [.. now];
+                writeIndexRecord();
+            } finally {
+                _lock.ExitWriteLock();
+            }
+            if (added.Count > 0) LogInfo("Queued " + added.Sum(ids => ids.Length).To1000N() + " nodes of " + added.Count + " node type" + (added.Count == 1 ? "" : "s") + " for text indexing, as their text was not indexed before. ");
+        } catch (Exception err) {
+            LogError("Could not queue the nodes of the types that are text indexed now. ", err);
+        }
+    }
+    // for a database from before the types were kept: the oldest nodes were written before a type was turned on
+    bool isTextMade(int[] ids) => _nodes.Get([.. ids.Order().Take(oldestLookedAt).Where(_nodes.Contains)])
+        .SelectMany(n => n is NodeDataRevisions r ? r.Revisions : (IEnumerable<INodeData>)[n])
+        .Any(v => v.TryGetValue(NodeConstants.SystemTextIndexPropertyId, out var text) && text is string { Length: > 0 });
     public int ClearIndexedText(IEnumerable<Guid> nodeTypeIds) {
         var wanted = nodeTypeIds.ToHashSet();
         List<(int nodeId, Guid? revisionId)> targets = [];

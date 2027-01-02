@@ -78,14 +78,14 @@ export function NodeHistoryTab({
    * The version written back onto the node. It is asked about first and the question says what it
    * does and what it leaves alone - a restore is an ordinary write and can be undone by restoring
    * what was there before, but somebody reaching for it usually has one particular version in mind
-   * and should be told that relations and the deleted flag are not part of what moves.
+   * and should be told that relations, the address and the deleted flag are not part of what moves.
    */
   async function restore(row: VersionRow) {
     if (!row.timestamp || restoring) return;
     const confirmed = await showConfirm(
       `Restore the version from ${formatTime(row.utc)}?`,
       "Its stored values and meta are written onto the node as a new version, so this can itself be undone by restoring what is there now. "
-        + "Relations, the culture and the deleted flag are not part of a version and are left as they are.",
+        + "Relations, the address, the culture and the deleted flag are left as they are.",
       { confirmLabel: "Restore" },
     );
     if (!confirmed.ok) return;

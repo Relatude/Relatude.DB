@@ -7,6 +7,9 @@ var builder = WebApplication.CreateBuilder(args);
 // AddRelatudeWeb adds it with the request as Relatude reads it (RelatudeRequest) and the URLs of stored files.
 builder.AddRelatudeWeb();
 
+// Tools for an AI agent working on this project (.mcp.json), at /relatude.db/mcp: in Development, from this computer only.
+builder.AddRelatudeAgents();
+
 var app = builder.Build();
 
 app.UseRelatudeWeb();                      // opens the database; admin UI and its API on /relatude.db

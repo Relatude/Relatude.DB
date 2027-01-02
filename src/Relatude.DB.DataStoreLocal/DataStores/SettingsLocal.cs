@@ -205,9 +205,10 @@ public class SettingsLocal {
     public int ImageDefaultQuality { get; set; } = 85;
 
     /// <summary>
-    /// Settings with one Native value engine and one Native text engine, and the defaults pointing at
-    /// them - what a database created by the server or the CLI starts with. A plain
-    /// <c>new SettingsLocal()</c> has no engines and keeps every index in memory.
+    /// Settings with one Native value engine and one Native text engine, the defaults pointing at
+    /// them, and the text of every type indexed unless it says otherwise - what a database created by
+    /// the server or the CLI starts with. A plain <c>new SettingsLocal()</c> has no engines, keeps every
+    /// index in memory and indexes the text of the types that ask for it.
     /// </summary>
     public static SettingsLocal CreateWithNativeEngines() {
         var value = new IndexEngineSettings { Id = Guid.NewGuid(), TypeName = IndexEngineTypes.Native };
@@ -217,6 +218,7 @@ public class SettingsLocal {
             TextIndexes = [text],
             DefaultValueIndex = value.Id,
             DefaultTextIndex = text.Id,
+            EnableTextIndexByDefault = true, // off, a search finds nothing in a type that does not ask, and says nothing of it
         };
     }
 

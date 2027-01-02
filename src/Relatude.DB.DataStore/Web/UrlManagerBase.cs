@@ -97,6 +97,10 @@ public abstract class UrlManagerBase : IUrlManager {
     public virtual NodeKeyWithCulture[] GetMatches(string completeUrl, DateTime? nowUtc) => GetMatches(completeUrl);
     public abstract string? TryGetUrl(NodeMeta meta, bool absolute);
     public abstract bool WillAddressResultInUniqueUrl(NodeKey node, Guid cultureId, string address);
+    public virtual bool IsParentRelation(Guid relationId, out bool parentIsSource) {
+        parentIsSource = false;
+        return false;
+    }
 
     /// <summary>The normalized asset base address ("" when none), for derived classes composing asset URLs themselves.</summary>
     protected string AssetBaseAddress => _assetBase;

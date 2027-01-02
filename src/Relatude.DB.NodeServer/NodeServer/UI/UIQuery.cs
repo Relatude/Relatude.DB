@@ -44,8 +44,11 @@ sealed partial class UIQuery {
     const int snippetLength = 220;
     const int maxSampledProperties = 20;
     const int maxLookupResults = 50;
+    const int maxTypesNamed = 5;
     // the nodes of a type whose names are read to find one by any part of its name; of more, the index of names answers
     const int maxNamesRead = 1000;
+    // what the index is asked for a name holding the text on every keystroke: past it, for one beginning with the text
+    const int maxNamesScanned = 20_000;
     const int maxPathLevels = 8;
     const int maxInnerNodesShown = 20;
     // What one page of hits may hold. Large pages are asked for on purpose - the page size list goes
@@ -75,7 +78,7 @@ sealed partial class UIQuery {
         commands.Register("query.deleteMany", async ctx => await deleteMany(ctx.Payload<NodesPayload>()));
         commands.Register("query.saveEmbedded", async ctx => await saveEmbedded(ctx.Payload<SaveEmbeddedPayload>()));
         commands.Register("query.nodeMeta", ctx => nodeMeta(ctx.Payload<NodePayload>()));
-        commands.Register("query.saveMeta", ctx => saveMeta(ctx.Payload<SaveMetaPayload>()));
+        commands.Register("query.saveMeta", async ctx => await saveMeta(ctx.Payload<SaveMetaPayload>()));
         commands.Register("query.nodeVersions", ctx => nodeVersions(ctx.Payload<VersionsPayload>()));
         commands.Register("query.lookup", ctx => lookup(ctx.Payload<LookupPayload>()));
         commands.Register("query.refs", ctx => refs(ctx.Payload<NodesPayload>()));
@@ -261,6 +264,18 @@ sealed partial class UIQuery {
             // false when a sort was asked for and could not be given, so the page never claims an order it has not got
             SortApplied = string.IsNullOrEmpty(p.SortBy) || queryString.Contains(".OrderBy(", StringComparison.Ordinal),
             Hits = hits,
+            NotSearched = nodes.TotalCount == 0 && !string.IsNullOrWhiteSpace(p.Text) ? notSearched(s, typeId) : null,
+        };
+    }
+
+    /// <summary>The types a text search passes by, for whoever found nothing with one; null when every type that matters is searched.</summary>
+    static object? notSearched(NodeStore s, Guid typeId) {
+        if (!s.Datastore.Datamodel.NodeTypes.TryGetValue(typeId, out var searched)) return null;
+        var types = TextSearchReach.PassedBy(searched, t => s.QueryType(t.Id, adminContext).Count() > 0);
+        return types.Length == 0 ? null : new {
+            Types = types.Take(maxTypesNamed).Select(t => new { t.Id, Name = t.CodeName }),
+            More = Math.Max(0, types.Length - maxTypesNamed),
+            OffByDefault = types.Any(t => t.TextIndexOrigin == SwitchOrigin.Default), // the database's setting turns these on
         };
     }
 
@@ -574,15 +589,17 @@ sealed partial class UIQuery {
         if (old.NodeType != current.NodeType) throw new Exception("That version is of another node type and cannot be restored onto this node. ");
         var transaction = writerOf(s, ctx).CreateTransaction();
         var changed = 0;
+        var written = new List<(Guid Id, object Value)>();
         foreach (var property in type.AllProperties.Values) {
             if (property.Internal || property is RelationPropertyModel) continue;
             old.TryGetValue(property.Id, out var was);
             current.TryGetValue(property.Id, out var now);
             if (token(was) == token(now)) continue;
             if (was == null) transaction.ResetProperty(p.Id, property.Id);
-            else transaction.UpdateProperty(p.Id, property.Id, was);
+            else written.Add((property.Id, was));
             changed++;
         }
+        if (written.Count > 0) transaction.UpdateProperties(p.Id, [.. written.Select(w => w.Id)], [.. written.Select(w => w.Value)]);
         var meta = old.Meta ?? IInnerNodeMeta.Empty;
         var currentMeta = current.Meta ?? IInnerNodeMeta.Empty;
         var metaValues = new List<KeyValuePair<string, object>>();
@@ -958,6 +975,7 @@ sealed partial class UIQuery {
             Name = nameTextOf(dm, n),
             n.Address,
             n.AutoAddress,
+            Url = pageUrlOf(s, p.Id, contextOf(s, p.Id, p.RevisionId)),
             n.CreatedUtc,
             n.ChangedUtc,
             // an empty meta is not stored at all - the most common case, and worth saying
@@ -1021,13 +1039,19 @@ sealed partial class UIQuery {
     /// <summary>
     /// Writes the meta values that changed. The keys are the meta property names the store's
     /// UpdateMeta accepts; culture and revision key are not among them (they identify the revision
-    /// rather than describe it), and the two audit guids are left alone here on purpose.
+    /// rather than describe it), and the two audit guids are left alone here on purpose. The node's
+    /// address, and whether it follows the name, are written with them, in the version the form has open.
     /// </summary>
-    object saveMeta(SaveMetaPayload p) {
+    async Task<object> saveMeta(SaveMetaPayload p) {
         var s = store(p.StoreId);
-        if (!s.Datastore.TryGet(p.Id, out var n, contextOf(s, p.Id, p.RevisionId))) throw new Exception("Node not found. ");
+        var ctx = contextOf(s, p.Id, p.RevisionId);
+        if (!s.Datastore.TryGet(p.Id, out var n, ctx)) throw new Exception("Node not found. ");
         var values = new List<KeyValuePair<string, object>>();
+        string? address = null;
+        bool? follows = null;
         foreach (var (key, json) in p.Values ?? []) {
+            if (key == nameof(n.Address)) { address = addressOf(json.ValueKind == JsonValueKind.String ? json.GetString() : null); continue; }
+            if (key == nameof(n.AutoAddress)) { follows = json.ValueKind == JsonValueKind.True; continue; }
             object value = key switch {
                 nameof(IInnerNodeMeta.CollectionId) or nameof(IInnerNodeMeta.ReadAccess) or nameof(IInnerNodeMeta.EditAccess)
                     or nameof(IInnerNodeMeta.EditViewAccess) or nameof(IInnerNodeMeta.PublishAccess) => metaGuid(json),
@@ -1037,10 +1061,32 @@ sealed partial class UIQuery {
             };
             values.Add(new(key, value));
         }
-        if (values.Count == 0) return new { Changed = 0 };
-        if (n is NodeDataRevision rev && rev.RevisionId != Guid.Empty) s.UpdateMeta(p.Id, rev.RevisionId, [.. values]);
-        else s.UpdateMeta(p.Id, [.. values]);
-        return new { Changed = values.Count };
+        var changed = values.Count;
+        var transaction = writerOf(s, ctx).CreateTransaction();
+        if (values.Count > 0) {
+            if (n is NodeDataRevision rev && rev.RevisionId != Guid.Empty) transaction.UpdateMeta(p.Id, rev.RevisionId, [.. values]);
+            else transaction.UpdateMeta(p.Id, [.. values]);
+        }
+        if (address != null && follows != true) { // one given by hand follows the name no longer
+            transaction.UpdateProperties(p.Id, [NodeConstants.SystemAddressPropertyId, NodeConstants.SystemAutoAddressPropertyId], [address, false]);
+            changed++;
+        } else if (follows is bool follow) {
+            transaction.UpdateAutoAddress(p.Id, follow);
+            changed++;
+        }
+        if (changed == 0) return new { Changed = 0 };
+        await transaction.ExecuteAsync();
+        // the store may have kept another address than the one given: one that is taken gets a number
+        var kept = address != null && follows != true && s.Datastore.TryGet(p.Id, out var saved, ctx) ? saved.Address ?? "" : null;
+        return new { Changed = changed, Address = kept == address ? null : kept };
+    }
+    /// <summary>An address as it was typed, made one the store keeps as it is: "About Us" is "about-us", where the store alone makes it "aboutus".</summary>
+    static string addressOf(string? typed) => string.Join('/', (typed ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(part => part.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '_') ? part : UrlUtil.ToSlug(part)).Where(part => part.Length > 0));
+    /// <summary>The node's URL, or null where it has none of its own and is only linked by its id.</summary>
+    static string? pageUrlOf(NodeStore s, Guid id, QueryContext ctx) {
+        var url = s.Datastore.GetUrl(new NodePath(id), false, ctx);
+        return UrlUtil.GetPath(url).StartsWith(UrlManagerBase.DefaultAssetUrlRoot, StringComparison.Ordinal) ? null : url;
     }
     static Guid metaGuid(JsonElement json) {
         if (json.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return Guid.Empty;
@@ -1101,10 +1147,13 @@ sealed partial class UIQuery {
         foreach (var property in known) values.Add(versionValue(property, property.CodeName, node, older, changes));
         foreach (var id in unknownIds) values.Add(versionValue(null, id.ToString(), node, older, changes));
         // the meta is part of the node record too, and a write that only changed it (a delete flag,
-        // an access group) would otherwise show as a version with no changes at all
+        // an access group) would otherwise show as a version with no changes at all. So is the address,
+        // whose properties are internal and left out above
         var meta = node.Meta ?? IInnerNodeMeta.Empty;
         var olderMeta = older?.Meta ?? IInnerNodeMeta.Empty;
         foreach (var (name, now, was) in new (string, object?, object?)[] {
+            ("Address", node.Address ?? "", older?.Address ?? ""),
+            ("AutoAddress", node.AutoAddress, older?.AutoAddress),
             ("Deleted", meta.Deleted, olderMeta.Deleted),
             ("ReadAccess", meta.ReadAccess, olderMeta.ReadAccess),
             ("EditAccess", meta.EditAccess, olderMeta.EditAccess),
@@ -1646,25 +1695,28 @@ sealed partial class UIQuery {
         var ctx = ids.Length == 1 ? contextOf(s, ids[0], revisionId) : adminContext;
         var transaction = writerOf(s, ctx).CreateTransaction();
         var changed = 0;
+        var moved = new HashSet<Guid>();
         foreach (var id in ids) {
             if (!s.Datastore.TryGet(id, out var n, ctx)) throw new Exception("Node not found. ");
             if (!dm.NodeTypes.TryGetValue(n.NodeType, out var type)) throw new Exception("The node has a type that is not in the current data model. ");
+            // one action for all of them, so a plugin sees the values that go together
+            var written = new List<(Guid Id, object Value)>();
             foreach (var pair in values ?? []) {
                 var property = editableProperty(type, pair.Key);
                 if (property is RelationPropertyModel) throw new Exception("Relations are saved through \"relations\", not \"values\". ");
-                if (pair.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) {
-                    transaction.ResetProperty(id, property.Id);
-                } else {
-                    transaction.UpdateProperty(id, property.Id, parse(property, pair.Value));
-                }
+                var value = pair.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? type.GetDefaultValue(property) : PropertyJson.Parse(property, pair.Value);
+                if (value == null) transaction.ResetProperty(id, property.Id);
+                else written.Add((property.Id, value));
                 changed++;
             }
+            if (written.Count > 0) transaction.UpdateProperties(id, [.. written.Select(w => w.Id)], [.. written.Select(w => w.Value)]);
             foreach (var pair in relations ?? []) {
                 var property = editableProperty(type, pair.Key);
-                if (property is not RelationPropertyModel) throw new Exception("Property " + property.CodeName + " is not a relation. ");
-                changed += relate(s, transaction, id, property.Id, pair.Value ?? []);
+                if (property is not RelationPropertyModel relation) throw new Exception("Property " + property.CodeName + " is not a relation. ");
+                changed += relate(s, transaction, id, relation, pair.Value ?? [], moved);
             }
         }
+        if (moved.Count > 0) transaction.CheckAddresses(moved);
         if (changed == 0) return new { Changed = 0 };
         await transaction.ExecuteAsync();
         return new { Changed = changed };
@@ -1678,19 +1730,21 @@ sealed partial class UIQuery {
 
     // Only the difference is written: the links the form no longer has are removed and the new ones
     // added, so saving a form that did not touch a relation leaves no trace in the log at all.
-    static int relate(NodeStore s, Transaction transaction, Guid nodeId, Guid propertyId, Guid[] wanted) {
-        var current = related(s, propertyId, nodeId).Select(r => r.Id).ToHashSet();
+    static int relate(NodeStore s, Transaction transaction, Guid nodeId, RelationPropertyModel property, Guid[] wanted, HashSet<Guid> moved) {
+        var current = related(s, property.Id, nodeId).Select(r => r.Id).ToHashSet();
         var target = wanted.Where(id => id != Guid.Empty).ToHashSet();
         var changed = 0;
         foreach (var id in current) {
             if (target.Contains(id)) continue;
-            transaction.ClearRelation(nodeId, propertyId, id);
+            transaction.ClearRelation(nodeId, property.Id, id);
+            PageAddresses.AddMoved(s.Datastore, property, nodeId, id, moved);
             changed++;
         }
         foreach (var id in target) {
             if (current.Contains(id)) continue;
             if (!s.Datastore.Exists(id, adminContext)) throw new Exception("There is no node with id " + id + ". ");
-            transaction.AddRelation(nodeId, propertyId, id);
+            transaction.AddRelation(nodeId, property.Id, id);
+            PageAddresses.AddMoved(s.Datastore, property, nodeId, id, moved);
             changed++;
         }
         return changed;
@@ -1730,6 +1784,7 @@ sealed partial class UIQuery {
         var node = newNode(s, clr);
         var transaction = s.CreateTransaction();
         transaction.Insert(node, out var id);
+        if (PageAddresses.IsPage(type)) transaction.UpdateAutoAddress(id, true);
         await transaction.ExecuteAsync();
         // as a node reference, so a picker that made this node can show it without reading it back
         return new { Id = id, Name = s.Datastore.TryGet(id, out var written, adminContext) ? nameTextOf(dm, written) : type.CodeName, TypeName = type.CodeName };
@@ -1813,7 +1868,7 @@ sealed partial class UIQuery {
                 if (property is EmbeddedPropertyModel or FilePropertyModel or RelationPropertyModel) continue; // not editable in this form
                 object? value = null;
                 if (wanted.Values != null && wanted.Values.TryGetValue(property.Id.ToString(), out var json) && json.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
-                    value = parse(property, json);
+                    value = PropertyJson.Parse(property, json);
                 value ??= innerType.GetDefaultValue(property);
                 if (value != null) values.Add(property.Id, value);
             }
@@ -1827,139 +1882,42 @@ sealed partial class UIQuery {
         return new { Count = nodes.Count };
     }
 
-    /// <summary>
-    /// The value a form field posted, as the property's own type. Anything unparsable is an error
-    /// rather than a silent default: the store's own coercion would turn a mistyped id into
-    /// Guid.Empty and a mistyped number into 0, and the save would look like it worked.
-    /// </summary>
-    static object parse(PropertyModel property, JsonElement e) {
-        switch (property) {
-            case BooleanPropertyModel:
-                return e.ValueKind switch {
-                    JsonValueKind.True => true,
-                    JsonValueKind.False => false,
-                    JsonValueKind.String when bool.TryParse(e.GetString(), out var b) => b,
-                    _ => throw bad(property, e),
-                };
-            case IntegerPropertyModel:
-                return number<int>(property, e, s => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null);
-            case LongPropertyModel:
-                return number<long>(property, e, s => long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null);
-            case DoublePropertyModel:
-                return number<double>(property, e, s => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null);
-            case FloatPropertyModel:
-                return number<float>(property, e, s => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null);
-            case DecimalPropertyModel:
-                return number<decimal>(property, e, s => decimal.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null);
-            case StringPropertyModel:
-                return e.ValueKind == JsonValueKind.String ? e.GetString() ?? "" : e.ToString();
-            case StringArrayPropertyModel:
-                return array(property, e).Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() ?? "" : x.ToString()).ToArray();
-            case EnumArrayPropertyModel:
-                return array(property, e).Select(x => (int)number<int>(property, x, s => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null)).ToArray();
-            case ReferencesPropertyModel or GuidArrayPropertyModel:
-                return array(property, e).Select(x => guid(property, x)).Where(g => g != Guid.Empty).ToArray();
-            case ReferencePropertyModel or GuidPropertyModel:
-                return guid(property, e);
-            case DateTimePropertyModel: {
-                    var s = text(property, e);
-                    if (string.IsNullOrWhiteSpace(s)) return default(DateTime);
-                    // a value without a zone is read as UTC: the store keeps UTC and the form says so
-                    if (!DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt)) throw bad(property, e);
-                    return DateTime.SpecifyKind(dt, DateTimeKind.Utc);
-                }
-            case DateTimeOffsetPropertyModel: {
-                    var s = text(property, e);
-                    if (string.IsNullOrWhiteSpace(s)) return default(DateTimeOffset);
-                    if (!DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto)) throw bad(property, e);
-                    return dto;
-                }
-            case TimeSpanPropertyModel: {
-                    var s = text(property, e);
-                    if (string.IsNullOrWhiteSpace(s)) return TimeSpan.Zero;
-                    if (!TimeSpan.TryParse(s, CultureInfo.InvariantCulture, out var ts)) throw bad(property, e);
-                    return ts;
-                }
-            case PasswordPropertyModel: {
-                    // { set, storage } sets a password, { clear: true } takes it away, anything else leaves it as it is.
-                    // The message never quotes what was posted, which may be the password.
-                    if (e.ValueKind != JsonValueKind.Object) return PasswordValue.Empty;
-                    try {
-                        return JsonSerializer.Deserialize<PasswordValue>(e.GetRawText()) ?? PasswordValue.Empty;
-                    } catch (JsonException ex) {
-                        throw new Exception(property.CodeName + " takes { set, storage } to set a password or { clear: true } to remove it. " + ex.Message);
-                    }
-                }
-            case GeoCoordinatePropertyModel: {
-                    if (e.ValueKind == JsonValueKind.Object) {
-                        if (e.TryGetProperty("latitude", out var lat) && e.TryGetProperty("longitude", out var lon)
-                            && lat.ValueKind == JsonValueKind.Number && lon.ValueKind == JsonValueKind.Number) {
-                            return new GeoCoordinate(lat.GetDouble(), lon.GetDouble());
-                        }
-                        throw bad(property, e);
-                    }
-                    var s = text(property, e);
-                    if (string.IsNullOrWhiteSpace(s)) return GeoCoordinate.Empty;
-                    if (!GeoCoordinate.TryParse(s, out var geo)) throw bad(property, e);
-                    return geo;
-                }
-            default:
-                throw new Exception("Property " + property.CodeName + " (" + property.PropertyType + ") cannot be edited here. ");
-        }
-    }
-    static object number<T>(PropertyModel property, JsonElement e, Func<string, T?> tryParse) where T : struct {
-        var s = e.ValueKind switch {
-            JsonValueKind.Number => e.GetRawText(),
-            JsonValueKind.String => e.GetString(),
-            _ => throw bad(property, e),
-        };
-        if (string.IsNullOrWhiteSpace(s)) return default(T);
-        return tryParse(s) ?? throw bad(property, e);
-    }
-    static string? text(PropertyModel property, JsonElement e) => e.ValueKind switch {
-        JsonValueKind.String => e.GetString(),
-        JsonValueKind.Null or JsonValueKind.Undefined => null,
-        JsonValueKind.Number => e.GetRawText(),
-        _ => throw bad(property, e),
-    };
-    static Guid guid(PropertyModel property, JsonElement e) {
-        var s = text(property, e);
-        if (string.IsNullOrWhiteSpace(s)) return Guid.Empty;
-        return Guid.TryParse(s, out var g) ? g : throw bad(property, e);
-    }
-    static IEnumerable<JsonElement> array(PropertyModel property, JsonElement e) {
-        if (e.ValueKind != JsonValueKind.Array) throw bad(property, e);
-        return e.EnumerateArray();
-    }
-    static Exception bad(PropertyModel property, JsonElement e)
-        => new("\"" + e + "\" is not a valid value for " + property.CodeName + " (" + property.PropertyType + "). ");
-
     // ---- picking a node to relate or refer to ----
 
     /// <summary>
-    /// The nodes a free-text search finds anywhere in the database, for the global search box: the
-    /// base type, so every type at once, by the same prefix search the query page runs.
+    /// The nodes a text finds anywhere in the database, for the global search box: those with it in
+    /// their name first, then those with it in their text, by the same prefix search the query page
+    /// runs. With none, the types whose text is not searched.
     ///
     /// It answers with nothing rather than throwing when the database cannot be searched - closed,
-    /// opening, no text index - because this runs on every keystroke beside results that have
-    /// nothing to do with nodes, and the box must not turn into an error message while someone types.
+    /// opening - because this runs on every keystroke beside results that have nothing to do with
+    /// nodes, and the box must not turn into an error message while someone types.
     /// </summary>
-    internal object[] QuickNodeSearch(Guid storeId, string text, int take) {
-        if (string.IsNullOrWhiteSpace(text)) return [];
+    internal (object[] Nodes, object? NotSearched) QuickNodeSearch(Guid storeId, string text, int take) {
+        if (string.IsNullOrWhiteSpace(text)) return ([], null);
         try {
             var s = store(storeId);
             var dm = s.Datastore.Datamodel;
-            var q = s.QueryType(NodeConstants.BaseNodeTypeId, adminContext).WhereSearch(applyMatch(text, null));
-            if (s.Datastore.Query(paged(q, 0, take), [], adminContext) is not IStoreNodeDataCollection nodes) return [];
-            return [.. nodes.NodeValues.Select(n => (object)new {
+            var found = new Dictionary<Guid, INodeData>();
+            foreach (var n in named(s, dm, NodeConstants.BaseNodeTypeId, text, take, maxNamesScanned).OrderBy(n => startsWith(n, text) ? 0 : 1)) {
+                if (found.Count < take) found.TryAdd(n.Id, n);
+            }
+            if (found.Count < take && TextSearchReach.FindsAny(dm.NodeTypes[NodeConstants.BaseNodeTypeId])) {
+                var q = s.QueryType(NodeConstants.BaseNodeTypeId, adminContext).WhereSearch(applyMatch(text, null));
+                if (s.Datastore.Query(paged(q, 0, take), [], adminContext) is IStoreNodeDataCollection nodes) {
+                    foreach (var n in nodes.NodeValues) if (found.Count < take) found.TryAdd(n.Id, n);
+                }
+            }
+            if (found.Count == 0) return ([], notSearched(s, NodeConstants.BaseNodeTypeId));
+            return ([.. found.Values.Select(n => (object)new {
                 n.Id,
                 Name = nameTextOf(dm, n),
                 TypeName = typeName(dm, n),
                 TypeId = n.NodeType,
                 Icon = dm.NodeTypes.TryGetValue(n.NodeType, out var type) ? dm.GetIcon(type) : null,
-            })];
+            })], null);
         } catch {
-            return [];
+            return ([], null);
         }
     }
 
@@ -2007,13 +1965,15 @@ sealed partial class UIQuery {
     /// The nodes of a type whose names hold the text. Of a type with few nodes the names are read, and every word
     /// looked for in any case. Of one with many the index answers, which compares letters as they are: the text as
     /// typed, and in the cases names are mostly written in. Nothing without a text for a type with many nodes.
+    /// Past <paramref name="scanned"/> nodes only names that begin with the text, as the index then looks at no other.
     /// </summary>
-    static IEnumerable<INodeData> named(NodeStore s, Datamodel dm, Guid typeId, string text, int take) {
+    static IEnumerable<INodeData> named(NodeStore s, Datamodel dm, Guid typeId, string text, int take, int scanned = int.MaxValue) {
         // every type with a name shares the one property, so among all nodes they are the type that declares it
         if (typeId == NodeConstants.BaseNodeTypeId && dm.Properties.TryGetValue(NodeConstants.NamePropertyId, out var name)) typeId = name.NodeType;
         if (!dm.NodeTypes.TryGetValue(typeId, out var type) || !type.HasName) return [];
         var q = s.QueryType(typeId, adminContext);
-        if (q.Count() <= maxNamesRead) {
+        var count = q.Count();
+        if (count <= maxNamesRead) {
             var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             return read(paged(q, 0, maxNamesRead), [])
                 .Select(n => (Node: n, Name: NodeName.Of(n) ?? ""))
@@ -2025,7 +1985,7 @@ sealed partial class UIQuery {
         var property = type.AllProperties[NodeConstants.NamePropertyId].CodeName;
         string[] forms = [text, text.ToLowerInvariant(), text.ToUpperInvariant(), char.ToUpperInvariant(text[0]) + text[1..].ToLowerInvariant(),
             CultureInfo.InvariantCulture.TextInfo.ToTitleCase(text.ToLowerInvariant())];
-        return forms.Distinct().SelectMany(form => read(paged(q, 0, take, ".Where(n => n." + property + ".Contains(@Text))"), [new Parameter("@Text", form)]));
+        return forms.Distinct().SelectMany(form => read(paged(q, 0, take, ".Where(n => n." + property + (count > scanned ? ".StartsWith" : ".Contains") + "(@Text))"), [new Parameter("@Text", form)]));
 
         IEnumerable<INodeData> read(string query, Parameter[] parameters) =>
             s.Datastore.Query(query, parameters, adminContext) is IStoreNodeDataCollection nodes ? nodes.NodeValues : [];
@@ -2864,7 +2824,7 @@ sealed partial class UIQuery {
     /// <summary>
     /// The same write as query.saveMany, to every node a query matches rather than to a list of ids.
     ///
-    /// A property is written to the whole set in ONE action (see Transaction.UpdateIfDifferentProperty
+    /// The values are written to the whole set in ONE action (see Transaction.UpdateProperties
     /// for a set of ids), so a field written across two million nodes is a transaction of one action
     /// rather than two million, and no node is read to get there. Relations are the exception: what
     /// is written there is the DIFFERENCE from what each node already has, so they are done one node
@@ -2883,25 +2843,29 @@ sealed partial class UIQuery {
         if (ids.Length == 0) return new { Changed = 0 };
         var transaction = s.CreateTransaction();
         var changed = 0;
+        var written = new List<(Guid Id, object Value)>();
         foreach (var pair in values ?? []) {
             var property = writableProperty(dm, pair.Key);
             if (property is RelationPropertyModel) throw new Exception("Relations are saved through \"relations\", not \"values\". ");
             if (pair.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) transaction.ResetProperty(ids, property.Id);
-            else transaction.UpdateIfDifferentProperty(ids, property.Id, parse(property, pair.Value));
+            else written.Add((property.Id, PropertyJson.Parse(property, pair.Value)));
             changed += ids.Length;
         }
+        if (written.Count > 0) transaction.UpdateProperties(ids, [.. written.Select(w => w.Id)], [.. written.Select(w => w.Value)]);
         if ((relations?.Count ?? 0) > 0) {
             if (ids.Length > maxRelationsPerSave)
                 throw new Exception("A relation is written as the difference from what each node already has, which has to be worked out one node at a time. That is more than "
                     + maxRelationsPerSave + " nodes; narrow the selection, or change the other fields on their own. ");
+            var moved = new HashSet<Guid>();
             foreach (var id in ids) {
                 var guid = s.Datastore.GetGuid(id);
                 foreach (var pair in relations!) {
                     var property = writableProperty(dm, pair.Key);
-                    if (property is not RelationPropertyModel) throw new Exception("Property " + property.CodeName + " is not a relation. ");
-                    changed += relate(s, transaction, guid, property.Id, pair.Value ?? []);
+                    if (property is not RelationPropertyModel relation) throw new Exception("Property " + property.CodeName + " is not a relation. ");
+                    changed += relate(s, transaction, guid, relation, pair.Value ?? [], moved);
                 }
             }
+            if (moved.Count > 0) transaction.CheckAddresses(moved);
         }
         if (changed == 0) return new { Changed = 0 };
         await transaction.ExecuteAsync();

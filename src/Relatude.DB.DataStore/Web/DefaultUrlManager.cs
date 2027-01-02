@@ -238,6 +238,11 @@ public class DefaultUrlManager : UrlManagerBase, IUrlManagerBatch {
         }
     }
     bool isFlat => _parents.Count == 0;
+    public override bool IsParentRelation(Guid relationId, out bool parentIsSource) {
+        var parent = _parents.Find(p => p.RelationId == relationId);
+        parentIsSource = parent?.ParentIsSource == true;
+        return parent != null;
+    }
 
     // pages, outbound ///////////////////////////////////////////////////////////////////////////
 

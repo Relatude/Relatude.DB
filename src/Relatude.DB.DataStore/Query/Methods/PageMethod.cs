@@ -25,6 +25,7 @@ namespace Relatude.DB.Query.Methods {
                 searchMethod.SetPaging(_pageIndex, _pageSize);
                 return _input.Evaluate(vars);
             }
+            if (_input is SelectMethod select) return select.EvaluatePart(vars, rows => rows.Page(_pageIndex, _pageSize));
             var result = _input.Evaluate(vars);
             if (result is ICollectionData collection) return collection.Page(_pageIndex, _pageSize);
             throw new Exception("Cannot page result of type " + result?.GetType().Name + ". Expected ICollectionData or FacetMethod.");

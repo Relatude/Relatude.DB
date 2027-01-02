@@ -16,11 +16,11 @@ public class DecimalPropertyModel : PropertyModel, IPropertyModelUniqueContraint
         }
         changed = true;
         if (value is null) return default;
-        if (value is byte) return (decimal)value;
-        if (value is long) return (decimal)value;
-        if (value is byte) return (decimal)value;
-        if (value is double) return (decimal)value;
-        if (value is float) return (decimal)value;
+        if (value is byte bt) return bt;
+        if (value is int i) return i;
+        if (value is long l) return l;
+        if (value is double d) return (decimal)d;
+        if (value is float f) return (decimal)f;
         if (value is string s && decimal.TryParse(s, CultureInfo.InvariantCulture, out var dec)) return dec;
         return default;
     }

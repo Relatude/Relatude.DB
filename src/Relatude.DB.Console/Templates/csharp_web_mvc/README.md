@@ -80,6 +80,8 @@ pages the visitor may read. `Current.GetUrl(node)` is a page's URL, and also a s
 Add an interface to `Relatude.Models/SiteModels.cs` (or a file of its own in `Relatude.Models/`):
 
 ```csharp
+using Relatude.DB.Datamodels.Properties;   // StringValueType
+
 [Node(Title = "News article", Description = "A dated article with a picture.")]
 public interface INewsArticle : IPage {
     DateTime Date { get; set; }
@@ -113,7 +115,11 @@ db.AddRelation<IPage>(Seed.HomeId, p => p.Children, article.Id);
 db.UpdateAddress(article.Id, "spring-trips");          // /spring-trips
 ```
 
-The admin UI edits a page's fields, links and read access afterwards.
+`db.UpdateAutoAddress(article.Id, true)` in place of the last line makes the address from the name and keeps
+the two in step.
+
+The admin UI edits a page's fields, links and read access afterwards, and makes pages too: give one a name and a
+*Parent*, and it has its URL. Its address follows the name until you type another on its *Meta* tab.
 
 ## Add a node type that is no page
 
@@ -121,7 +127,6 @@ Not everything is a page. A class or interface in `Relatude.Models/` that does n
 data, with no URL of its own:
 
 ```csharp
-[Node(TextIndex = BoolValue.True)]                       // the whole node is free-text searchable
 public class Product {
     [PublicIdProperty] public Guid Id { get; set; }
     [StringProperty(Indexed = true)] public string Name { get; set; } = "";
@@ -140,6 +145,10 @@ A page's view queries it:
 ```
 
 Only node types belong in `__NAMESPACE__.Relatude.Models`: view models and form models go elsewhere.
+
+`WhereSearch("…")` searches a node's whole text, name included: the project's settings have
+`EnableTextIndexByDefault` on. `[Node(TextIndex = BoolValue.False)]` leaves a type out.
+
 `Indexed = true` makes a property filterable, sortable and facetable. Adding properties later is
 fine. Renaming a type or a property loses the data stored under the old name unless its id is
 pinned with an attribute; `relatude validate` warns about that.
@@ -210,6 +219,18 @@ One folder holds the whole site. Run it with `dotnet publish/__NAMESPACE__.dll`;
 is created in the content root, beside `Relatude.Settings/`. Keep that folder, which holds
 `relatude.db.json`, with the published output.
 
+## Working with an AI agent
+
+While the app runs in Development, an agent on this computer can look into it over MCP, at
+<http://localhost:5074/relatude.db/mcp>: the datamodel as the database has it, queries, nodes to read and
+write, the logs, and the errors behind a failed request. `builder.AddRelatudeAgents()` in `Program.cs` adds
+it, and `.mcp.json` connects Claude Code. Start the site before the agent, which looks for its tools as it
+starts. Other agents take the same address. It is not there in any other
+environment.
+
+`relatude skills`, from the folder of the project file after a `dotnet restore`, copies the Relatude skills
+into it, which teach an agent the API.
+
 ## Inspect it from the command line
 
 With the Relatude.DB tool installed, from this folder:
@@ -223,7 +244,7 @@ relatude help all                   # the whole reference
 ```
 
 `info`, `query`, `insert` and `delete` open the database, so the app must not be running at the same
-time.
+time. While it runs, ask an agent, or use the admin UI.
 
 ## Data and settings
 

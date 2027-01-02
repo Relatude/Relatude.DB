@@ -12,8 +12,12 @@ public class ValueCollectionData : ICollectionData {
     public ValueCollectionData(int initalSize) {
         _values = new List<object>(initalSize);
     }
-    ValueCollectionData(List<object> values) {
+    readonly int? _totalCount; // of what this is a part of
+    ValueCollectionData(List<object> values, int? totalCount = null, int pageIndex = 0, int? pageSize = null) {
         _values = values;
+        _totalCount = totalCount;
+        PageIndex = pageIndex;
+        PageSize = pageSize;
     }
     public int Count => _values.Count;
     public void Add(object v) => _values.Add(v);
@@ -26,14 +30,14 @@ public class ValueCollectionData : ICollectionData {
         }
     }
 
-    public int TotalCount => _values.Count;
+    public int TotalCount => _totalCount ?? _values.Count;
 
     public int PageIndex { get; set; }
     public int? PageSize { get; set; }
     public double DurationMs { get; set; }
 
-    public int PageIndexUsed => PageIndex; // Not checked
-    public int? PageSizeUsed => null; // Not checked
+    public int PageIndexUsed => PageIndex;
+    public int? PageSizeUsed => PageSize;
 
     public ICollectionData Filter(bool[] keep) => new ValueCollectionData(_values.Where((o, index) => keep[index]).ToList());
 
@@ -49,16 +53,8 @@ public class ValueCollectionData : ICollectionData {
     public PropertyType GetPropertyType(string name) {
         throw new NotImplementedException();
     }
-    public ICollectionData ReOrder(IEnumerable<int> newPos) {
-        throw new NotImplementedException();
-    }
-    public ICollectionData Page(int pageIndex, int pageSize) {
-        throw new NotImplementedException();
-    }
-    public ICollectionData Take(int take) {
-        throw new NotImplementedException();
-    }
-    public ICollectionData Skip(int skip) {
-        throw new NotImplementedException();
-    }
+    public ICollectionData ReOrder(IEnumerable<int> newPos) => new ValueCollectionData([.. newPos.Select(i => _values[i])], _totalCount);
+    public ICollectionData Page(int pageIndex, int pageSize) => new ValueCollectionData([.. _values.Skip(pageIndex * pageSize).Take(pageSize)], TotalCount, pageIndex, pageSize);
+    public ICollectionData Take(int take) => new ValueCollectionData([.. _values.Take(take)], TotalCount, 0, take);
+    public ICollectionData Skip(int skip) => new ValueCollectionData([.. _values.Skip(skip)], TotalCount);
 }
